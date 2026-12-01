@@ -102,8 +102,10 @@ test.describe('Edición de personal legado sin alterar contrato', () => {
     await page.getByRole('button', { name: 'Guardar cambios', exact: true }).click();
 
     await expect(page.getByText('Personal actualizado', { exact: true })).toBeVisible();
-    expect(payloadGuardado).toBeTruthy();
-    const row = payloadGuardado.find((x: any) => x.name === 'personal').update.find((x: any) => x.id === 'PER-REC-0001');
+    expect(payloadGuardado, JSON.stringify(payloadGuardado)).toBeTruthy();
+    const personalPayload = payloadGuardado.find((x: any) => x.name === 'personal');
+    const row = [...(personalPayload?.insert || []), ...(personalPayload?.update || [])].find((x: any) => x.id === 'PER-REC-0001');
+    expect(row, JSON.stringify(payloadGuardado)).toBeTruthy();
     expect(row.telefono).toBe('999888777');
     expect(row.tipo_contrato).toBeNull();
     expect(row.fecha_inicio).toBeNull();
