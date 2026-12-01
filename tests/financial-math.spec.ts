@@ -45,7 +45,7 @@ test.describe('Lógica financiera de matrícula, cuotas y reversiones', () => {
   test.beforeEach(async ({ page }) => {
     await page.goto(url!, { waitUntil: 'networkidle' });
     await page.waitForFunction(() => {
-      const app = window as ERPWindow;
+      const app = window as unknown as ERPWindow;
       return typeof app.cronograma === 'function' &&
         typeof app.distribuirAbonoMatricula === 'function' &&
         typeof app.calcularReversionesCaja === 'function';
@@ -54,7 +54,7 @@ test.describe('Lógica financiera de matrícula, cuotas y reversiones', () => {
 
   test('distribuye S/100, S/190 y S/230 primero a matrícula y luego a cuotas', async ({ page }) => {
     const results = await page.evaluate(() => {
-      const app = window as ERPWindow;
+      const app = window as unknown as ERPWindow;
       return [100, 190, 230].map((pagado) => {
         const result = app.cronograma({
           cm: 50,
@@ -94,7 +94,7 @@ test.describe('Lógica financiera de matrícula, cuotas y reversiones', () => {
 
   test('conserva el detalle de cada abono en orden y redondea a centavos', async ({ page }) => {
     const result = await page.evaluate(() => {
-      const app = window as ERPWindow;
+      const app = window as unknown as ERPWindow;
       const distribute = app.distribuirAbonoMatricula;
       return {
         primero: distribute(50, 90, 2, 0, 100),
@@ -123,7 +123,7 @@ test.describe('Lógica financiera de matrícula, cuotas y reversiones', () => {
 
   test('revierte primero el ingreso más reciente, respeta reversiones previas y no muta caja', async ({ page }) => {
     const result = await page.evaluate(() => {
-      const app = window as ERPWindow;
+      const app = window as unknown as ERPWindow;
       const caja: MovimientoCaja[] = [
         { _id: 'ingreso-1', d: 'ALU-QA', t: 'I', c: 'Matrícula / mensualidad', m: 70 },
         { _id: 'ingreso-2', d: 'ALU-QA', t: 'I', c: 'Matrícula / mensualidad', m: 30 },
