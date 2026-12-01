@@ -53,7 +53,7 @@ test.describe('Edición de personal legado sin alterar contrato', () => {
       caja_movimientos: [],
       ajustes: [],
     };
-    let payloadGuardado: PersistedTable[] | null = null;
+    const payloadGuardado: { value: PersistedTable[] | null } = { value: null };
 
     await page.route('**/auth/v1/token*', async (route) => {
       await route.fulfill({
@@ -88,10 +88,10 @@ test.describe('Edición de personal legado sin alterar contrato', () => {
         });
       }
       if (requestUrl.pathname.endsWith('/rpc/erp_persistir_lote')) {
-        payloadGuardado = (route.request().postDataJSON() as PersistBody | null)?.p_payload ?? null;
-        const personal = payloadGuardado?.find((item) => item.name === 'personal');
+        payloadGuardado.value = (route.request().postDataJSON() as PersistBody | null)?.p_payload ?? null;
+        const personal = payloadGuardado.value?.find((item) => item.name === 'personal');
         const row = personal?.update.find((item) => item.id === 'PER-REC-0001');
-        if (row) { const target = lote.personal.find((item) => item.id === row.id); if (target) target.telefono = row.telefono; }
+        if (row) { const target = lote.personal.find((item) => item.id === row.id); if (target) target.telefono = row.telefono ?? null; }
         return route.fulfill({ status: 204, body: '' });
       }
       return route.fulfill({ status: 200, contentType: 'application/json', body: '[]' });
@@ -114,10 +114,11 @@ test.describe('Edición de personal legado sin alterar contrato', () => {
     await page.getByRole('button', { name: 'Guardar cambios', exact: true }).click();
 
     await expect(page.getByText('Personal actualizado', { exact: true })).toBeVisible();
-    if (!payloadGuardado) throw new Error('No se capturó el payload de persistencia.');
-    const personalPayload = payloadGuardado.find((item) => item.name === 'personal');
+    const capturedPayload = payloadGuardado.value;
+    if (!capturedPayload) throw new Error('No se capturó el payload de persistencia.');
+    const personalPayload = capturedPayload.find((item) => item.name === 'personal');
     const row = [...(personalPayload?.insert || []), ...(personalPayload?.update || [])].find((item) => item.id === 'PER-REC-0001');
-    if (!row) throw new Error('El registro legado no apareció en el payload: ' + JSON.stringify(payloadGuardado));
+    if (!row) throw new Error('El registro legado no apareció en el payload: ' + JSON.stringify(payloadGuardado.value));
     expect(row.telefono).toBe('999888777');
     expect(row.tipo_contrato).toBeNull();
     expect(row.fecha_inicio).toBeNull();
