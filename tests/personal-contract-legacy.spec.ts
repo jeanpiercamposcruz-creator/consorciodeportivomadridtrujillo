@@ -10,7 +10,7 @@ type PersonalRecord = {
   sueldo_fijo: number | null; tipo_contrato: string | null;
 };
 type LoteQA = Record<string, unknown> & { personal: PersonalRecord[] };
-type PersistedRow = { id: string; [key: string]: string | number | boolean | null | undefined };
+type PersistedRow = { id: string; telefono?: string | null; [key: string]: string | number | boolean | null | undefined };
 type PersistedTable = { name: string; insert: PersistedRow[]; update: PersistedRow[]; delete: string[] };
 type PersistBody = { p_payload?: PersistedTable[] };
 
@@ -114,10 +114,10 @@ test.describe('Edición de personal legado sin alterar contrato', () => {
     await page.getByRole('button', { name: 'Guardar cambios', exact: true }).click();
 
     await expect(page.getByText('Personal actualizado', { exact: true })).toBeVisible();
-    expect(payloadGuardado, JSON.stringify(payloadGuardado)).toBeTruthy();
+    if (!payloadGuardado) throw new Error('No se capturó el payload de persistencia.');
     const personalPayload = payloadGuardado.find((item) => item.name === 'personal');
     const row = [...(personalPayload?.insert || []), ...(personalPayload?.update || [])].find((item) => item.id === 'PER-REC-0001');
-    expect(row, JSON.stringify(payloadGuardado)).toBeTruthy();
+    if (!row) throw new Error('El registro legado no apareció en el payload: ' + JSON.stringify(payloadGuardado));
     expect(row.telefono).toBe('999888777');
     expect(row.tipo_contrato).toBeNull();
     expect(row.fecha_inicio).toBeNull();
