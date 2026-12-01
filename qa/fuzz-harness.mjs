@@ -99,7 +99,8 @@ class MockSupabase {
     if (!opts.signal) return work;
     return Promise.race([work, new Promise((_, rej) => {
       const ab = () => rej(Object.assign(new Error("The operation was aborted"), { name: "AbortError" }));
-      opts.signal.aborted ? ab() : opts.signal.addEventListener("abort", ab);
+      if (opts.signal.aborted) ab();
+      else opts.signal.addEventListener("abort", ab);
     })]);
   }
   route(rec, u) {
