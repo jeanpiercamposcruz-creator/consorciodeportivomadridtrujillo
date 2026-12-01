@@ -2,12 +2,24 @@ import { expect, test } from '@playwright/test';
 
 const url = process.env.ERP_URL;
 
+type PersonalRecord = {
+  id: string; nombres: string; dni: string; telefono: string | null;
+  especialidad: string; rol: string; precio_hora: number; activo: number;
+  correo: string | null; fecha_fin: string | null; fecha_inicio: string | null;
+  foto: string | null; jornada: string | null; permite_varias_sedes: boolean;
+  sueldo_fijo: number | null; tipo_contrato: string | null;
+};
+type LoteQA = Record<string, unknown> & { personal: PersonalRecord[] };
+type PersistedRow = { id: string; [key: string]: string | number | boolean | null | undefined };
+type PersistedTable = { name: string; insert: PersistedRow[]; update: PersistedRow[]; delete: string[] };
+type PersistBody = { p_payload?: PersistedTable[] };
+
 test.describe('Edición de personal legado sin alterar contrato', () => {
   test.skip(!url, 'Requiere ERP_URL del Preview QA.');
 
   test('permite cambiar teléfono y conserva nulos contractuales del registro legado', async ({ page }) => {
     const uid = '00000000-0000-4000-8000-000000000001';
-    const lote: Record<string, any> = {
+    const lote: LoteQA = {
       centros_costo: [],
       sedes: [],
       deportes: [],
@@ -41,7 +53,7 @@ test.describe('Edición de personal legado sin alterar contrato', () => {
       caja_movimientos: [],
       ajustes: [],
     };
-    let payloadGuardado: any = null;
+    let payloadGuardado: PersistedTable[] | null = null;
 
     await page.route('**/auth/v1/token*', async (route) => {
       await route.fulfill({
@@ -76,10 +88,10 @@ test.describe('Edición de personal legado sin alterar contrato', () => {
         });
       }
       if (requestUrl.pathname.endsWith('/rpc/erp_persistir_lote')) {
-        payloadGuardado = route.request().postDataJSON()?.p_payload;
-        const personal = payloadGuardado?.find((x: any) => x.name === 'personal');
-        const row = personal?.update?.find((x: any) => x.id === 'PER-REC-0001');
-        if (row) { const target = lote.personal.find((x: any) => x.id === row.id); if (target) target.telefono = row.telefono; }
+        payloadGuardado = (route.request().postDataJSON() as PersistBody | null)?.p_payload ?? null;
+        const personal = payloadGuardado?.find((item) => item.name === 'personal');
+        const row = personal?.update.find((item) => item.id === 'PER-REC-0001');
+        if (row) { const target = lote.personal.find((item) => item.id === row.id); if (target) target.telefono = row.telefono; }
         return route.fulfill({ status: 204, body: '' });
       }
       return route.fulfill({ status: 200, contentType: 'application/json', body: '[]' });
@@ -103,8 +115,8 @@ test.describe('Edición de personal legado sin alterar contrato', () => {
 
     await expect(page.getByText('Personal actualizado', { exact: true })).toBeVisible();
     expect(payloadGuardado, JSON.stringify(payloadGuardado)).toBeTruthy();
-    const personalPayload = payloadGuardado.find((x: any) => x.name === 'personal');
-    const row = [...(personalPayload?.insert || []), ...(personalPayload?.update || [])].find((x: any) => x.id === 'PER-REC-0001');
+    const personalPayload = payloadGuardado.find((item) => item.name === 'personal');
+    const row = [...(personalPayload?.insert || []), ...(personalPayload?.update || [])].find((item) => item.id === 'PER-REC-0001');
     expect(row, JSON.stringify(payloadGuardado)).toBeTruthy();
     expect(row.telefono).toBe('999888777');
     expect(row.tipo_contrato).toBeNull();
