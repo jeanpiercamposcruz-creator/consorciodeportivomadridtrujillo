@@ -867,7 +867,7 @@ if (SB === "https://yiredilknlwbzwvwlqyx.supabase.co") {
         // ejecutar la anulación normal (que crea el egreso) y retirar ambos en
         // el lote de limpieza. Nunca se aplica a ventas reales ni a IDs ajenos.
         const conciliarIngresoFixture = async (id) => {
-          if (!/^QA-KIT-\\d{13}$/.test(String(id))) throw new Error("ID de venta QA inválido para conciliación.");
+          if (!/^QA-KIT-\d{13}$/.test(String(id))) throw new Error("ID de venta QA inválido para conciliación.");
           const ventaResp = await sb("/rest/v1/kits_ventas?id=eq." + encodeURIComponent(id) + "&select=id,alumno_id,sede_id,precio_publico,estado");
           if (!ventaResp.ok) throw new Error("No se pudo leer la venta QA antes de conciliar Caja.");
           const ventas = await ventaResp.json();
