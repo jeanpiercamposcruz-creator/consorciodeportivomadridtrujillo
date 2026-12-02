@@ -41,6 +41,27 @@ test('limpia los documentos subidos si falla el guardado del pre-registro', asyn
     }),
   );
 
+  let cleanupPrefixes: string[] = [];
+
+  // Mantener esta prueba hermética: el upload y la limpieza se simulan,
+  // sin depender de credenciales, red ni objetos reales en Supabase QA.
+  await page.route('**/storage/v1/object/documentos/**', async (route) => {
+    await route.fulfill({
+      status: 200,
+      contentType: 'application/json',
+      body: JSON.stringify({ Key: 'qa-upload' }),
+    });
+  });
+
+  await page.route('**/functions/v1/preregistro-cleanup', async (route) => {
+    cleanupPrefixes = route.request().postDataJSON()?.prefixes ?? [];
+    await route.fulfill({
+      status: 200,
+      contentType: 'application/json',
+      body: JSON.stringify({ deleted: cleanupPrefixes.length }),
+    });
+  });
+
   await page.route('**/rest/v1/preregistros*', async (route) => {
     if (route.request().method() !== 'POST') return route.continue();
     await route.fulfill({
@@ -86,6 +107,7 @@ test('limpia los documentos subidos si falla el guardado del pre-registro', asyn
     expect(uploadedPath).toMatch(/^preregistro\/[a-f0-9]{32}\/dni-\d{10,13}\.jpg$/);
     expect(uploadStatus).toBe(200);
     expect(cleanupResponse.status()).toBe(200);
+    expect(cleanupPrefixes).toEqual([uploadedPath]);
     expect(await cleanupResponse.json()).toEqual({ deleted: 1 });
     await expect(page.locator('#toast')).toContainText('No se pudo enviar');
   } finally {
