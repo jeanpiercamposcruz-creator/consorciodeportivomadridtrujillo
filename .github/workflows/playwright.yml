@@ -10,6 +10,10 @@ concurrency:
 on:
   push:
     branches: [main, master, "auditoria/**"]
+    # Las actualizaciones de la bitácora no cambian el código ni requieren
+    # repetir la batería E2E contra Supabase QA.
+    paths-ignore:
+      - 'AUDITORIA_QA_BITACORA.md'
   pull_request:
     branches: [main, master]
     # Los cambios de la rama QA ya ejecutan CI por push; evitar duplicar
