@@ -169,7 +169,8 @@ test.describe.serial('Pruebas funcionales del ERP Consorcio Deportivo', () => {
       await page.locator('#m_dep').selectOption('DEP-FUT');
       await page.locator('#m_nac').fill(anioNacimiento + '-06-15');
       await expect(page.locator('#m_hor option[value="HOR-0001"]')).toHaveCount(1);
-      await page.locator('#m_hor').selectOption('HOR-0001');
+      // Mantener el selector vacío para comprobar que el formulario bloquea una nueva matrícula sin horario.
+      await page.locator('#m_hor').selectOption('');
       await page.locator('#m_cm').fill('50');
       await page.locator('#m_cmen').fill('90');
       await page.locator('#m_mes').fill('2');
