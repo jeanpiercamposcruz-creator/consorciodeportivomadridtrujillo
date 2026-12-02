@@ -95,3 +95,13 @@ En cada sesión:
 4. Hacer el cambio mínimo seguro en esta rama y registrar commit + archivos.
 5. Verificar lint/TypeScript/build/E2E/QA según corresponda.
 6. Añadir aquí resultado, evidencias, pendientes y siguiente paso.
+
+
+### Revisión posterior — 2026-12-02
+- Run `46930584399` terminó `failure`: 43 passed, 1 failed, 23 did not run. Lint, TypeScript, verificación de módulos, build y arranque local pasaron.
+- El primer arreglo de fixture (commit `e38f61761be7e3cc3a99c7ba3f036fffc64c9121`) resolvió el requisito de `horario_id`, pero introdujo una precondición demasiado estricta: exigir dos horarios activos en categorías próximas. QA no tiene ese par configurado, así que la prueba se detuvo antes de insertar datos.
+- Evidencia exacta en log del job `143637777891`: “No hay dos horarios activos de categorías próximas en la misma sede y deporte...”. No hubo rechazo de la regla de unicidad; la prueba no alcanzó esa etapa.
+- Segundo ajuste aplicado en `public/app/03-datos-supabase.js`, función `probarNumeroCamisetaConcurrente()`, commit `5bd887229ee4d9848494a20f44fca87d2069dda3`.
+- El fixture ahora usa un único horario activo válido y crea dos alumnos QA competitivos de la misma categoría, mismo deporte y sede. Esto prueba un caso incluido en el rango ±2 (distancia 0), sin depender de que existan dos categorías próximas en el catálogo y sin debilitar la regla de negocio.
+- Los alumnos temporales mantienen `horario_id` y nacimiento coherentes con el horario. Las dos ventas siguen intentando simultáneamente el número 77; se espera exactamente una aceptación y un rechazo.
+- Pendiente: confirmar el nuevo run de Actions y verificar limpieza de los alumnos/ventas temporales. Si falla, inspeccionar el mensaje SQL exacto antes de tocar la regla.
