@@ -161,7 +161,7 @@ test.describe.serial('Pruebas funcionales del ERP Consorcio Deportivo', () => {
       await page.getByRole('button', { name: /Nueva matrícula/i }).click();
       await expect(page.getByRole('heading', { name: /Nueva matrícula/i })).toBeVisible();
 
-      const anioNacimiento = 2014; // Coincide con HOR-0001 del proyecto QA.
+      const anioNacimiento = 2014; // HOR-0001: sede SED-CSJ, deporte DEP-FUT y categoría 2014.
       await page.locator('#m_nom').fill('QA');
       await page.locator('#m_ape').fill('Persistencia');
       await page.locator('#m_dni').fill(dni);
