@@ -219,6 +219,13 @@ test.describe.serial('Pruebas funcionales del ERP Consorcio Deportivo', () => {
       expect(Number(verificado.restored.pagado)).toBe(230);
       expect(verificado.restored.cuotas).toHaveLength(2);
       expect(verificado.restored.caja).toHaveLength(1);
+
+      // El comprobante se abre después de confirmar Caja; cerrarlo antes de la siguiente prueba
+      // evita que su overlay intercepte la navegación cuando el pago termina de forma asíncrona.
+      const recibo = page.locator('#mod');
+      await expect(recibo).toBeVisible({ timeout: 10000 });
+      await recibo.locator('button[data-f="cl"]').click();
+      await expect(recibo).toBeHidden();
     } finally {
       const limpieza = await page.evaluate(async (d) => {
         const api = (window as unknown as { __ERP_QA_PERSISTENCIA__?: HerramientaMatriculaQA }).__ERP_QA_PERSISTENCIA__;
