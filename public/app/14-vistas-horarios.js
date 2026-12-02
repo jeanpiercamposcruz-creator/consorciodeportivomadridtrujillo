@@ -1007,6 +1007,13 @@ function cajaAuditoria(x) {
   }
   return "—";
 }
+const conceptosCaja = (tipo) => tipo === "I"
+  ? ["Matrícula / mensualidad", "Indumentaria", "Pago de campo", "Otros"]
+  : tipo === "E"
+    ? ["Pago de alquiler", "Planilla de entrenadores", "Compras", "Otros"]
+    : [];
+const conceptoCajaPermitido = (tipo, concepto) => conceptosCaja(tipo).includes(concepto);
+
 VW.caja = () => {
   const s = AS.cs || S.sedes[0].id,
     L = S.caja.filter((x) => x.sede === s),
@@ -1019,13 +1026,13 @@ VW.caja = () => {
     )}</select>`,
   )}${fl(
     "Tipo",
-    "<select id=c_t>" +
+    "<select id=c_t data-ch=cajaTipo>" +
       o([
         ["I", "Ingreso"],
         ["E", "Egreso"],
       ]) +
       "</select>",
-  )}${fl("Concepto", "<select id=c_c>" + o(["Matrícula / mensualidad", "Indumentaria", "Pago de campo", "Pago de alquiler", "Planilla de entrenadores", "Compras", "Otros"].filter((x) => U.rol === "ADM" || !/alquiler|Planilla/.test(x)).map((x) => [x, x]), "", "Selecciona un concepto") + "</select>")}${fl("Detalle", "<input id=c_d>")}${fl("Monto (S/)", "<input id=c_m type=number min=0>")}</div><div class=row><button data-f="addCaja" data-i="${esc(s)}">Registrar movimiento</button></div></div><div class=card><h3>Saldo de ${esc(sn(s))}: ${money(b)}</h3>${tbl(
+  )}${fl("Concepto", "<select id=c_c>" + o(conceptosCaja("I").filter((x) => U.rol === "ADM" || !/alquiler|Planilla/.test(x)).map((x) => [x, x]), "", "Selecciona un concepto") + "</select>")}${fl("Detalle", "<input id=c_d>")}${fl("Monto (S/)", "<input id=c_m type=number min=0>")}</div><div class=row><button data-f="addCaja" data-i="${esc(s)}">Registrar movimiento</button></div></div><div class=card><h3>Saldo de ${esc(sn(s))}: ${money(b)}</h3>${tbl(
     ["Fecha", "Tipo", "Concepto", "Detalle", "Trazabilidad", "Monto"],
     L.slice()
       .reverse()
@@ -1038,6 +1045,8 @@ VW.caja = () => {
 function addCaja(s) {
   const { d, e } = validarPago({ m: v("c_m"), t: v("c_t"), c: v("c_c"), d: v("c_d") });
   if (e.length) return toast(e[0]);
+  if (!conceptoCajaPermitido(d.t, d.c))
+    return toast("El concepto seleccionado no corresponde al tipo de movimiento.");
   if (!S.sedes.some((x) => x.id === s)) return toast("Sede inválida");
   S.caja.push({ f: today(), sede: s, t: d.t, c: d.c, d: d.d, m: d.m });
   save();
