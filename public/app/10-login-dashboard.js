@@ -132,7 +132,7 @@ const alquilerMes = (mes) => {
     const historial = S.contratos.filter((contrato) => contrato.sede === sede.id);
     if (!historial.length) return total + (+sede.costo || 0);
     const contrato = historial
-      .filter((c) => c.ini <= fin && c.fin >= inicio && (mes < mesActual || c.vig === true))
+      .filter((c) => c.ini <= fin && c.fin >= inicio && (mes <= mesActual || c.vig === true))
       .sort((a, b) => String(b.ini).localeCompare(String(a.ini)))[0];
     return total + (contrato ? (+contrato.monto || 0) : 0);
   }, 0);
