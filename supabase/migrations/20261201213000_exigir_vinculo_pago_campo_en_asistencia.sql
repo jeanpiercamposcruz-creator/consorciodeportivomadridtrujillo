@@ -85,7 +85,7 @@ BEGIN
   END IF;
 
   IF NEW.pago_campo IS TRUE AND v_new_id IS NULL THEN
-    SELECT COALESCE((SELECT a.valor FROM public.ajustes a WHERE a.id = 'fee'), 5)
+    SELECT COALESCE((SELECT nullif(a.valor #>> '{}', '')::numeric FROM public.ajustes a WHERE a.id = 'fee'), 5)
       INTO v_fee;
     IF COALESCE(v_fee, 5) > 0 THEN
       RAISE EXCEPTION USING ERRCODE = '23514',
