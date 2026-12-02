@@ -155,6 +155,9 @@ const G = (n, a, c) => ({
   n,
   rows: () =>
     S[a].map((x) => {
+      // Marca local provisional para ordenar pagos sucesivos antes del siguiente pull.
+      // PostgreSQL sustituye este valor por su hora de servidor al insertar.
+      if (n === "caja_movimientos" && !x.ts) x.ts = new Date().toISOString();
       if ("_id" in c && !x._id) {
         const qaId = n === "caja_movimientos" ? window.__ERP_QA_NEXT_CAJA_ID__ : null;
         x._id = qaId || uid();
