@@ -154,10 +154,9 @@ test.describe.serial('Pruebas funcionales del ERP Consorcio Deportivo', () => {
     };
     const cerrarRecibo = async () => {
       const recibo = page.locator('#mod');
-      if (await recibo.isVisible().catch(() => false)) {
-        await recibo.locator('button[data-f="cl"]').click();
-        await expect(recibo).toBeHidden();
-      }
+      await expect(recibo).toBeVisible({ timeout: 10000 });
+      await recibo.locator('button[data-f="cl"]').click();
+      await expect(recibo).toBeHidden();
     };
     try {
       // Recuperar de forma segura el único fixture temporal que quedó de la ejecución
@@ -205,7 +204,6 @@ test.describe.serial('Pruebas funcionales del ERP Consorcio Deportivo', () => {
       await page.locator('#m_pag').fill('90');
       await page.getByRole('button', { name: 'Guardar matrícula', exact: true }).click();
       await expect(page.locator('#toast')).toContainText('Matrícula actualizada', { timeout: 20000 });
-      await cerrarRecibo();
 
       const contexto = await page.evaluate(() => {
         const api = (window as unknown as { __ERP_QA_PERSISTENCIA__?: HerramientaQA }).__ERP_QA_PERSISTENCIA__;
