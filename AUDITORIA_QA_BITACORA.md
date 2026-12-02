@@ -175,3 +175,12 @@ En cada sesión:
 - Run `46934491460` terminó `failure` por un error de sintaxis introducido al añadir la prueba de concurrencia de IDs: expresión regular sin cierre en `tests/example.spec.ts` línea 263. El fallo ocurrió en ESLint/parsing, antes de ejecutar Playwright; no demuestra fallo del generador.
 - Corrección aplicada en `tests/example.spec.ts`, commit `91f9ea346ab7ffeb82d1505079e92da8a8ea4d8c`: cerrada la expresión regular `^[0-9]{2}[0-9]{4}$` y añadida selección de horario válido al fixture de alta de matrícula. Se mantienen las validaciones de negocio sin debilitarlas.
 - Verificación pendiente: workflow automático del commit `91f9ea346ab7ffeb82d1505079e92da8a8ea4d8c`. Revisar resultado completo y comprobar limpieza de fixture matrícula. No declarar cierre mientras haya pruebas omitidas o fallidas.
+
+
+### Recuperación de integridad de la suite E2E — 2026-12-02
+- La primera corrección de sintaxis quedó incompleta y los intentos intermedios de edición generaron duplicación estructural en `tests/example.spec.ts`; ESLint la detectó antes de Playwright. No se tocaron archivos de aplicación ni datos de Supabase en esos intentos.
+- Para evitar acumular parches sobre un archivo dañado, se restauró `tests/example.spec.ts` desde el último ancestro limpio anterior a la prueba concurrente (`dcdd280a0ce7f5eac08e4a92995fdbd02fbe0aa5`), preservando las correcciones de navegación que ya existían en ese punto.
+- Se reinsertó una sola prueba de concurrencia del RPC `siguiente_id_matricula`, comprobando dos IDs diferentes con formato de seis dígitos y prefijo anual.
+- Se añadió al test de alta real de matrícula la selección explícita de modalidad, estado, sede, deporte y horario QA `HOR-0001`, que la consulta de QA confirmó activo y compatible con el alumno 2014.
+- Validación estática previa al commit: longitud del archivo 123,747 caracteres; una sola aparición de cada prueba de concurrencia, nombres inválidos, fecha fuera de rango y horario incompatible. Commit de código: `dce6d8d37d55045d4f6722c498d605ebe89150d4`.
+- Workflow correspondiente: run `46935325740`, URL https://github.com/jeanpiercamposcruz-creator/consorciodeportivomadridtrujillo/actions/runs/46935325740. Pendiente resultado completo.
