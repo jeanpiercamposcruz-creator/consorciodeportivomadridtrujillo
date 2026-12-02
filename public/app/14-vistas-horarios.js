@@ -303,6 +303,12 @@ async function saveAlu() {
   const old = ED ? S.alu.find((x) => x.id === ED) : null,
     horarioId = v("m_hor"),
     hh = horarioId ? S.hor.find((h) => h.id === horarioId) : null;
+  const requiereHorario = !old ||
+    old.sede !== v("m_sed") ||
+    old.dep !== v("m_dep") ||
+    old.nac !== d.nac;
+  if (requiereHorario && !horarioId)
+    return toast("Selecciona un horario válido para la nueva matrícula o el cambio de sede, deporte o fecha de nacimiento.");
   if (
     horarioId &&
     (!hh ||
