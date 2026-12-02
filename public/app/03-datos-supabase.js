@@ -856,6 +856,30 @@ if (SB === "https://yiredilknlwbzwvwlqyx.supabase.co") {
         if (U?.rol !== "ADM" || SB !== "https://yiredilknlwbzwvwlqyx.supabase.co") {
           throw new Error("La prueba de números de camiseta requiere sesión administradora en QA.");
         }
+        // Recuperación segura de residuos de ejecuciones interrumpidas: solo IDs
+        // QA-SHIRT-* y ventas QA-KIT-* vinculadas a esos alumnos. Las ventas se
+        // anulan y limpian mediante el helper financiero auditado, nunca con DELETE directo.
+        const apiQA = window.__ERP_QA_PERSISTENCIA__;
+        if (!apiQA?.cleanupKit) throw new Error("No está disponible la limpieza financiera auditada de kits QA.");
+        const residualesResp = await sb("/rest/v1/alumnos?id=like.QA-SHIRT-*&select=id");
+        if (!residualesResp.ok) throw new Error("No se pudieron buscar fixtures de camisetas interrumpidos: " + await residualesResp.text());
+        const alumnosResiduales = await residualesResp.json();
+        for (const alumno of alumnosResiduales) {
+          const ventasResp = await sb("/rest/v1/kits_ventas?alumno_id=eq." + encodeURIComponent(alumno.id) + "&id=like.QA-KIT-*&select=id");
+          if (!ventasResp.ok) throw new Error("No se pudieron revisar ventas residuales del fixture " + alumno.id);
+          const ventasResiduales = await ventasResp.json();
+          for (const venta of ventasResiduales) await apiQA.cleanupKit(venta.id);
+          const comprobarVentas = await sb("/rest/v1/kits_ventas?alumno_id=eq." + encodeURIComponent(alumno.id) + "&select=id");
+          if (!comprobarVentas.ok || (await comprobarVentas.json()).length) {
+            throw new Error("Se conserva el alumno QA " + alumno.id + " porque aún tiene ventas relacionadas.");
+          }
+          const borrarAlumno = await sb("/rest/v1/alumnos?id=eq." + encodeURIComponent(alumno.id), { method: "DELETE" });
+          if (!borrarAlumno.ok) throw new Error("No se pudo retirar el alumno QA residual " + alumno.id + ": " + await borrarAlumno.text());
+        }
+        const verificacionResiduales = await sb("/rest/v1/alumnos?id=like.QA-SHIRT-*&select=id");
+        if (!verificacionResiduales.ok || (await verificacionResiduales.json()).length) {
+          throw new Error("Quedaron fixtures QA-SHIRT-* tras la recuperación previa.");
+        }
         // Dos alumnos de la misma categoría compiten por el mismo número:
         // la regla ±2 años incluye distancia cero. Reutilizar un horario activo
         // evita depender de que QA tenga dos categorías consecutivas configuradas.
