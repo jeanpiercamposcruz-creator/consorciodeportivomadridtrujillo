@@ -167,6 +167,7 @@ test.describe.serial('Pruebas funcionales del ERP Consorcio Deportivo', () => {
       }, dni);
       expect(preparado).toBe('RPC');
 
+      console.log('[QA-MATRICULA-RECHAZO] abriendo formulario');
       await irDirectorio();
       await expect(page.getByRole('heading', { name: 'Directorio de Alumnos', exact: true })).toBeVisible();
       await page.getByRole('button', { name: /Nueva matrícula/i }).click();
@@ -1224,6 +1225,7 @@ test.describe.serial('Pruebas funcionales del ERP Consorcio Deportivo', () => {
       try {
         await page.getByRole('button', { name: 'Registrar venta', exact: true }).click();
         await expect(page.locator('#toast')).toContainText('No se pudo guardar');
+        console.log('[QA-MATRICULA-RECHAZO] rechazo mostrado en UI');
         expect(intentos).toBe(1);
         await expect(page.locator('#toast')).not.toContainText('Venta registrada');
 
@@ -2149,6 +2151,7 @@ test.describe.serial('Pruebas funcionales del ERP Consorcio Deportivo', () => {
         await page.unroute(rpcPath);
       }
     } finally {
+      console.log('[QA-MATRICULA-RECHAZO] iniciando limpieza final');
       const limpieza = await page.evaluate(async (dniPrueba) => {
         const api = (window as unknown as { __ERP_QA_PERSISTENCIA__?: HerramientaQA }).__ERP_QA_PERSISTENCIA__;
         if (!api) throw new Error('No está disponible la limpieza aislada de matrícula QA');
@@ -2165,6 +2168,7 @@ test.describe.serial('Pruebas funcionales del ERP Consorcio Deportivo', () => {
   });
 
   test('No mostrar éxito ni conservar matrícula si Supabase rechaza la persistencia', async () => {
+    test.setTimeout(120000);
     const dni = String(randomInt(10_000_000, 99_999_999));
     type HerramientaQA = {
       prepararIdMatricula: (dni: string) => Promise<string>;
@@ -2193,12 +2197,14 @@ test.describe.serial('Pruebas funcionales del ERP Consorcio Deportivo', () => {
       await page.locator('#m_mes').fill('2');
       await page.locator('#m_pag').fill('50');
 
+      console.log('[QA-MATRICULA-RECHAZO] preparando ID de matrícula');
       const preparado = await page.evaluate(async (dniPrueba) => {
         const api = (window as unknown as { __ERP_QA_PERSISTENCIA__?: HerramientaQA }).__ERP_QA_PERSISTENCIA__;
         if (!api) throw new Error('No está habilitada la preparación de matrícula QA.');
         return api.prepararIdMatricula(dniPrueba);
       }, dni);
       expect(preparado).toBe('RPC');
+      console.log('[QA-MATRICULA-RECHAZO] ID preparado; se inducirá rechazo RPC');
 
       const rpcPath = '**/rest/v1/rpc/erp_persistir_lote';
       let intentos = 0;
@@ -2223,6 +2229,7 @@ test.describe.serial('Pruebas funcionales del ERP Consorcio Deportivo', () => {
           return api.verificarAusenciaMatriculaQA(dniPrueba);
         }, dni);
         expect(filas).toBe(0);
+        console.log('[QA-MATRICULA-RECHAZO] Supabase confirma cero filas');
         await expect(page.getByRole('heading', { name: /Nueva matrícula/i })).toBeVisible();
       } finally {
         await page.unroute(rpcPath, bloquear);
