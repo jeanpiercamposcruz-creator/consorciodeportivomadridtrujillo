@@ -823,8 +823,10 @@ if (SB === "https://yiredilknlwbzwvwlqyx.supabase.co") {
           body: JSON.stringify({ p_payload: payload }),
         });
         const detalle = await intento.text();
-        if (intento.ok || !/23503|foreign key/i.test(detalle)) {
-          throw new Error("La escritura inválida no produjo el error FK esperado: " + detalle);
+        // La asignación inválida puede ser rechazada por el trigger de negocio (23514)
+        // antes de llegar a la FK (23503); ambos errores deben revertir el lote completo.
+        if (intento.ok || !/23503|23514|foreign key|personal inactivo/i.test(detalle)) {
+          throw new Error("La escritura inválida no produjo un error de integridad esperado: " + detalle);
         }
         const persona = await sb("/rest/v1/personal?id=eq." + encodeURIComponent(personalId) + "&select=id");
         const asignacion = await sb("/rest/v1/horario_profesores?id=eq." + encodeURIComponent(asignacionId) + "&select=id");
