@@ -923,13 +923,33 @@ if (SB === "https://yiredilknlwbzwvwlqyx.supabase.co") {
           }
           return { aceptados, rechazados, persistidos: persistidos.length };
         } finally {
-          for (const id of kitIds) await borrar("kits_ventas", "id", "QA-KIT-" + id);
-          for (const alumno of alumnos) await borrar("alumnos", "id", alumno.id);
-          const kitsRestantes = await sb("/rest/v1/kits_ventas?id=in.(" + kitIds.map((id) => encodeURIComponent("QA-KIT-" + id)).join(",") + ")&select=id");
-          const alumnosRestantes = await sb("/rest/v1/alumnos?id=in.(" + alumnos.map((a) => encodeURIComponent(a.id)).join(",") + ")&select=id");
-          if (!kitsRestantes.ok || !alumnosRestantes.ok || (await kitsRestantes.json()).length || (await alumnosRestantes.json()).length) {
-            throw new Error("La prueba de camisetas dejó residuos en Supabase QA.");
+          // Las ventas de indumentaria son registros financieros inmutables:
+          // no se borran por REST. Reutilizar el cleanup auditado, que anula,
+          // verifica ingreso + egreso de Caja y luego retira el fixture en lote.
+          const apiQA = window.__ERP_QA_PERSISTENCIA__;
+          if (!apiQA?.cleanupKit) throw new Error("No está disponible la limpieza financiera auditada de kits QA.");
+          const erroresLimpieza = [];
+          for (const id of kitIds) {
+            try {
+              await apiQA.cleanupKit("QA-KIT-" + id);
+            } catch (error) {
+              erroresLimpieza.push("QA-KIT-" + id + ": " + String(error));
+            }
           }
+          // No borrar alumnos si alguna venta sigue presente: se preserva la
+          // relación para investigar en vez de dejar una venta huérfana.
+          const kitsRestantes = await sb("/rest/v1/kits_ventas?id=in.(" + kitIds.map((id) => encodeURIComponent("QA-KIT-" + id)).join(",") + ")&select=id");
+          if (!kitsRestantes.ok) throw new Error("No se pudo verificar la limpieza financiera de camisetas: " + await kitsRestantes.text());
+          const kitsPendientes = await kitsRestantes.json();
+          if (kitsPendientes.length) {
+            throw new Error("Se conservaron ventas QA para proteger la trazabilidad financiera: " + JSON.stringify(kitsPendientes) + " " + erroresLimpieza.join(" | "));
+          }
+          for (const alumno of alumnos) await borrar("alumnos", "id", alumno.id);
+          const alumnosRestantes = await sb("/rest/v1/alumnos?id=in.(" + alumnos.map((a) => encodeURIComponent(a.id)).join(",") + ")&select=id");
+          if (!alumnosRestantes.ok || (await alumnosRestantes.json()).length) {
+            throw new Error("La prueba de camisetas dejó alumnos temporales en Supabase QA.");
+          }
+          if (erroresLimpieza.length) throw new Error("La limpieza auditada informó incidencias: " + erroresLimpieza.join(" | "));
         }
       },
       async prepararIdKit(id) {
