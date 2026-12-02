@@ -1005,7 +1005,8 @@ test.describe.serial('Pruebas funcionales del ERP Consorcio Deportivo', () => {
         timeout: 15000,
         headers: headersQA,
       });
-      expect(borradoPagoActivo.status()).toBe(409);
+      // PostgREST expone SQLSTATE 23514 (check_violation) como HTTP 400, no 409.
+      expect(borradoPagoActivo.status()).toBe(400);
       expect(await borradoPagoActivo.text()).toMatch(/23514|revertido|revertir|pago de campo/i);
       const asistenciaProtegida = await page.request.get(
         rutaAsistenciaQA + '&select=id,pago_campo,pago_campo_movimiento_id',
