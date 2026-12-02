@@ -109,3 +109,14 @@ En cada sesión:
 - Segundo fixture en validación: commit `5bd887229ee4d9848494a20f44fca87d2069dda3`; run `46931301955` (en curso en la última consulta). La prueba usa un horario activo y dos alumnos de la misma categoría.
 - Se revisó la limpieza del fixture: elimina primero las dos ventas temporales, luego los alumnos y consulta ambas tablas para comprobar cero residuos.
 - Optimización CI: commit `5739914e9401f4417b52641b6a270f299250e032`, archivo `.github/workflows/playwright.yml`. Añadido `paths-ignore: AUDITORIA_QA_BITACORA.md` al evento push, para que registrar avances en la bitácora no dispare ejecuciones E2E redundantes contra Supabase QA. Cambios de código siguen disparando la batería.
+
+
+### Revisión posterior — limpieza financiera del fixture de camisetas (2026-12-02)
+- Run `46931301955`, commit `5bd887229ee4d9848494a20f44fca87d2069dda3`, terminó `failure`: 43 passed, 1 failed, 23 did not run. ESLint, TypeScript, verificación de módulos, build y arranque local pasaron.
+- La prueba de matrícula y distribución de abonos/Caja en Supabase QA pasó (7.8 s). También pasó la prueba de asistencia de campo con persistencia, recuperación, reversión y nuevo pago (16.9 s).
+- La prueba de camisetas llegó a insertar/probar concurrencia, pero falló en `finally`: intentó borrar directamente una fila de `kits_ventas`; el trigger financiero la rechazó con SQLSTATE 23514: “No se puede borrar una venta de indumentaria; debe anularse y conservarse su auditoría de Caja.”
+- El rechazo es comportamiento correcto del ERP. El error estaba en la limpieza del fixture, no en la protección financiera. Los 23 tests siguientes no se ejecutaron por el corte al primer fallo.
+- Corrección aplicada en `public/app/03-datos-supabase.js`, función `probarNumeroCamisetaConcurrente()`, commit `3a5b56b36bbe3a45f18e42ac85fad9a4d261e3b6`.
+- La limpieza ahora reutiliza `window.__ERP_QA_PERSISTENCIA__.cleanupKit()`: anula la venta, comprueba el ingreso y egreso reverso exactos de Caja, y solo después retira el fixture mediante el lote ERP. Si una venta permanece, conserva los alumnos relacionados y reporta el problema; nunca fuerza un DELETE financiero directo.
+- Nuevo run pendiente/en cola: `46932038315`, URL https://github.com/jeanpiercamposcruz-creator/consorciodeportivomadridtrujillo/actions/runs/46932038315. No declarar el arreglo validado hasta que termine Playwright y se comprueben residuos.
+- El run `46931448548` (solo ajuste del workflow `paths-ignore`) continúa activo; el run de código puede quedar en cola por la exclusión mutua que protege Supabase QA.
