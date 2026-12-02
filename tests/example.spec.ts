@@ -161,11 +161,14 @@ test.describe.serial('Pruebas funcionales del ERP Consorcio Deportivo', () => {
       await page.getByRole('button', { name: /Nueva matrícula/i }).click();
       await expect(page.getByRole('heading', { name: /Nueva matrícula/i })).toBeVisible();
 
-      const anioNacimiento = new Date().getFullYear() - 10;
+      const anioNacimiento = 2014; // Coincide con HOR-0001 del proyecto QA.
       await page.locator('#m_nom').fill('QA');
       await page.locator('#m_ape').fill('Persistencia');
       await page.locator('#m_dni').fill(dni);
+      await page.locator('#m_sed').selectOption('SED-CSJ');
+      await page.locator('#m_dep').selectOption('DEP-FUT');
       await page.locator('#m_nac').fill(anioNacimiento + '-06-15');
+      await page.locator('#m_hor').selectOption('HOR-0001');
       await page.locator('#m_cm').fill('50');
       await page.locator('#m_cmen').fill('90');
       await page.locator('#m_mes').fill('2');
