@@ -199,8 +199,16 @@ test.describe.serial('Pruebas funcionales del ERP Consorcio Deportivo', () => {
       await expect(page.locator('#toast')).toContainText('Matrícula actualizada', { timeout: 20000 });
       await cerrarRecibo();
 
+      // La actualización vuelve al directorio; reabrir la ficha antes de reducir el acumulado.
+      const filaReducir = page.locator('#dt table tr').filter({ hasText: dni }).first();
+      await expect(filaReducir).toBeVisible();
+      await filaReducir.getByRole('button', { name: 'Abrir', exact: true }).click();
+      await expect(page.getByRole('heading', { name: /Ficha / })).toBeVisible();
+      await expect(page.locator('#m_pag')).toHaveValue('120');
+
       // Reducción del acumulado de S/120 a S/90: debe crear un egreso S/30
       // asociado al ingreso más reciente, sin modificar los dos ingresos originales.
+      await page.locator('#m_hoy').fill('0');
       await page.locator('#m_pag').fill('90');
       await page.getByRole('button', { name: 'Guardar matrícula', exact: true }).click();
       await expect(page.locator('#toast')).toContainText('Matrícula actualizada', { timeout: 20000 });
