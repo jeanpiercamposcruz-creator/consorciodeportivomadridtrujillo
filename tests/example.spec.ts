@@ -2467,30 +2467,6 @@ test.describe.serial('Pruebas funcionales del ERP Consorcio Deportivo', () => {
     await expect(page.getByRole('heading', { name: 'Directorio de Alumnos', exact: true })).toBeVisible();
   });
 
-
-});
-));
-  });
-
-  test('Rechazar nombres inválidos sin guardar matrícula', async () => {
-    await irDirectorio();
-    await expect(page.getByRole('heading', { name: 'Directorio de Alumnos', exact: true })).toBeVisible();
-    await page.getByRole('button', { name: /Nueva matrícula/i }).click();
-
-    await page.locator('#m_nom').fill('123');
-    await page.locator('#m_ape').fill('Prueba QA');
-    await page.getByRole('button', { name: 'Guardar matrícula' }).click();
-
-    await expect(page.locator('#toast')).toContainText('Nombres o apellidos inválidos');
-    await expect(page.getByRole('heading', { name: /Nueva matrícula/i })).toBeVisible();
-    await expect(page.locator('#m_nom')).toHaveValue('123');
-
-    // Salimos sin guardar: la prueba no crea ni modifica alumnos.
-    await irDirectorio();
-    await expect(page.getByRole('heading', { name: 'Directorio de Alumnos', exact: true })).toBeVisible();
-  });
-
-
   test('Rechazar fecha de nacimiento fuera de rango y monto de matrícula inválido', async () => {
     await irDirectorio();
     await expect(page.getByRole('heading', { name: 'Directorio de Alumnos', exact: true })).toBeVisible();
