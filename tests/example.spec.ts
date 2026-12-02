@@ -2064,6 +2064,7 @@ test.describe.serial('Pruebas funcionales del ERP Consorcio Deportivo', () => {
       expect(resultado.restored.caja).toHaveLength(1);
       expect(Number(resultado.restored.caja[0].monto)).toBe(230);
 
+      // Las restricciones diferidas se validan al confirmar la transacción completa.
       // Defensa de base de datos: un ADM no debe poder desincronizar el pago
       // escribiendo directamente una sola de las tres tablas por PostgREST.
       const contextoFinanciero = await page.evaluate(() => {
