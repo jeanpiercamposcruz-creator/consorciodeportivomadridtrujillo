@@ -2064,6 +2064,58 @@ test.describe.serial('Pruebas funcionales del ERP Consorcio Deportivo', () => {
       expect(resultado.restored.caja).toHaveLength(1);
       expect(Number(resultado.restored.caja[0].monto)).toBe(230);
 
+      // Defensa de base de datos: un ADM no debe poder desincronizar el pago
+      // escribiendo directamente una sola de las tres tablas por PostgREST.
+      const contextoFinanciero = await page.evaluate(() => {
+        const api = (window as unknown as {
+          __ERP_QA_PERSISTENCIA__?: { obtenerContextoRpcQA: () => { url: string; apikey: string; accessToken: string } };
+        }).__ERP_QA_PERSISTENCIA__;
+        if (!api) throw new Error('No está disponible el contexto financiero QA.');
+        return api.obtenerContextoRpcQA();
+      });
+      const headersFinancieros = {
+        apikey: contextoFinanciero.apikey,
+        Authorization: 'Bearer ' + contextoFinanciero.accessToken,
+        Prefer: 'return=minimal',
+      };
+      const alterarAlumnoDirecto = await page.request.patch(
+        contextoFinanciero.url + '/rest/v1/alumnos?id=eq.' + encodeURIComponent(resultado.id),
+        { data: { monto_pagado: 229 }, headers: headersFinancieros },
+      );
+      expect(alterarAlumnoDirecto.status(), 'La tabla alumnos debe rechazar un acumulado sin conciliación de cuotas y Caja').toBe(400);
+
+      const alterarCuotaDirecta = await page.request.patch(
+        contextoFinanciero.url + '/rest/v1/cronograma_cuotas?alumno_id=eq.' +
+          encodeURIComponent(resultado.id) + '&numero_cuota=eq.1',
+        { data: { monto_abonado: 89, saldo_pendiente: 1, estado: 'Parcial' }, headers: headersFinancieros },
+      );
+      expect(alterarCuotaDirecta.status(), 'El cronograma debe rechazar una cuota distinta al pago acumulado').toBe(400);
+
+      const alumnoSede = await page.request.get(
+        contextoFinanciero.url + '/rest/v1/alumnos?id=eq.' + encodeURIComponent(resultado.id) + '&select=sede_id',
+        { headers: headersFinancieros },
+      );
+      expect(alumnoSede.status()).toBe(200);
+      const sedeRows = await alumnoSede.json() as Array<{ sede_id: string }>;
+      expect(sedeRows).toHaveLength(1);
+      const ingresoDirecto = await page.request.post(
+        contextoFinanciero.url + '/rest/v1/caja_movimientos',
+        {
+          data: {
+            id: 'QA-DIRECT-CAJA-' + randomUUID(),
+            fecha: new Date().toISOString().slice(0, 10),
+            sede_id: sedeRows[0].sede_id,
+            tipo: 'I',
+            concepto: 'Matrícula / mensualidad',
+            detalle: resultado.id,
+            monto: 1,
+            origen: 'matricula:' + resultado.id + '|aplicacion:%5B%5D',
+          },
+          headers: headersFinancieros,
+        },
+      );
+      expect(ingresoDirecto.status(), 'Caja debe rechazar un ingreso que no coincide con el acumulado del alumno').toBe(400);
+
       // El carnet no debe aparecer hasta que Supabase confirme el qr_token.
       const cerrarCarnet = page.getByRole('button', { name: 'Cerrar', exact: true });
       if (await cerrarCarnet.isVisible().catch(() => false)) await cerrarCarnet.click();
