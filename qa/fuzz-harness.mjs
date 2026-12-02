@@ -519,17 +519,18 @@ est("P5-q", "MEDIO", "La validación de pago de campo interpreta el ajuste fee J
 caso("P5-r", "MEDIO", "La utilidad mensual respeta el periodo de contratos de alquiler y no arrastra el último costo a todos los meses", async (env) => {
   await env.login();
   const valores = JSON.parse(env.run(`(() => {
-    S.sedes = [{id:"SED-CONTRATO",costo:999},{id:"SED-LEGADO",costo:80}];
+    S.sedes = [{id:"SED-CONTRATO",costo:999},{id:"SED-CURR-FALSE",costo:999},{id:"SED-LEGADO",costo:80}];
     S.contratos = [
       {id:"CTR-HIST",sede:"SED-CONTRATO",ini:"2026-01-01",fin:"2026-01-31",monto:100,vig:false},
       {id:"CTR-ACT",sede:"SED-CONTRATO",ini:"2026-12-01",fin:"2026-12-31",monto:150,vig:true},
-      {id:"CTR-FUT",sede:"SED-CONTRATO",ini:"2027-01-01",fin:"2027-01-31",monto:200,vig:false}
+      {id:"CTR-FUT",sede:"SED-CONTRATO",ini:"2027-01-01",fin:"2027-01-31",monto:200,vig:false},
+      {id:"CTR-CURR-FALSE",sede:"SED-CURR-FALSE",ini:"2026-12-01",fin:"2026-12-31",monto:120,vig:false}
     ];
     return JSON.stringify(["2026-01","2026-12","2027-01"].map(alquilerMes));
   })()`));
   const integrado = DASHBOARD.includes("al = alquilerMes(m)");
-  const pass = integrado && JSON.stringify(valores) === JSON.stringify([180,230,80]);
-  return {pass, detalle:`integrado=${integrado}; alquiler enero/diciembre/enero futuro = ${JSON.stringify(valores)}; esperado [180,230,80]`};
+  const pass = integrado && JSON.stringify(valores) === JSON.stringify([180,350,80]);
+  return {pass, detalle:`integrado=${integrado}; alquiler enero/diciembre/enero futuro = ${JSON.stringify(valores)}; esperado [180,350,80]`};
 });
 caso("P5-s", "ALTO", "Editar una venta de indumentaria no debe modificar Caja ni cambiar sus datos financieros", async (env) => {
   await env.login();
