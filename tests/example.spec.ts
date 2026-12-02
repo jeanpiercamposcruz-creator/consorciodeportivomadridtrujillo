@@ -232,8 +232,9 @@ test.describe.serial('Pruebas funcionales del ERP Consorcio Deportivo', () => {
       };
       const leer = async (ruta: string) => {
         const respuesta = await page.request.get(contexto.url + '/rest/v1/' + ruta, { headers, timeout: 20000 });
-        expect(respuesta.status(), await respuesta.text()).toBe(200);
-        return respuesta.json();
+        const cuerpo = await respuesta.text();
+        expect(respuesta.status(), cuerpo).toBe(200);
+        return JSON.parse(cuerpo);
       };
       const alumnos = await leer('alumnos?dni=eq.' + encodeURIComponent(dni) +
         '&select=id,monto_pagado,costo_matricula,costo_mensualidad,meses');
