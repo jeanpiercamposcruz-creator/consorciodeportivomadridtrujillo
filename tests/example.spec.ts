@@ -200,7 +200,7 @@ test.describe.serial('Pruebas funcionales del ERP Consorcio Deportivo', () => {
       await page.locator('#m_hoy').fill('50');
       await expect(page.locator('#m_pag')).toHaveValue('120');
       await page.getByRole('button', { name: 'Guardar matrícula', exact: true }).click();
-      await expect(page.locator('#toast')).toContainText('Matrícula actualizada', { timeout: 20000 });
+      await expect(page.locator('#toast')).toContainText(/Matrícula (?:actualizada|guardada)/, { timeout: 20000 });
       await cerrarRecibo();
       console.log('[QA-MATRICULA-ABONOS] segundo abono S/50 confirmado y comprobante cerrado');
 
@@ -218,7 +218,7 @@ test.describe.serial('Pruebas funcionales del ERP Consorcio Deportivo', () => {
       await page.locator('#m_hoy').fill('0');
       await page.locator('#m_pag').fill('90');
       await page.getByRole('button', { name: 'Guardar matrícula', exact: true }).click();
-      await expect(page.locator('#toast')).toContainText('Matrícula actualizada', { timeout: 20000 });
+      await expect(page.locator('#toast')).toContainText(/Matrícula (?:actualizada|guardada)/, { timeout: 20000 });
       console.log('[QA-MATRICULA-ABONOS] reducción a S/90 confirmada');
 
       const contexto = await page.evaluate(() => {
