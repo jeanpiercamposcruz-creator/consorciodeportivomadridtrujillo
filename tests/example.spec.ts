@@ -303,7 +303,11 @@ test.describe.serial('Pruebas funcionales del ERP Consorcio Deportivo', () => {
     await page.locator('#m_nom').fill('Prueba');
     await page.locator('#m_ape').fill('QA');
     await page.locator('#m_dni').fill(dniExistente);
-    await page.locator('#m_nac').fill('2011-06-15');
+    await page.locator('#m_sed').selectOption('SED-CSJ');
+    await page.locator('#m_dep').selectOption('DEP-FUT');
+    await page.locator('#m_nac').fill('2014-06-15');
+    await expect(page.locator('#m_hor option[value="HOR-0001"]')).toHaveCount(1);
+    await page.locator('#m_hor').selectOption('HOR-0001');
     await page.getByRole('button', { name: 'Guardar matrícula' }).click();
 
     await expect(page.locator('#toast')).toContainText('Ese DNI ya está registrado');
