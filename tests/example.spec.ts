@@ -260,7 +260,12 @@ test.describe.serial('Pruebas funcionales del ERP Consorcio Deportivo', () => {
     expect(resultado.unique).toBe(2);
     expect(new Set(resultado.ids).size).toBe(2);
     const prefijo = String(new Date().getFullYear()).slice(-2);
-    for (const id of resultado.ids) expect(id).toMatch(new RegExp('^' + prefijo + '[0-9]{4}    await expect(page.getByRole('heading', { name: 'Directorio de Alumnos', exact: true })).toBeVisible();
+    for (const id of resultado.ids) expect(id).toMatch(new RegExp('^' + prefijo + '[0-9]{4}' + '$'));
+  });
+
+  test('Rechazar nombres inválidos sin guardar matrícula', async () => {
+    await irDirectorio();
+    await expect(page.getByRole('heading', { name: 'Directorio de Alumnos', exact: true })).toBeVisible();
     await page.getByRole('button', { name: /Nueva matrícula/i }).click();
 
     await page.locator('#m_nom').fill('123');
