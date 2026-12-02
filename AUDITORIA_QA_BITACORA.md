@@ -212,3 +212,5 @@ En cada sesión:
 - La limpieza de la matrícula creada por ese run sí se ejecutó en el bloque `finally`; consulta de solo lectura no encontró nuevos alumnos del test. El fixture anterior `78094439` sigue pendiente de limpieza controlada por el run `46940537267`, cuyo commit incluye ese DNI en la lista QA.
 
 - En la revisión del test de abonos se detectó además un defecto del propio helper REST de prueba: consumía el cuerpo con `respuesta.text()` para el mensaje de aserción y después intentaba volver a leerlo con `respuesta.json()`. Se corrigió leyendo el cuerpo una sola vez y parseándolo con `JSON.parse`. Commit: `eb9fbc1e0e4de98c2ea30a3aabb513d2f47ba95f`. Esto evita un falso fallo después de que la persistencia haya respondido correctamente.
+
+- La consulta QA detectó otro fixture temporal (`30305196`, alumno QA/Persistencia) posiblemente dejado por una ejecución cancelada de la cola de Actions; se añadió a la limpieza protegida en commit `d6082b86b53b9a27cbca7499934ff7fa9fe6a5b5`. No se borró manualmente. La limpieza se ejecuta con el helper de la aplicación QA y valida marcas exactas antes de eliminar.
