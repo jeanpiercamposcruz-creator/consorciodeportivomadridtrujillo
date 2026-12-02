@@ -1,0 +1,97 @@
+# Bitácora persistente de auditoría QA del ERP
+
+> Documento de continuidad: actualizarlo en cada sesión con los cambios reales, rutas, commits, pruebas y pendientes. Antes de modificar código, revisar esta bitácora y el estado actual de la rama para evitar repetir trabajo.
+
+## Límites permanentes del trabajo
+- Repositorio: `jeanpiercamposcruz-creator/consorciodeportivomadridtrujillo`.
+- Rama de trabajo: `auditoria/primera-revision`. No modificar `main`.
+- Backend: solo Supabase QA, proyecto `yiredilknlwbzwvwlqyx` (`https://yiredilknlwbzwvwlqyx.supabase.co`). Nunca escribir en producción.
+- Vercel: solo Preview QA; no desactivar protecciones ni usar producción.
+- No corregir masivamente registros históricos. Usarlos como evidencia y reforzar validaciones para nuevos registros.
+- Fixtures temporales: identificadores QA únicos, validar propiedad/forma antes de borrar y comprobar ausencia final de residuos.
+- No afirmar que una suite pasó si el job no terminó con `success`. Los tests omitidos no cuentan como aprobados.
+- Objetivo: completar etapa 12 (integración y regresión) antes de recomendar producción.
+
+## Historial de correcciones y verificaciones acumuladas
+
+### Matrículas, cuotas y Caja
+- Añadidas y verificadas en QA las columnas `cronograma_cuotas.monto_abonado` y `saldo_pendiente`.
+- Distribución de abonos: matrícula primero y después cuotas en orden.
+- Estados parciales y persistencia de importe abonado/saldo pendiente cubiertos.
+- Reversiones de reducciones de pago generan egreso de Caja relacionado con el ingreso original; historial preservado.
+- Verificadas concurrencia de reversiones y unicidad de cuotas por alumno/número.
+- Trigger diferido exige cronograma completo y coherente para nuevas matrículas/cambios contractuales; no modifica legacy si no hay cambio contractual.
+- Pruebas transaccionales de consistencia ficha/cuotas/Caja existentes en `tests/example.spec.ts`.
+- Datos legacy observados con cronograma o caja incompletos no se corrigen en masa.
+
+### Roles y acceso
+- Único rol de autenticación permitido: `ADM`. Pruebas E2E rechazan tokens `REC`, `ENT` e invitado.
+- `ENT` se conserva como cargo laboral de entrenador en `personal.rol`; no confundirlo con rol de acceso.
+- No borrar perfiles legacy REC/ENT mientras se preserva compatibilidad histórica.
+
+### Personal, contratos, horarios y asistencia
+- Validaciones de contrato vigente para nuevas asignaciones de entrenador; legacy no-op protegido.
+- Reglas de integridad de asistencia y pago de campo enlazadas con Caja.
+- Prueba de asistencia ya ajustada a HTTP 400 de PostgREST para SQLSTATE 23514 (no HTTP 409).
+- Planilla usa horas asistidas × tarifa por hora; no alterar fórmula de sueldo fijo/tarifa sin regla de negocio confirmada.
+- Trigger `fn_validar_horario_alumno` exige horario válido para matrículas nuevas/cambios de sede, deporte o categoría. El horario debe estar activo y coincidir en sede, deporte y categoría (año de nacimiento).
+
+### Ventas de indumentaria / kits
+- Inmutabilidad de importes en venta activa; campos operativos como talla pueden editarse.
+- Anulación genera egreso reverso enlazado; doble anulación no duplica reversos.
+- Pruebas de precio, talla, anulación, discrepancia de Caja y rollback transaccional.
+- Helper de verificación persistente expone talla y la prueba comprueba que `talla=L` persiste en Supabase y tras recarga.
+- Helper de limpieza de ventas tolera fallo de escritura solo si la lectura confirma que no existe venta ni movimiento; si hay residuos, los protege y reporta.
+- Ajustada la prueba de rollback de lote para aceptar rechazo de integridad 23503 o trigger de negocio 23514, ya que el trigger puede ejecutarse antes que la FK.
+
+### Pre-registro y Storage
+- Bucket `documentos` privado; reglas de acceso limitadas a prefijos de pre-registro y tipos/tamaño permitidos.
+- Edge Function `preregistro-cleanup` con JWT obligatorio; RLS anónimo de inserción temporal y sin lectura.
+- Rate limit 10 solicitudes/hora/IP probado; upload y limpieza real de Storage probados.
+- Pendiente prueba HTTP completa del límite de 40 archivos/h/IP y revisar retención de `private.anon_rate_limits`.
+
+### Dashboard y rendimiento
+- Consulta de lote `erp_obtener_lote()` observada ~8.8 ms y payload ~44 KB en QA actual; polling 30–40 s.
+- Cálculo de alquiler mensual cubierto por pruebas fuzz para histórico/actual/futuro y fallback. No prorratear sin regla de negocio confirmada.
+
+## Sesión 2026-12-02 — continuidad E2E y fixture de camisetas
+
+### Evidencia revisada
+- Run GitHub Actions `46928350064`, commit `4263e4f89689a7ccdc1ecd026e619a702f913ab8`: lint, TypeScript, verificación de módulos y build exitosos; Playwright falló.
+- Resultado Playwright: 43 passed, 1 failed, 23 did not run (corte por fallo).
+- Único fallo: `tests/example.spec.ts:1402`, prueba “Bloquear dos ventas simultáneas del mismo número de camiseta en categorías competitivas próximas”.
+- Causa: el fixture insertaba alumnos sin `horario_id`; trigger `fn_validar_horario_alumno` de migración `20261127203431_bloquear_matricula_sin_horario_nuevo.sql` rechazó con SQLSTATE 23514: “Toda matrícula nueva o cambio de sede, deporte o categoría requiere un horario válido.” La prueba no alcanzó a evaluar la concurrencia de camisetas.
+- Prueba de inmutabilidad/talla de kit sí pasó en ese mismo run.
+
+### Cambio aplicado
+- Archivo: `public/app/03-datos-supabase.js`, función `probarNumeroCamisetaConcurrente()`.
+- Commit: `e38f61761be7e3cc3a99c7ba3f036fffc64c9121`.
+- Sustituido el fixture arbitrario (sede/deporte/cumpleaños fijos y sin horario) por selección de dos horarios activos de la misma sede/deporte con categorías distintas y distancia máxima de dos años.
+- Los alumnos temporales ahora llevan `horario_id`, sede/deporte/categoría derivados de cada horario, satisfaciendo el trigger real.
+- La prueba sigue creando dos ventas simultáneas con el mismo número 77 y verificando exactamente una aceptada/una rechazada.
+- Limpieza temporal sigue eliminando kits y alumnos por IDs QA únicos y verifica ausencia posterior.
+- No se cambió ninguna regla de negocio ni se alteraron datos existentes.
+
+### Verificación pendiente de este cambio
+- Workflow lanzado: run `46930584399`, commit `e38f61761be7e3cc3a99c7ba3f036fffc64c9121`, URL https://github.com/jeanpiercamposcruz-creator/consorciodeportivomadridtrujillo/actions/runs/46930584399
+- Último estado visto: `in_progress`. No declarar aprobado hasta revisar conclusión y resumen Playwright.
+- Riesgo a comprobar: que QA tenga dos horarios activos de categorías próximas en la misma sede y deporte. Si no hay par, mejorar fixture aislado de horarios o adaptar precondición sin debilitar reglas; no saltarse silenciosamente la prueba.
+- Después de que pase esta prueba, revisar siguientes tests que quedaron sin ejecutar en el run fallido (especialmente Caja, Dashboard, matrículas/cuotas, conciliación y snapshot) y completar suite.
+
+## Pendientes globales priorizados
+1. Terminar suite E2E completa sin fallos ni residuos y comprobar ejecución completa.
+2. Cerrar integración real matrícula ↔ cuotas ↔ Caja: alta, pagos parciales/múltiples, reversos, conciliación y persistencia tras recarga.
+3. Cerrar asistencia ↔ pago campo ↔ Caja: altas, ediciones, reversos, eliminación protegida y persistencia.
+4. Cerrar personal/contratos/asignaciones/planilla; documentar regla de negocio si hay sueldo fijo y tarifa por hora.
+5. Auditar sedes/alquileres/horarios, alumnos, ventas/inventario, compras, Caja/reportes y dashboard.
+6. Revisar seguridad: roles, RLS, Storage, Edge Functions, exposición de secretos, validación de inputs y migraciones.
+7. Etapa 12: regresión e integración completa; preparar informe de diferencias QA/producción sin aplicar cambios a producción.
+
+## Protocolo de actualización
+En cada sesión:
+1. Leer esta bitácora y obtener HEAD de la rama y últimos runs.
+2. Identificar el primer fallo real o el siguiente módulo no cubierto.
+3. Inspeccionar código/migraciones antes de cambiar; no repetir arreglos ya registrados.
+4. Hacer el cambio mínimo seguro en esta rama y registrar commit + archivos.
+5. Verificar lint/TypeScript/build/E2E/QA según corresponda.
+6. Añadir aquí resultado, evidencias, pendientes y siguiente paso.
