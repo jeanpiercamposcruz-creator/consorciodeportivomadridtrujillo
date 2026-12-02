@@ -991,18 +991,37 @@ if (SB === "https://yiredilknlwbzwvwlqyx.supabase.co") {
         if (!/^QA-KIT-\d{13}$/.test(String(id))) throw new Error("La limpieza solo acepta IDs temporales QA.");
         if (window.__ERP_QA_NEXT_KIT_ID__ === id) delete window.__ERP_QA_NEXT_KIT_ID__;
         await sv;
-        if (!SAVE_OK) throw new Error("Hay una escritura pendiente o fallida; no se inicia la limpieza de la venta QA.");
+        const ventaRuta = "/rest/v1/kits_ventas?id=eq." + encodeURIComponent(id);
+        const ingresoRuta = "/rest/v1/caja_movimientos?origen=eq." + encodeURIComponent("kit|" + id);
+        const reversaRuta = "/rest/v1/caja_movimientos?origen=eq." + encodeURIComponent("reversion-kit|" + id);
+        if (!SAVE_OK) {
+          // Una escritura inducidamente fallida no debe bloquear la limpieza si se demuestra
+          // por lectura que no dejó venta ni movimientos. Nunca borrar si aparece algún rastro.
+          const [ventaResp, ingresoResp, reversaResp] = await Promise.all([
+            sb(ventaRuta + "&select=id"),
+            sb(ingresoRuta + "&select=id"),
+            sb(reversaRuta + "&select=id"),
+          ]);
+          if (!ventaResp.ok || !ingresoResp.ok || !reversaResp.ok) {
+            throw new Error("No se pudo verificar la ausencia de registros de la venta QA tras el fallo de persistencia.");
+          }
+          const [ventasFallidas, ingresosFallidos, reversasFallidas] = await Promise.all([
+            ventaResp.json(), ingresoResp.json(), reversaResp.json(),
+          ]);
+          if (ventasFallidas.length || ingresosFallidos.length || reversasFallidas.length) {
+            throw new Error("La escritura fallida dejó registros de venta o Caja; se conserva todo para revisión.");
+          }
+          return { removed: true };
+        }
         await pull();
 
-        const ventaRuta = "/rest/v1/kits_ventas?id=eq." + encodeURIComponent(id);
+        const leer = async (ruta, etiqueta) => {
         const leer = async (ruta, etiqueta) => {
           const respuesta = await sb(ruta);
           if (!respuesta.ok) throw new Error("No se pudo verificar " + etiqueta + ": " + await respuesta.text());
           return respuesta.json();
         };
         let ventas = await leer(ventaRuta + "&select=id,alumno_id,sede_id,precio_publico,estado", "la venta QA");
-        const ingresoRuta = "/rest/v1/caja_movimientos?origen=eq." + encodeURIComponent("kit|" + id);
-        const reversaRuta = "/rest/v1/caja_movimientos?origen=eq." + encodeURIComponent("reversion-kit|" + id);
         let [ingresos, reversiones] = await Promise.all([
           leer(ingresoRuta + "&select=id,tipo,concepto,detalle,sede_id,monto,origen", "el ingreso de Caja QA"),
           leer(reversaRuta + "&select=id,tipo,concepto,detalle,sede_id,monto,origen", "la reversión de Caja QA"),
