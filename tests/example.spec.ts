@@ -2167,83 +2167,6 @@ test.describe.serial('Pruebas funcionales del ERP Consorcio Deportivo', () => {
     }
   });
 
-  test('No mostrar éxito ni conservar matrícula si Supabase rechaza la persistencia', async () => {
-    test.setTimeout(120000);
-    const dni = String(randomInt(10_000_000, 99_999_999));
-    type HerramientaQA = {
-      prepararIdMatricula: (dni: string) => Promise<string>;
-      verificarAusenciaMatriculaQA: (dni: string) => Promise<number>;
-      cleanupMatricula: (dni: string) => Promise<{ removed: boolean; id?: string }>;
-    };
-    try {
-      await irDirectorio();
-      await expect(page.getByRole('heading', { name: 'Directorio de Alumnos', exact: true })).toBeVisible();
-      await page.getByRole('button', { name: /Nueva matrícula/i }).click();
-      await expect(page.getByRole('heading', { name: /Nueva matrícula/i })).toBeVisible();
-
-      await page.locator('#m_nom').fill('QA');
-      await page.locator('#m_ape').fill('Fallo Persistencia');
-      await page.locator('#m_dni').fill(dni);
-      await page.locator('#m_sex').selectOption('M');
-      await page.locator('#m_nac').fill('2014-06-15');
-      await page.locator('#m_mod').selectOption('Formativo');
-      await page.locator('#m_con').selectOption('Ninguna');
-      await page.locator('#m_est').selectOption('Activo');
-      await page.locator('#m_dep').selectOption('DEP-FUT');
-      await page.locator('#m_sed').selectOption('SED-CSJ');
-      await page.locator('#m_hor').selectOption('HOR-0001');
-      await page.locator('#m_cm').fill('50');
-      await page.locator('#m_cmen').fill('90');
-      await page.locator('#m_mes').fill('2');
-      await page.locator('#m_pag').fill('50');
-
-      console.log('[QA-MATRICULA-RECHAZO] preparando ID de matrícula');
-      const preparado = await page.evaluate(async (dniPrueba) => {
-        const api = (window as unknown as { __ERP_QA_PERSISTENCIA__?: HerramientaQA }).__ERP_QA_PERSISTENCIA__;
-        if (!api) throw new Error('No está habilitada la preparación de matrícula QA.');
-        return api.prepararIdMatricula(dniPrueba);
-      }, dni);
-      expect(preparado).toBe('RPC');
-      console.log('[QA-MATRICULA-RECHAZO] ID preparado; se inducirá rechazo RPC');
-
-      const rpcPath = '**/rest/v1/rpc/erp_persistir_lote';
-      let intentos = 0;
-      const bloquear = async (route: import('@playwright/test').Route) => {
-        intentos++;
-        await route.fulfill({
-          status: 500,
-          contentType: 'application/json',
-          body: JSON.stringify({ code: 'QA500', message: 'Fallo inducido de matrícula QA' }),
-        });
-      };
-      await page.route(rpcPath, bloquear);
-      try {
-        await page.getByRole('button', { name: 'Guardar matrícula', exact: true }).click();
-        await expect(page.locator('#toast')).toContainText('No se pudo guardar');
-        expect(intentos).toBe(1);
-        await expect(page.locator('#toast')).not.toContainText('Matrícula guardada');
-
-        const filas = await page.evaluate(async (dniPrueba) => {
-          const api = (window as unknown as { __ERP_QA_PERSISTENCIA__?: HerramientaQA }).__ERP_QA_PERSISTENCIA__;
-          if (!api) throw new Error('No está habilitada la verificación autenticada de matrícula QA.');
-          return api.verificarAusenciaMatriculaQA(dniPrueba);
-        }, dni);
-        expect(filas).toBe(0);
-        console.log('[QA-MATRICULA-RECHAZO] Supabase confirma cero filas');
-        await expect(page.getByRole('heading', { name: /Nueva matrícula/i })).toBeVisible();
-      } finally {
-        await page.unroute(rpcPath, bloquear);
-      }
-    } finally {
-      const limpieza = await page.evaluate(async (dniPrueba) => {
-        const api = (window as unknown as { __ERP_QA_PERSISTENCIA__?: HerramientaQA }).__ERP_QA_PERSISTENCIA__;
-        if (!api) throw new Error('No está disponible la limpieza aislada de matrícula QA.');
-        return api.cleanupMatricula(dniPrueba);
-      }, dni);
-      expect(limpieza.removed).toBeTruthy();
-    }
-  });
-
   test('Rechazar actualizaciones de alumnos desde clientes sin snapshot financiero', async () => {
     test.setTimeout(120000);
     type ContextoSnapshotQA = {
@@ -2637,6 +2560,109 @@ test.describe.serial('Pruebas funcionales del ERP Consorcio Deportivo', () => {
         return api.cleanupMatricula(d);
       }, dni);
       expect(limpieza.removed).toBe(true);
+    }
+  });
+
+
+  test('No mostrar éxito ni conservar matrícula si Supabase rechaza la persistencia', async () => {
+    test.setTimeout(120000);
+    const dni = String(randomInt(10_000_000, 99_999_999));
+    type HerramientaQA = {
+      prepararIdMatricula: (dni: string) => Promise<string>;
+      verificarAusenciaMatriculaQA: (dni: string) => Promise<number>;
+      cleanupMatricula: (dni: string) => Promise<{ removed: boolean; id?: string }>;
+      obtenerContextoRpcQA: () => { url: string; apikey: string; accessToken: string };
+    };
+    try {
+      await irDirectorio();
+      await expect(page.getByRole('heading', { name: 'Directorio de Alumnos', exact: true })).toBeVisible();
+      await page.getByRole('button', { name: /Nueva matrícula/i }).click();
+      await expect(page.getByRole('heading', { name: /Nueva matrícula/i })).toBeVisible();
+
+      await page.locator('#m_nom').fill('QA');
+      await page.locator('#m_ape').fill('Fallo Persistencia');
+      await page.locator('#m_dni').fill(dni);
+      await page.locator('#m_sex').selectOption('M');
+      await page.locator('#m_nac').fill('2014-06-15');
+      await page.locator('#m_mod').selectOption('Formativo');
+      await page.locator('#m_con').selectOption('Ninguna');
+      await page.locator('#m_est').selectOption('Activo');
+      await page.locator('#m_dep').selectOption('DEP-FUT');
+      await page.locator('#m_sed').selectOption('SED-CSJ');
+      await page.locator('#m_hor').selectOption('HOR-0001');
+      await page.locator('#m_cm').fill('50');
+      await page.locator('#m_cmen').fill('90');
+      await page.locator('#m_mes').fill('2');
+      await page.locator('#m_pag').fill('50');
+
+      console.log('[QA-MATRICULA-RECHAZO] preparando ID de matrícula');
+      const preparado = await page.evaluate(async (dniPrueba) => {
+        const api = (window as unknown as { __ERP_QA_PERSISTENCIA__?: HerramientaQA }).__ERP_QA_PERSISTENCIA__;
+        if (!api) throw new Error('No está habilitada la preparación de matrícula QA.');
+        return api.prepararIdMatricula(dniPrueba);
+      }, dni);
+      expect(preparado).toBe('RPC');
+      console.log('[QA-MATRICULA-RECHAZO] ID preparado; capturando snapshot previo');
+
+      const contexto = await page.evaluate(() => {
+        const api = (window as unknown as { __ERP_QA_PERSISTENCIA__?: HerramientaQA }).__ERP_QA_PERSISTENCIA__;
+        if (!api) throw new Error('No está disponible el contexto de Supabase QA.');
+        return api.obtenerContextoRpcQA();
+      });
+      const headers = { apikey: contexto.apikey, Authorization: 'Bearer ' + contexto.accessToken };
+      const snapshotResponse = await page.request.post(contexto.url + '/rest/v1/rpc/erp_obtener_lote', {
+        data: {}, headers, timeout: 15000,
+      });
+      const snapshotBody = await snapshotResponse.text();
+      expect(snapshotResponse.status(), snapshotBody).toBe(200);
+      const snapshotAnterior = JSON.parse(snapshotBody);
+      const pullPath = '**/rest/v1/rpc/erp_obtener_lote';
+      const restaurarSnapshot = async (route: import('@playwright/test').Route) => {
+        await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(snapshotAnterior) });
+      };
+      await page.route(pullPath, restaurarSnapshot);
+      let pullStubActivo = true;
+      console.log('[QA-MATRICULA-RECHAZO] snapshot previo listo');
+
+      const rpcPath = '**/rest/v1/rpc/erp_persistir_lote';
+      let intentos = 0;
+      const bloquear = async (route: import('@playwright/test').Route) => {
+        intentos++;
+        await route.fulfill({
+          status: 500,
+          contentType: 'application/json',
+          body: JSON.stringify({ code: 'QA500', message: 'Fallo inducido de matrícula QA' }),
+        });
+      };
+      await page.route(rpcPath, bloquear);
+      try {
+        await page.getByRole('button', { name: 'Guardar matrícula', exact: true }).click();
+        await expect(page.locator('#toast')).toContainText('No se pudo guardar');
+        expect(intentos).toBe(1);
+        await expect(page.locator('#toast')).not.toContainText('Matrícula guardada');
+
+        const filas = await page.evaluate(async (dniPrueba) => {
+          const api = (window as unknown as { __ERP_QA_PERSISTENCIA__?: HerramientaQA }).__ERP_QA_PERSISTENCIA__;
+          if (!api) throw new Error('No está habilitada la verificación autenticada de matrícula QA.');
+          return api.verificarAusenciaMatriculaQA(dniPrueba);
+        }, dni);
+        expect(filas).toBe(0);
+        console.log('[QA-MATRICULA-RECHAZO] Supabase confirma cero filas');
+        await expect(page.getByRole('heading', { name: /Nueva matrícula/i })).toBeVisible();
+      } finally {
+        await page.unroute(rpcPath, bloquear);
+      }
+    } finally {
+      try {
+        const limpieza = await page.evaluate(async (dniPrueba) => {
+          const api = (window as unknown as { __ERP_QA_PERSISTENCIA__?: HerramientaQA }).__ERP_QA_PERSISTENCIA__;
+          if (!api) throw new Error('No está disponible la limpieza aislada de matrícula QA.');
+          return api.cleanupMatricula(dniPrueba);
+        }, dni);
+        expect(limpieza.removed).toBeTruthy();
+      } finally {
+        if (pullStubActivo) await page.unroute(pullPath, restaurarSnapshot);
+      }
     }
   });
 
