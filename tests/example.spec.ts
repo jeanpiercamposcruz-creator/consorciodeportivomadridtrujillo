@@ -162,7 +162,7 @@ test.describe.serial('Pruebas funcionales del ERP Consorcio Deportivo', () => {
       // Recuperar de forma segura el único fixture temporal que quedó de la ejecución
       // interrumpida anterior; el helper exige marcas QA exactas y rol ADM.
       console.log('[QA-MATRICULA-ABONOS] inicio limpieza de fixtures anteriores');
-      for (const dniAnterior of ['82429610', '11226060', '78094439']) {
+      for (const dniAnterior of ['82429610', '11226060', '78094439', '30305196']) {
         await page.evaluate(async (d) => {
           const api = (window as unknown as { __ERP_QA_PERSISTENCIA__?: HerramientaQA }).__ERP_QA_PERSISTENCIA__;
           if (!api) throw new Error('No está disponible la limpieza de fixtures QA.');
