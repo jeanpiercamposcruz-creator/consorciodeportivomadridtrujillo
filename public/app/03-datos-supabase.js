@@ -943,7 +943,7 @@ if (SB === "https://yiredilknlwbzwvwlqyx.supabase.co") {
           throw new Error("El guardado de la venta QA no terminó correctamente: " + JSON.stringify(diagnostico));
         }
         const kitRuta = "/rest/v1/kits_ventas?id=eq." + encodeURIComponent(id) +
-          "&select=id,codigo,precio_publico,alumno_id,estado";
+          "&select=id,codigo,talla,precio_publico,alumno_id,estado";
         const cajaRuta = "/rest/v1/caja_movimientos?origen=eq." + encodeURIComponent("kit|" + id) +
           "&select=id,origen,monto,detalle,tipo,concepto";
         const reversaRuta = "/rest/v1/caja_movimientos?origen=eq." + encodeURIComponent("reversion-kit|" + id) +
@@ -962,7 +962,7 @@ if (SB === "https://yiredilknlwbzwvwlqyx.supabase.co") {
         return {
           database: { kits: kitsDb, caja: cajaDb, reversas: reversaDb },
           restored: {
-            kit: kitRestaurado ? { id: kitRestaurado._id, pr: kitRestaurado.pr, aid: kitRestaurado.aid, est: kitRestaurado.est } : null,
+            kit: kitRestaurado ? { id: kitRestaurado._id, pr: kitRestaurado.pr, t: kitRestaurado.t, aid: kitRestaurado.aid, est: kitRestaurado.est } : null,
             caja: cajaRestaurada.map((x) => ({ id: x._id, m: x.m, d: x.d, k: x.k, t: x.t })),
             reversas: reversaRestaurada.map((x) => ({ id: x._id, m: x.m, d: x.d, k: x.k, t: x.t })),
           },
