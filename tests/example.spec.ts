@@ -161,6 +161,7 @@ test.describe.serial('Pruebas funcionales del ERP Consorcio Deportivo', () => {
     try {
       // Recuperar de forma segura el único fixture temporal que quedó de la ejecución
       // interrumpida anterior; el helper exige marcas QA exactas y rol ADM.
+      console.log('[QA-MATRICULA-ABONOS] inicio limpieza de fixtures anteriores');
       for (const dniAnterior of ['82429610', '11226060', '78094439']) {
         await page.evaluate(async (d) => {
           const api = (window as unknown as { __ERP_QA_PERSISTENCIA__?: HerramientaQA }).__ERP_QA_PERSISTENCIA__;
@@ -168,10 +169,12 @@ test.describe.serial('Pruebas funcionales del ERP Consorcio Deportivo', () => {
           return api.cleanupMatricula(d);
         }, dniAnterior);
       }
+      console.log('[QA-MATRICULA-ABONOS] limpieza previa completada');
       await irDirectorio();
       await expect(page.getByRole('heading', { name: 'Directorio de Alumnos', exact: true })).toBeVisible();
       await page.getByRole('button', { name: /Nueva matrícula/i }).click();
       await expect(page.getByRole('heading', { name: /Nueva matrícula/i })).toBeVisible();
+      console.log('[QA-MATRICULA-ABONOS] formulario nuevo visible');
 
       await page.locator('#m_nom').fill('QA');
       await page.locator('#m_ape').fill('Persistencia');
@@ -191,6 +194,7 @@ test.describe.serial('Pruebas funcionales del ERP Consorcio Deportivo', () => {
       await page.getByRole('button', { name: 'Guardar matrícula', exact: true }).click();
       await expect(page.locator('#toast')).toContainText('Matrícula guardada', { timeout: 20000 });
       await cerrarRecibo();
+      console.log('[QA-MATRICULA-ABONOS] primer pago S/70 confirmado y comprobante cerrado');
 
       // Segundo abono: el total acumulado pasa de S/70 a S/120.
       await page.locator('#m_hoy').fill('50');
@@ -198,6 +202,7 @@ test.describe.serial('Pruebas funcionales del ERP Consorcio Deportivo', () => {
       await page.getByRole('button', { name: 'Guardar matrícula', exact: true }).click();
       await expect(page.locator('#toast')).toContainText('Matrícula actualizada', { timeout: 20000 });
       await cerrarRecibo();
+      console.log('[QA-MATRICULA-ABONOS] segundo abono S/50 confirmado y comprobante cerrado');
 
       // La actualización vuelve al directorio; reabrir la ficha antes de reducir el acumulado.
       const filaReducir = page.locator('#dt table tr').filter({ hasText: dni }).first();
@@ -212,6 +217,7 @@ test.describe.serial('Pruebas funcionales del ERP Consorcio Deportivo', () => {
       await page.locator('#m_pag').fill('90');
       await page.getByRole('button', { name: 'Guardar matrícula', exact: true }).click();
       await expect(page.locator('#toast')).toContainText('Matrícula actualizada', { timeout: 20000 });
+      console.log('[QA-MATRICULA-ABONOS] reducción a S/90 confirmada');
 
       const contexto = await page.evaluate(() => {
         const api = (window as unknown as { __ERP_QA_PERSISTENCIA__?: HerramientaQA }).__ERP_QA_PERSISTENCIA__;
@@ -229,6 +235,7 @@ test.describe.serial('Pruebas funcionales del ERP Consorcio Deportivo', () => {
       };
       const alumnos = await leer('alumnos?dni=eq.' + encodeURIComponent(dni) +
         '&select=id,monto_pagado,costo_matricula,costo_mensualidad,meses');
+      console.log('[QA-MATRICULA-ABONOS] lecturas REST de ficha, cuotas y Caja completadas');
       expect(alumnos).toHaveLength(1);
       const id = alumnos[0].id as string;
       expect(Number(alumnos[0].monto_pagado)).toBe(90);
@@ -273,6 +280,7 @@ test.describe.serial('Pruebas funcionales del ERP Consorcio Deportivo', () => {
         egresos.reduce((sum: number, x: { monto: string | number }) => sum + Number(x.monto), 0)).toBe(90);
 
       // Recargar desde el backend y comprobar que la ficha mantiene el acumulado final.
+      console.log('[QA-MATRICULA-ABONOS] conciliación financiera verificada; recargando ERP');
       await page.reload({ waitUntil: 'domcontentloaded' });
       if (await page.locator('#lu').isVisible().catch(() => false)) {
         await page.locator('#lu').fill(process.env.ERP_USER || '');
