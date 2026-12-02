@@ -1289,12 +1289,12 @@ test.describe.serial('Pruebas funcionales del ERP Consorcio Deportivo', () => {
     const id = 'QA-KIT-' + randomInt(1_000_000_000_000, 9_999_999_999_999);
     type ResultadoKit = {
       database: {
-        kits: Array<{ id: string; precio_publico: string | number; alumno_id: string; estado: string }>;
+        kits: Array<{ id: string; talla: string; precio_publico: string | number; alumno_id: string; estado: string }>;
         caja: Array<{ id: string; origen: string; monto: string | number; detalle: string; tipo: string; concepto: string }>;
         reversas: Array<{ id: string; origen: string; monto: string | number; detalle: string; tipo: string; concepto: string }>;
       };
       restored: {
-        kit: { id: string; pr: string | number; aid: string; est: string } | null;
+        kit: { id: string; pr: string | number; t: string; aid: string; est: string } | null;
         caja: Array<{ id: string; m: string | number; d: string; k: string; t: string }>;
         reversas: Array<{ id: string; m: string | number; d: string; k: string; t: string }>;
       };
@@ -1340,7 +1340,21 @@ test.describe.serial('Pruebas funcionales del ERP Consorcio Deportivo', () => {
 
       await page.locator('button[data-f="kitEd"][data-i="' + id + '"]').click();
       await expect(page.getByRole('heading', { name: 'Editar venta', exact: true })).toBeVisible();
+      // Los importes de una venta registrada son inmutables: el intento debe rechazarse sin tocar Caja.
       await page.locator('#k_pr').fill('85');
+      await page.getByRole('button', { name: 'Guardar cambios', exact: true }).click();
+      await expect(page.locator('#toast')).toContainText('precio y costo no se pueden cambiar');
+      verificado = await page.evaluate(async (idPrueba) => {
+        const api = (window as unknown as { __ERP_QA_PERSISTENCIA__?: HerramientaKit }).__ERP_QA_PERSISTENCIA__;
+        if (!api) throw new Error('No está disponible la verificación de venta QA.');
+        return api.verificarKitCaja(idPrueba);
+      }, id);
+      expect(Number(verificado.database.kits[0].precio_publico)).toBe(75);
+      expect(Number(verificado.database.caja[0].monto)).toBe(75);
+
+      // Los campos operativos sí se pueden editar y deben persistir sin alterar el ledger.
+      await page.locator('#k_pr').fill('75');
+      await page.locator('#k_t').selectOption('L');
       await page.getByRole('button', { name: 'Guardar cambios', exact: true }).click();
       await expect(page.locator('#toast')).toContainText('Venta actualizada');
 
@@ -1350,8 +1364,11 @@ test.describe.serial('Pruebas funcionales del ERP Consorcio Deportivo', () => {
         return api.verificarKitCaja(idPrueba);
       }, id);
       expect(verificado.database.kits).toHaveLength(1);
+      expect(verificado.database.kits[0].talla).toBe('L');
+      expect(Number(verificado.database.kits[0].precio_publico)).toBe(75);
       expect(verificado.database.caja).toHaveLength(1);
-      expect(Number(verificado.database.caja[0].monto)).toBe(85);
+      expect(Number(verificado.database.caja[0].monto)).toBe(75);
+      expect(verificado.restored.kit?.t).toBe('L');
 
       page.once('dialog', (dialog) => dialog.accept());
       await page.locator('button[data-f="delKit"][data-i="' + id + '"]').click();
@@ -1367,7 +1384,7 @@ test.describe.serial('Pruebas funcionales del ERP Consorcio Deportivo', () => {
       expect(verificado.database.reversas).toHaveLength(1);
       expect(verificado.database.caja[0].tipo).toBe('I');
       expect(verificado.database.reversas[0].tipo).toBe('E');
-      expect(Number(verificado.database.reversas[0].monto)).toBe(85);
+      expect(Number(verificado.database.reversas[0].monto)).toBe(75);
       expect(verificado.restored.kit?.est).toBe('Anulada');
       expect(verificado.restored.caja).toHaveLength(1);
       expect(verificado.restored.reversas).toHaveLength(1);
