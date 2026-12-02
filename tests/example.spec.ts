@@ -144,6 +144,131 @@ test.describe.serial('Pruebas funcionales del ERP Consorcio Deportivo', () => {
     await expect(page.getByRole('heading', { name: /Nueva matrícula/i })).toBeVisible();
   });
 
+  test('Persistir dos abonos sucesivos y una reducción con reversión vinculada en Caja QA', async () => {
+    test.setTimeout(120000);
+    const dni = String(randomInt(10_000_000, 99_999_999));
+    type Contexto = { url: string; apikey: string; accessToken: string };
+    type HerramientaQA = {
+      obtenerContextoRpcQA: () => Contexto;
+      cleanupMatricula: (dni: string) => Promise<{ removed: boolean }>;
+    };
+    try {
+      await irDirectorio();
+      await expect(page.getByRole('heading', { name: 'Directorio de Alumnos', exact: true })).toBeVisible();
+      await page.getByRole('button', { name: /Nueva matrícula/i }).click();
+      await expect(page.getByRole('heading', { name: /Nueva matrícula/i })).toBeVisible();
+
+      await page.locator('#m_nom').fill('QA');
+      await page.locator('#m_ape').fill('Persistencia');
+      await page.locator('#m_dni').fill(dni);
+      await page.locator('#m_sex').selectOption('M');
+      await page.locator('#m_nac').fill('2014-06-15');
+      await page.locator('#m_mod').selectOption('Formativo');
+      await page.locator('#m_con').selectOption('Ninguna');
+      await page.locator('#m_est').selectOption('Activo');
+      await page.locator('#m_dep').selectOption('DEP-FUT');
+      await page.locator('#m_sed').selectOption('SED-CSJ');
+      await page.locator('#m_hor').selectOption('HOR-0001');
+      await page.locator('#m_cm').fill('50');
+      await page.locator('#m_cmen').fill('90');
+      await page.locator('#m_mes').fill('2');
+      await page.locator('#m_pag').fill('70');
+      await page.getByRole('button', { name: 'Guardar matrícula', exact: true }).click();
+      await expect(page.locator('#toast')).toContainText('Matrícula guardada', { timeout: 20000 });
+
+      // Segundo abono: el total acumulado pasa de S/70 a S/120.
+      await page.locator('#m_hoy').fill('50');
+      await expect(page.locator('#m_pag')).toHaveValue('120');
+      await page.getByRole('button', { name: 'Guardar matrícula', exact: true }).click();
+      await expect(page.locator('#toast')).toContainText('Matrícula actualizada', { timeout: 20000 });
+
+      // Reducción del acumulado de S/120 a S/90: debe crear un egreso S/30
+      // asociado al ingreso más reciente, sin modificar los dos ingresos originales.
+      await page.locator('#m_pag').fill('90');
+      await page.getByRole('button', { name: 'Guardar matrícula', exact: true }).click();
+      await expect(page.locator('#toast')).toContainText('Matrícula actualizada', { timeout: 20000 });
+
+      const contexto = await page.evaluate(() => {
+        const api = (window as unknown as { __ERP_QA_PERSISTENCIA__?: HerramientaQA }).__ERP_QA_PERSISTENCIA__;
+        if (!api) throw new Error('No está disponible el contexto de Supabase QA.');
+        return api.obtenerContextoRpcQA();
+      });
+      const headers = {
+        apikey: contexto.apikey,
+        Authorization: 'Bearer ' + contexto.accessToken,
+      };
+      const leer = async (ruta: string) => {
+        const respuesta = await page.request.get(contexto.url + '/rest/v1/' + ruta, { headers, timeout: 20000 });
+        expect(respuesta.status(), await respuesta.text()).toBe(200);
+        return respuesta.json();
+      };
+      const alumnos = await leer('alumnos?dni=eq.' + encodeURIComponent(dni) +
+        '&select=id,monto_pagado,costo_matricula,costo_mensualidad,meses');
+      expect(alumnos).toHaveLength(1);
+      const id = alumnos[0].id as string;
+      expect(Number(alumnos[0].monto_pagado)).toBe(90);
+      expect(Number(alumnos[0].costo_matricula)).toBe(50);
+      expect(Number(alumnos[0].costo_mensualidad)).toBe(90);
+      expect(Number(alumnos[0].meses)).toBe(2);
+
+      const cuotas = await leer('cronograma_cuotas?alumno_id=eq.' + encodeURIComponent(id) +
+        '&select=numero_cuota,monto,monto_abonado,saldo_pendiente,estado&order=numero_cuota.asc');
+      expect(cuotas).toHaveLength(2);
+      expect(Number(cuotas[0].monto_abonado)).toBe(40);
+      expect(Number(cuotas[0].saldo_pendiente)).toBe(50);
+      expect(cuotas[0].estado).toBe('Parcial');
+      expect(Number(cuotas[1].monto_abonado)).toBe(0);
+      expect(Number(cuotas[1].saldo_pendiente)).toBe(90);
+      expect(cuotas[1].estado).toBe('Pendiente');
+
+      const caja = await leer('caja_movimientos?detalle=eq.' + encodeURIComponent(id) +
+        '&select=id,tipo,concepto,monto,origen');
+      const ingresos = caja.filter((x: { tipo: string }) => x.tipo === 'I');
+      const egresos = caja.filter((x: { tipo: string }) => x.tipo === 'E');
+      expect(ingresos).toHaveLength(2);
+      expect(egresos).toHaveLength(1);
+      expect(ingresos.map((x: { monto: string | number }) => Number(x.monto)).sort((a: number,b: number) => a-b))
+        .toEqual([50, 70]);
+      expect(Number(egresos[0].monto)).toBe(30);
+      expect(egresos[0].origen).toBe('reversion:' + ingresos.find((x: { monto: string | number }) =>
+        Number(x.monto) === 50)!.id);
+      expect(ingresos.every((x: { concepto: string }) => x.concepto === 'Matrícula / mensualidad')).toBeTruthy();
+      const tramoInicial = JSON.parse(decodeURIComponent(String(ingresos.find(
+        (x: { monto: string | number }) => Number(x.monto) === 70
+      )!.origen).split('|aplicacion:')[1]));
+      const tramoSegundo = JSON.parse(decodeURIComponent(String(ingresos.find(
+        (x: { monto: string | number }) => Number(x.monto) === 50
+      )!.origen).split('|aplicacion:')[1]));
+      expect(tramoInicial).toEqual([
+        { destino: 'Matrícula', cuota: 0, monto: 50 },
+        { destino: 'Cuota', cuota: 1, monto: 20 },
+      ]);
+      expect(tramoSegundo).toEqual([{ destino: 'Cuota', cuota: 1, monto: 50 }]);
+      expect(ingresos.reduce((sum: number, x: { monto: string | number }) => sum + Number(x.monto), 0) -
+        egresos.reduce((sum: number, x: { monto: string | number }) => sum + Number(x.monto), 0)).toBe(90);
+
+      // Recargar desde el backend y comprobar que la ficha mantiene el acumulado final.
+      await page.reload({ waitUntil: 'domcontentloaded' });
+      await expect(page.locator('#lu')).toBeVisible();
+      await page.locator('#lu').fill(process.env.ERP_USER || '');
+      await page.locator('#lp').fill(process.env.ERP_PASSWORD || '');
+      await page.getByRole('button', { name: /Iniciar/i }).click();
+      await expect(page.getByRole('button', { name: 'Directorio de Alumnos', exact: true })).toBeVisible();
+      await page.getByRole('button', { name: 'Directorio de Alumnos', exact: true }).click();
+      const fila = page.locator('#dt table tr').filter({ hasText: dni }).first();
+      await expect(fila).toBeVisible();
+      await fila.getByRole('button', { name: 'Abrir', exact: true }).click();
+      await expect(page.locator('#m_pag')).toHaveValue('90');
+    } finally {
+      const limpieza = await page.evaluate(async (d) => {
+        const api = (window as unknown as { __ERP_QA_PERSISTENCIA__?: HerramientaQA }).__ERP_QA_PERSISTENCIA__;
+        if (!api) throw new Error('No está disponible la limpieza aislada de matrícula QA.');
+        return api.cleanupMatricula(d);
+      }, dni);
+      expect(limpieza.removed).toBe(true);
+    }
+  });
+
   test('Persistir matrícula, distribución de abonos y Caja en Supabase QA', async () => {
     test.setTimeout(90000);
     const dni = String(randomInt(10_000_000, 99_999_999));
