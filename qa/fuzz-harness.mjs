@@ -552,15 +552,22 @@ caso("P5-s", "ALTO", "Editar una venta de indumentaria no debe modificar Caja ni
 caso("P5-t", "ALTO", "Caja limita conceptos a su tipo correcto y el formulario filtra opciones", async (env) => {
   await env.login();
   const opciones = JSON.parse(env.run('JSON.stringify({I:conceptosCaja("I"),E:conceptosCaja("E")})'));
+  env.setFields({c_c:""});
+  env.run('ON_CHANGE.cajaTipo({value:"E"})');
+  const htmlE = env.run('$("#c_c").innerHTML');
+  env.run('ON_CHANGE.cajaTipo({value:"I"})');
+  const htmlI = env.run('$("#c_c").innerHTML');
   const migration = CAJA_TYPES.includes("BEFORE INSERT OR UPDATE OF tipo, concepto") &&
     CAJA_TYPES.includes("'Pago de alquiler'") && CAJA_TYPES.includes("'Matrícula / mensualidad'") &&
     CAJA_TYPES.includes("NEW.tipo IS DISTINCT FROM 'I'") && CAJA_TYPES.includes("NEW.tipo IS DISTINCT FROM 'E'");
-  const ui = KIT_UI.includes("data-ch=cajaTipo") && CAJA_ACTIONS.includes("cajaTipo: (el)");
+  const ui = KIT_UI.includes("data-ch=cajaTipo") && CAJA_ACTIONS.includes("cajaTipo: (el)") &&
+    htmlE.includes("Pago de alquiler") && !htmlE.includes("Matrícula / mensualidad") &&
+    htmlI.includes("Matrícula / mensualidad") && !htmlI.includes("Pago de alquiler");
   const expected = JSON.stringify(opciones) === JSON.stringify({
     I:["Matrícula / mensualidad","Indumentaria","Pago de campo","Otros"],
     E:["Pago de alquiler","Planilla de entrenadores","Compras","Otros"]
   });
-  return {pass:migration && ui && expected,detalle:`trigger=${migration}; filtro dinámico=${ui}; opciones correctas=${expected}`};
+  return {pass:migration && ui && expected,detalle:`trigger=${migration}; opciones dinámicas=${ui}; catálogo correcto=${expected}`};
 });
 
 
