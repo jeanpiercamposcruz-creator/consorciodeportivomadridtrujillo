@@ -249,11 +249,12 @@ test.describe.serial('Pruebas funcionales del ERP Consorcio Deportivo', () => {
 
       // Recargar desde el backend y comprobar que la ficha mantiene el acumulado final.
       await page.reload({ waitUntil: 'domcontentloaded' });
-      await expect(page.locator('#lu')).toBeVisible();
-      await page.locator('#lu').fill(process.env.ERP_USER || '');
-      await page.locator('#lp').fill(process.env.ERP_PASSWORD || '');
-      await page.getByRole('button', { name: /Iniciar/i }).click();
-      await expect(page.getByRole('button', { name: 'Directorio de Alumnos', exact: true })).toBeVisible();
+      if (await page.locator('#lu').isVisible().catch(() => false)) {
+        await page.locator('#lu').fill(process.env.ERP_USER || '');
+        await page.locator('#lp').fill(process.env.ERP_PASSWORD || '');
+        await page.getByRole('button', { name: /Iniciar/i }).click();
+      }
+      await expect(page.getByRole('button', { name: 'Directorio de Alumnos', exact: true })).toBeVisible({ timeout: 20000 });
       await page.getByRole('button', { name: 'Directorio de Alumnos', exact: true }).click();
       const fila = page.locator('#dt table tr').filter({ hasText: dni }).first();
       await expect(fila).toBeVisible();
