@@ -173,6 +173,9 @@ test.describe.serial('Pruebas funcionales del ERP Consorcio Deportivo', () => {
       await page.locator('#m_cmen').fill('90');
       await page.locator('#m_mes').fill('2');
       await page.locator('#m_pag').fill('230');
+      await page.getByRole('button', { name: 'Guardar matrícula' }).click();
+      await expect(page.locator('#toast')).toContainText('Selecciona un horario válido');
+      await page.locator('#m_hor').selectOption('HOR-0001');
       await page.locator('button[data-f="matPay"]').evaluate((element) => {
         const button = element as HTMLButtonElement;
         // Simula dos eventos de clic seguidos incluso si el primer evento ya deshabilitó el botón.
