@@ -12,6 +12,11 @@ BEGIN
     RETURN NEW;
   END IF;
 
+  IF NEW.tipo NOT IN ('I', 'E') THEN
+    RAISE EXCEPTION USING ERRCODE = '23514',
+      MESSAGE = 'El tipo de movimiento de Caja debe ser ingreso o egreso.';
+  END IF;
+
   IF NEW.concepto IN (
     'Matrícula / mensualidad',
     'Indumentaria',
