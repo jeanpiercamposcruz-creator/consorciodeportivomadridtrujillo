@@ -2217,63 +2217,6 @@ test.describe.serial('Pruebas funcionales del ERP Consorcio Deportivo', () => {
     }
   });
 
-  test('Rechazar actualizaciones de alumnos desde clientes sin snapshot financiero', async () => {
-    test.setTimeout(120000);
-    type ContextoSnapshotQA = {
-      obtenerContextoRpcQA: () => { url: string; apikey: string; accessToken: string };
-    };
-    const contexto = await page.evaluate(() => {
-      const api = (window as unknown as { __ERP_QA_PERSISTENCIA__?: ContextoSnapshotQA }).__ERP_QA_PERSISTENCIA__;
-      if (!api) throw new Error('No está habilitada la prueba de snapshot financiero QA.');
-      return api.obtenerContextoRpcQA();
-    });
-    const payload = {
-      p_payload: [{
-        name: 'alumnos',
-        insert: [],
-        update: [{ id: 'QA-CLIENTE-ANTIGUO-TEST' }],
-        delete: [],
-      }],
-    };
-    let respuesta: import('@playwright/test').APIResponse | null = null;
-    let ultimoError: unknown = null;
-    let ultimoEstado = 0;
-    let ultimoDetalle = '';
-    // APIRequestContext evita el AbortController/CORS del navegador. La RPC
-    // rechaza este payload antes de escribir; Supabase QA puede presentar latencia
-    // transitoria, por lo que se permiten tres ventanas de 30 s solo para transporte/5xx.
-    for (let intento = 1; intento <= 3; intento++) {
-      try {
-        respuesta = await page.request.post(
-          contexto.url + '/rest/v1/rpc/erp_persistir_lote',
-          {
-            data: payload,
-            timeout: 30000,
-            headers: {
-              apikey: contexto.apikey,
-              Authorization: 'Bearer ' + contexto.accessToken,
-              Prefer: 'return=minimal',
-            },
-          },
-        );
-        ultimoEstado = respuesta.status();
-        ultimoDetalle = await respuesta.text();
-        if (![502, 503, 504].includes(ultimoEstado) || intento === 3) break;
-        respuesta = null;
-      } catch (error) {
-        ultimoError = error;
-        if (intento === 3) break;
-      }
-      await new Promise((resolve) => setTimeout(resolve, Math.min(4000, 500 * 2 ** (intento - 1))));
-    }
-    if (!respuesta) {
-      throw new Error('La RPC de snapshot no respondió de forma estable tras 3 intentos. ' +
-        'Último HTTP: ' + ultimoEstado + '. Detalle: ' + ultimoDetalle +
-        '. Error de transporte: ' + String(ultimoError));
-    }
-    expect(respuesta.status(), 'Respuesta de la RPC de snapshot: ' + ultimoDetalle).toBe(409);
-    expect(ultimoDetalle).toMatch(/40001|desactualizada|snapshot/i);
-  });
 
   test('Persistir y recuperar el ingreso de matrícula y su distribución en Caja desde Supabase QA', async () => {
     const id = 'QA-PERSIST-CAJA-' + randomUUID();
@@ -2721,4 +2664,64 @@ test.describe.serial('Pruebas funcionales del ERP Consorcio Deportivo', () => {
     }
   });
 
+
+  // Se ejecuta al final: una latencia transitoria de la RPC no debe impedir
+  // que se ejecuten antes las pruebas financieras de matrícula y Caja.
+  test('Rechazar actualizaciones de alumnos desde clientes sin snapshot financiero', async () => {
+    test.setTimeout(120000);
+    type ContextoSnapshotQA = {
+      obtenerContextoRpcQA: () => { url: string; apikey: string; accessToken: string };
+    };
+    const contexto = await page.evaluate(() => {
+      const api = (window as unknown as { __ERP_QA_PERSISTENCIA__?: ContextoSnapshotQA }).__ERP_QA_PERSISTENCIA__;
+      if (!api) throw new Error('No está habilitada la prueba de snapshot financiero QA.');
+      return api.obtenerContextoRpcQA();
+    });
+    const payload = {
+      p_payload: [{
+        name: 'alumnos',
+        insert: [],
+        update: [{ id: 'QA-CLIENTE-ANTIGUO-TEST' }],
+        delete: [],
+      }],
+    };
+    let respuesta: import('@playwright/test').APIResponse | null = null;
+    let ultimoError: unknown = null;
+    let ultimoEstado = 0;
+    let ultimoDetalle = '';
+    // APIRequestContext evita el AbortController/CORS del navegador. La RPC
+    // rechaza este payload antes de escribir; Supabase QA puede presentar latencia
+    // transitoria, por lo que se permiten tres ventanas de 30 s solo para transporte/5xx.
+    for (let intento = 1; intento <= 3; intento++) {
+      try {
+        respuesta = await page.request.post(
+          contexto.url + '/rest/v1/rpc/erp_persistir_lote',
+          {
+            data: payload,
+            timeout: 30000,
+            headers: {
+              apikey: contexto.apikey,
+              Authorization: 'Bearer ' + contexto.accessToken,
+              Prefer: 'return=minimal',
+            },
+          },
+        );
+        ultimoEstado = respuesta.status();
+        ultimoDetalle = await respuesta.text();
+        if (![502, 503, 504].includes(ultimoEstado) || intento === 3) break;
+        respuesta = null;
+      } catch (error) {
+        ultimoError = error;
+        if (intento === 3) break;
+      }
+      await new Promise((resolve) => setTimeout(resolve, Math.min(4000, 500 * 2 ** (intento - 1))));
+    }
+    if (!respuesta) {
+      throw new Error('La RPC de snapshot no respondió de forma estable tras 3 intentos. ' +
+        'Último HTTP: ' + ultimoEstado + '. Detalle: ' + ultimoDetalle +
+        '. Error de transporte: ' + String(ultimoError));
+    }
+    expect(respuesta.status(), 'Respuesta de la RPC de snapshot: ' + ultimoDetalle).toBe(409);
+    expect(ultimoDetalle).toMatch(/40001|desactualizada|snapshot/i);
+  });
 });
