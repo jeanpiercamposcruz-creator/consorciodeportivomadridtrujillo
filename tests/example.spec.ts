@@ -2115,6 +2115,13 @@ test.describe.serial('Pruebas funcionales del ERP Consorcio Deportivo', () => {
       );
       expect(ingresoDirecto.status(), 'Caja debe rechazar un ingreso que no coincide con el acumulado del alumno').toBe(400);
 
+      const eliminarAlumnoConLedger = await page.request.delete(
+        contextoFinanciero.url + '/rest/v1/alumnos?id=eq.' + encodeURIComponent(resultado.id),
+        { headers: headersFinancieros },
+      );
+      expect(eliminarAlumnoConLedger.status(), 'No se debe dejar Caja huérfana al borrar un alumno con historial financiero').toBe(400);
+      expect(await eliminarAlumnoConLedger.text()).toContain('movimientos de matrícula en Caja');
+
       // El carnet no debe aparecer hasta que Supabase confirme el qr_token.
       const cerrarCarnet = page.getByRole('button', { name: 'Cerrar', exact: true });
       if (await cerrarCarnet.isVisible().catch(() => false)) await cerrarCarnet.click();
