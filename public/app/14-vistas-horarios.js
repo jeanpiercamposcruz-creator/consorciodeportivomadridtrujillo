@@ -494,8 +494,15 @@ function calcularReversionesCaja(caja, alumnoId, importe) {
   const ingresos = caja.filter((x) => x.d === alumnoId && x.t === "I" &&
     (x.c === "Matrícula / mensualidad" || (typeof x.k === "string" && x.k.startsWith("matricula:" + alumnoId + "|"))));
   const resultado = [];
-  // Revertir primero el ingreso más reciente, sin modificar los movimientos originales.
-  for (const ingreso of ingresos.slice().reverse()) {
+  // Ordenar por marca temporal de registro, no por el orden del lote ni por UUID.
+  // En filas antiguas la marca se aproxima a medianoche de su fecha histórica.
+  const ordenados = ingresos.slice().sort((a, b) => {
+    const ta = Date.parse(a.ts || ""), tb = Date.parse(b.ts || "");
+    if (Number.isFinite(ta) && Number.isFinite(tb) && ta !== tb) return tb - ta;
+    const fecha = String(b.f || "").localeCompare(String(a.f || ""));
+    return fecha || String(b._id || "").localeCompare(String(a._id || ""));
+  });
+  for (const ingreso of ordenados) {
     // Los movimientos persistidos reciben _id desde la capa de datos. No inventar
     // identificadores aquí: esta función también se usa para prevalidar el ajuste.
     const originalId = ingreso._id;
