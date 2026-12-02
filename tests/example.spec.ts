@@ -204,7 +204,9 @@ test.describe.serial('Pruebas funcionales del ERP Consorcio Deportivo', () => {
       await cerrarRecibo();
       console.log('[QA-MATRICULA-ABONOS] segundo abono S/50 confirmado y comprobante cerrado');
 
-      // La actualización vuelve al directorio; reabrir la ficha antes de reducir el acumulado.
+      // La actualización puede conservar el formulario de edición; navegar de forma idempotente
+      // al directorio antes de reabrir la ficha y reducir el acumulado.
+      await irDirectorio();
       const filaReducir = page.locator('#dt table tr').filter({ hasText: dni }).first();
       await expect(filaReducir).toBeVisible();
       await filaReducir.getByRole('button', { name: 'Abrir', exact: true }).click();
