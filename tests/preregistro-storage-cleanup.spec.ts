@@ -11,6 +11,7 @@ test('sube un documento privado y la Edge Function lo elimina en QA', async ({ b
 
   try {
     await page.goto(new URL('#prereg', url!).toString(), { waitUntil: 'domcontentloaded' });
+    await page.getByRole('heading', { name: 'Pre-registro de alumno' }).waitFor();
     const result = await page.evaluate(async () => {
       const config = (window as unknown as {
         __ERP_CONFIG__?: { supabaseUrl: string; supabaseKey: string };
