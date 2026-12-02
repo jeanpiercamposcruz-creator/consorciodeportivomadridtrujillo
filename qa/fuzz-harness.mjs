@@ -517,6 +517,7 @@ est("P5-o", "ALTO", "Solo entrenadores activos con contrato vigente reciben nuev
 est("P5-p", "ALTO", "Una asistencia pagada requiere ingreso de Caja vinculado y conserva legados sin cambios", () => FIELD_PAYMENT_LINK.includes("AFTER INSERT OR DELETE OR UPDATE OF pago_campo_movimiento_id, fecha, alumno_id, pago_campo") && FIELD_PAYMENT_LINK.includes("NEW.pago_campo IS TRUE AND v_new_id IS NULL") && FIELD_PAYMENT_LINK.includes("COALESCE(v_fee, 5) > 0") && FIELD_PAYMENT_LINK.includes("NEW.pago_campo_movimiento_id IS NOT DISTINCT FROM OLD.pago_campo_movimiento_id"), "nuevas asistencias pagadas requieren vínculo válido; filas históricas idénticas no se rompen", "la base permite marcar pagada una asistencia sin asiento de Caja o modificar su fecha/alumno sin validar el vínculo");
 est("P5-q", "MEDIO", "La validación de pago de campo interpreta el ajuste fee JSONB como importe numérico", () => FIELD_PAYMENT_LINK.includes("nullif(a.valor #>> '{}', '')::numeric") && FIELD_PAYMENT_CAST.includes("nullif(a.valor #>> '{}', '')::numeric"), "el trigger lee correctamente el importe configurado en ajustes.valor", "un pago de campo con fee > 0 provoca error de tipos al validar el vínculo");
 caso("P5-r", "MEDIO", "La utilidad mensual respeta el periodo de contratos de alquiler y no arrastra el último costo a todos los meses", async (env) => {
+  await env.login();
   const valores = JSON.parse(env.run(`(() => {
     S.sedes = [{id:"SED-CONTRATO",costo:999},{id:"SED-LEGADO",costo:80}];
     S.contratos = [
