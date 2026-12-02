@@ -167,7 +167,6 @@ test.describe.serial('Pruebas funcionales del ERP Consorcio Deportivo', () => {
       }, dni);
       expect(preparado).toBe('RPC');
 
-      console.log('[QA-MATRICULA-RECHAZO] abriendo formulario');
       await irDirectorio();
       await expect(page.getByRole('heading', { name: 'Directorio de Alumnos', exact: true })).toBeVisible();
       await page.getByRole('button', { name: /Nueva matrícula/i }).click();
@@ -1225,7 +1224,6 @@ test.describe.serial('Pruebas funcionales del ERP Consorcio Deportivo', () => {
       try {
         await page.getByRole('button', { name: 'Registrar venta', exact: true }).click();
         await expect(page.locator('#toast')).toContainText('No se pudo guardar');
-        console.log('[QA-MATRICULA-RECHAZO] rechazo mostrado en UI');
         expect(intentos).toBe(1);
         await expect(page.locator('#toast')).not.toContainText('Venta registrada');
 
@@ -2204,7 +2202,6 @@ test.describe.serial('Pruebas funcionales del ERP Consorcio Deportivo', () => {
         await page.unroute(rpcPath);
       }
     } finally {
-      console.log('[QA-MATRICULA-RECHAZO] iniciando limpieza final');
       const limpieza = await page.evaluate(async (dniPrueba) => {
         const api = (window as unknown as { __ERP_QA_PERSISTENCIA__?: HerramientaQA }).__ERP_QA_PERSISTENCIA__;
         if (!api) throw new Error('No está disponible la limpieza aislada de matrícula QA');
@@ -2630,6 +2627,7 @@ test.describe.serial('Pruebas funcionales del ERP Consorcio Deportivo', () => {
     let pullStubActivo = false;
     let restaurarSnapshot: (route: import('@playwright/test').Route) => Promise<void> = async () => {};
     try {
+      console.log('[QA-MATRICULA-RECHAZO] abriendo formulario');
       await irDirectorio();
       await expect(page.getByRole('heading', { name: 'Directorio de Alumnos', exact: true })).toBeVisible();
       await page.getByRole('button', { name: /Nueva matrícula/i }).click();
@@ -2693,6 +2691,7 @@ test.describe.serial('Pruebas funcionales del ERP Consorcio Deportivo', () => {
       try {
         await page.getByRole('button', { name: 'Guardar matrícula', exact: true }).click();
         await expect(page.locator('#toast')).toContainText('No se pudo guardar');
+        console.log('[QA-MATRICULA-RECHAZO] rechazo mostrado en UI');
         expect(intentos).toBe(1);
         await expect(page.locator('#toast')).not.toContainText('Matrícula guardada');
 
@@ -2708,6 +2707,7 @@ test.describe.serial('Pruebas funcionales del ERP Consorcio Deportivo', () => {
         await page.unroute(rpcPath, bloquear);
       }
     } finally {
+      console.log('[QA-MATRICULA-RECHAZO] iniciando limpieza final');
       try {
         const limpieza = await page.evaluate(async (dniPrueba) => {
           const api = (window as unknown as { __ERP_QA_PERSISTENCIA__?: HerramientaQA }).__ERP_QA_PERSISTENCIA__;
