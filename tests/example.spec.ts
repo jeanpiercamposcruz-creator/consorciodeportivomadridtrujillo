@@ -2243,15 +2243,15 @@ test.describe.serial('Pruebas funcionales del ERP Consorcio Deportivo', () => {
     let ultimoEstado = 0;
     let ultimoDetalle = '';
     // APIRequestContext evita el AbortController/CORS del navegador. La RPC
-    // rechaza este payload antes de escribir y la función tarda milisegundos;
-    // se reintentan únicamente fallos de transporte/5xx transitorios.
-    for (let intento = 1; intento <= 5; intento++) {
+    // rechaza este payload antes de escribir; Supabase QA puede presentar latencia
+    // transitoria, por lo que se permiten tres ventanas de 30 s solo para transporte/5xx.
+    for (let intento = 1; intento <= 3; intento++) {
       try {
         respuesta = await page.request.post(
           contexto.url + '/rest/v1/rpc/erp_persistir_lote',
           {
             data: payload,
-            timeout: 15000,
+            timeout: 30000,
             headers: {
               apikey: contexto.apikey,
               Authorization: 'Bearer ' + contexto.accessToken,
@@ -2261,16 +2261,16 @@ test.describe.serial('Pruebas funcionales del ERP Consorcio Deportivo', () => {
         );
         ultimoEstado = respuesta.status();
         ultimoDetalle = await respuesta.text();
-        if (![502, 503, 504].includes(ultimoEstado) || intento === 5) break;
+        if (![502, 503, 504].includes(ultimoEstado) || intento === 3) break;
         respuesta = null;
       } catch (error) {
         ultimoError = error;
-        if (intento === 5) break;
+        if (intento === 3) break;
       }
       await new Promise((resolve) => setTimeout(resolve, Math.min(4000, 500 * 2 ** (intento - 1))));
     }
     if (!respuesta) {
-      throw new Error('La RPC de snapshot no respondió de forma estable tras 5 intentos. ' +
+      throw new Error('La RPC de snapshot no respondió de forma estable tras 3 intentos. ' +
         'Último HTTP: ' + ultimoEstado + '. Detalle: ' + ultimoDetalle +
         '. Error de transporte: ' + String(ultimoError));
     }
