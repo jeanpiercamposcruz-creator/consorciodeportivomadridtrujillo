@@ -105,3 +105,7 @@ En cada sesión:
 - El fixture ahora usa un único horario activo válido y crea dos alumnos QA competitivos de la misma categoría, mismo deporte y sede. Esto prueba un caso incluido en el rango ±2 (distancia 0), sin depender de que existan dos categorías próximas en el catálogo y sin debilitar la regla de negocio.
 - Los alumnos temporales mantienen `horario_id` y nacimiento coherentes con el horario. Las dos ventas siguen intentando simultáneamente el número 77; se espera exactamente una aceptación y un rechazo.
 - Pendiente: confirmar el nuevo run de Actions y verificar limpieza de los alumnos/ventas temporales. Si falla, inspeccionar el mensaje SQL exacto antes de tocar la regla.
+
+- Segundo fixture en validación: commit `5bd887229ee4d9848494a20f44fca87d2069dda3`; run `46931301955` (en curso en la última consulta). La prueba usa un horario activo y dos alumnos de la misma categoría.
+- Se revisó la limpieza del fixture: elimina primero las dos ventas temporales, luego los alumnos y consulta ambas tablas para comprobar cero residuos.
+- Optimización CI: commit `5739914e9401f4417b52641b6a270f299250e032`, archivo `.github/workflows/playwright.yml`. Añadido `paths-ignore: AUDITORIA_QA_BITACORA.md` al evento push, para que registrar avances en la bitácora no dispare ejecuciones E2E redundantes contra Supabase QA. Cambios de código siguen disparando la batería.
