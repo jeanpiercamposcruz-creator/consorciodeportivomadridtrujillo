@@ -389,6 +389,7 @@ const TB = [
     d: "detalle",
     m: "monto",
     k: "origen",
+    ts: "registrado_en",
   }),
   {
     n: "ajustes",
