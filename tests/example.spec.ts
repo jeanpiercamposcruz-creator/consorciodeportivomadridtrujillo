@@ -2182,6 +2182,12 @@ test.describe.serial('Pruebas funcionales del ERP Consorcio Deportivo', () => {
       await page.locator('#m_dni').fill(dni);
       await page.locator('#m_sex').selectOption('M');
       await page.locator('#m_nac').fill('2014-06-15');
+      await page.locator('#m_mod').selectOption('Formativo');
+      await page.locator('#m_con').selectOption('Ninguna');
+      await page.locator('#m_est').selectOption('Activo');
+      await page.locator('#m_dep').selectOption('DEP-FUT');
+      await page.locator('#m_sed').selectOption('SED-CSJ');
+      await page.locator('#m_hor').selectOption('HOR-0001');
       await page.locator('#m_cm').fill('50');
       await page.locator('#m_cmen').fill('90');
       await page.locator('#m_mes').fill('2');
