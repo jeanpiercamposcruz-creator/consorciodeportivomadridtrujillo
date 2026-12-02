@@ -128,3 +128,8 @@ En cada sesión:
 - Se añadió recuperación previa en `probarNumeroCamisetaConcurrente()`, commit `6a5a044b4930d47ff37f5bdac7d24c03b0fc7788`: busca exclusivamente alumnos con prefijo `QA-SHIRT-*`, localiza ventas `QA-KIT-*` vinculadas, ejecuta `cleanupKit()` para anulación + validación del ledger de Caja + retiro transaccional, y solo borra el alumno cuando ya no tiene ventas asociadas. Verifica al final que no queden alumnos QA-SHIRT.
 - La limpieza final del nuevo fixture también usa `cleanupKit()`, y conserva alumnos si alguna venta no puede limpiarse.
 - Pendiente: verificar en la siguiente ejecución CI que la recuperación retire estos residuos de forma auditada, que no queden movimientos huérfanos y que la prueba de concurrencia termine correctamente. El run `46932038315` corresponde al commit anterior de limpieza; el nuevo cambio generará una ejecución posterior.
+
+
+- El run `46931448548` también terminó `failure` (43 passed, 1 failed, 23 did not run). Confirmó el efecto del residuo previo: ambas inserciones concurrentes fueron rechazadas con 23505 porque la venta temporal activa anterior ya ocupaba el número 77 en la misma disciplina/categoría. No fue una segunda aceptación ni un defecto del trigger; el fixture no aisló su estado.
+- La consulta de solo lectura posterior confirmó que el único kit residual sigue siendo `QA-KIT-1796231248248` y que conserva sus dos alumnos vinculados. No se ejecutó limpieza manual ni SQL destructivo.
+- El run `46932038315` está validando el cambio de limpieza auditada (commit `3a5b56b...`); el run `46932270734` está en cola con el cambio de recuperación previa (commit `6a5a044...`). Este último debe retirar el residual antes de competir por el número 77 y volver a verificar la limpieza.
