@@ -71,22 +71,33 @@ test.describe.serial('Pruebas funcionales del ERP Consorcio Deportivo', () => {
   });
 
   const cerrarDialogoResidual = async () => {
-    const dialogo = page.getByRole('dialog');
-    if (!(await dialogo.isVisible().catch(() => false))) return;
-    const cerrar = dialogo.getByRole('button', { name: 'Cerrar', exact: true });
-    if (await cerrar.isVisible().catch(() => false)) {
-      await cerrar.click();
-      await expect(dialogo).toBeHidden({ timeout: 5000 });
+    // Los comprobantes usan #mod y su botón de cierre data-f="cl".
+    // Resolverlo por selector evita depender del nombre accesible del botón.
+    const modal = page.locator('#mod');
+    if (await modal.isVisible().catch(() => false)) {
+      const cerrarModal = modal.locator('button[data-f="cl"]');
+      if (await cerrarModal.isVisible().catch(() => false)) {
+        await cerrarModal.click();
+        await expect(modal).toBeHidden({ timeout: 8000 });
+      }
+    }
+    const dialogo = page.getByRole('dialog').first();
+    if (await dialogo.isVisible().catch(() => false)) {
+      const cerrar = dialogo.getByRole('button', { name: 'Cerrar', exact: true });
+      if (await cerrar.isVisible().catch(() => false)) {
+        await cerrar.click();
+        await expect(dialogo).toBeHidden({ timeout: 8000 });
+      }
     }
   };
 
-  // La navegación es idempotente: varias pruebas consecutivas pueden dejar
-  // el ERP ya situado en el directorio, sin que exista un botón de navegación.
+  // La navegación es idempotente y espera a que desaparezcan overlays
+  // transitorios de guardado antes de pulsar Cancelar o cambiar de módulo.
   const irDirectorio = async () => {
+    await cerrarDialogoResidual();
+    await expect(page.locator('#toast.show')).toHaveCount(0, { timeout: 10000 });
     const encabezado = page.getByRole('heading', { name: 'Directorio de Alumnos', exact: true });
     if (!(await encabezado.isVisible().catch(() => false))) {
-      // En un formulario el acceso lateral puede estar deshabilitado; prioriza
-      // el botón visible de cancelar/salir y usa el menú solo si está habilitado.
       const salir = page.locator('button[data-i="dir"][data-f="go"]:visible').first();
       if (await salir.isVisible().catch(() => false) && await salir.isEnabled()) {
         await salir.click();
