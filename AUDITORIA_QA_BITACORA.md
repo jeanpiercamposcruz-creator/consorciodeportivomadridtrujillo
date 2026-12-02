@@ -166,3 +166,12 @@ En cada sesión:
 
 - Resultado posterior de la corrección de navegación: run `46934321995` avanzó más allá de los formularios iniciales de Matrículas y terminó en la prueba de concurrencia de camisetas (43 passed, 1 failed, 23 did not run). Esto confirma que el bloqueo de overlay/toast quedó superado; la causa restante era el ledger incompleto de Kits.
 - El run `46934438562` está ejecutando el cambio que concilia de forma controlada los fixtures QA antes de su anulación. No se deben interpretar los 43 tests aprobados como cierre de Matrículas: el bloque E2E de matrícula continúa pendiente hasta que pase la batería completa.
+
+
+### Correcciones posteriores — fallos de integración Matrículas (2026-12-02)
+- Run `46934438562` terminó `failure`: 60 passed, 1 failed, 6 did not run. La prueba de concurrencia de camisetas ya pasó; el helper de conciliación financiera del fixture dejó de ser el bloqueo.
+- El fallo restante fue la alta real de matrícula con pago inicial: el trigger `fn_validar_horario_alumno` rechazó la operación porque el test no seleccionaba horario. La precondición de negocio estaba actuando correctamente.
+- Consulta de solo lectura en Supabase QA confirmó el horario activo `HOR-0001` en `SED-CSJ`, `DEP-FUT`, categoría 2014. El fixture usa fecha de nacimiento 2014-06-15, por lo que se corrigió el test para seleccionar explícitamente modalidad Formativo, estado Activo, sede/deporte y `HOR-0001`.
+- Run `46934491460` terminó `failure` por un error de sintaxis introducido al añadir la prueba de concurrencia de IDs: expresión regular sin cierre en `tests/example.spec.ts` línea 263. El fallo ocurrió en ESLint/parsing, antes de ejecutar Playwright; no demuestra fallo del generador.
+- Corrección aplicada en `tests/example.spec.ts`, commit `91f9ea346ab7ffeb82d1505079e92da8a8ea4d8c`: cerrada la expresión regular `^[0-9]{2}[0-9]{4}$` y añadida selección de horario válido al fixture de alta de matrícula. Se mantienen las validaciones de negocio sin debilitarlas.
+- Verificación pendiente: workflow automático del commit `91f9ea346ab7ffeb82d1505079e92da8a8ea4d8c`. Revisar resultado completo y comprobar limpieza de fixture matrícula. No declarar cierre mientras haya pruebas omitidas o fallidas.
