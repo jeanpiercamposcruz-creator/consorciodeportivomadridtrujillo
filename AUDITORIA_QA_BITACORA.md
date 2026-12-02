@@ -184,3 +184,12 @@ En cada sesión:
 - Se añadió al test de alta real de matrícula la selección explícita de modalidad, estado, sede, deporte y horario QA `HOR-0001`, que la consulta de QA confirmó activo y compatible con el alumno 2014.
 - Validación estática previa al commit: longitud del archivo 123,747 caracteres; una sola aparición de cada prueba de concurrencia, nombres inválidos, fecha fuera de rango y horario incompatible. Commit de código: `dce6d8d37d55045d4f6722c498d605ebe89150d4`.
 - Workflow correspondiente: run `46935325740`, URL https://github.com/jeanpiercamposcruz-creator/consorciodeportivomadridtrujillo/actions/runs/46935325740. Pendiente resultado completo.
+
+
+### Cierre de brecha E2E: abonos sucesivos y reversión de reducción — 2026-12-02
+- Run `46935765878` terminó con 63 pruebas aprobadas y 1 fallo por timeout de transporte al invocar `erp_persistir_lote` en el caso negativo de snapshot financiero; cuatro pruebas posteriores quedaron sin ejecutar. No hubo error SQL de integridad. El test agotó cinco intentos de 15 s (75 s totales) sin respuesta.
+- Se inspeccionó la definición SQL vigente de `erp_persistir_lote`: la comprobación de `__expected_finanzas` rechaza el payload negativo con SQLSTATE `40001` antes de escribir. El timeout observado es de transporte, no evidencia que la regla de snapshot esté fallando. Se solicitó reejecutar el job fallido para separar transitorio de persistente.
+- Consulta de solo lectura confirmó cero filas de alumnos temporales QA `QA/Persistencia`, cero cuotas/caja asociadas y cero venta temporal `QA-KIT-1796231248248`.
+- Se añadió un test E2E real de extremo a extremo: crea una matrícula QA con S/70, registra un segundo abono de S/50 mediante el campo “abono de hoy”, reduce el acumulado de S/120 a S/90 y comprueba directamente en Supabase QA: dos ingresos (S/70 y S/50), un egreso de reversión S/30 vinculado al segundo ingreso, cuotas con S/40 abonados/S/50 pendientes en la primera y S/0/S/90 en la segunda, detalle de aplicación codificado por ingreso y saldo neto de Caja S/90. Luego recarga el ERP y verifica el acumulado persistido antes de limpiar exclusivamente el alumno temporal marcado QA.
+- Commit de prueba: `192b9ce25aa8e95d7d013bfce6581d7c36e6af9d`; ajuste de recarga con sesión persistida: `3b13d82948d8597e8ab0c2048cbd988ab66c4a02`.
+- Pendiente: ejecutar CI de este commit, corregir fallos de fixture o lógica encontrados y terminar los cuatro casos omitidos por el timeout. No declarar Matrículas 100% hasta que la batería completa pase y se verifique cero residuos.
