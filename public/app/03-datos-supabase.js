@@ -861,6 +861,50 @@ if (SB === "https://yiredilknlwbzwvwlqyx.supabase.co") {
         // anulan y limpian mediante el helper financiero auditado, nunca con DELETE directo.
         const apiQA = window.__ERP_QA_PERSISTENCIA__;
         if (!apiQA?.cleanupKit) throw new Error("No está disponible la limpieza financiera auditada de kits QA.");
+        // Algunos fixtures antiguos se insertaron directamente en kits_ventas y
+        // quedaron sin su ingreso de Caja. Solo para ventas QA-KIT vinculadas a
+        // alumnos QA-SHIRT, reconstruir el ingreso compensatorio exacto permite
+        // ejecutar la anulación normal (que crea el egreso) y retirar ambos en
+        // el lote de limpieza. Nunca se aplica a ventas reales ni a IDs ajenos.
+        const conciliarIngresoFixture = async (id) => {
+          if (!/^QA-KIT-\\d{13}$/.test(String(id))) throw new Error("ID de venta QA inválido para conciliación.");
+          const ventaResp = await sb("/rest/v1/kits_ventas?id=eq." + encodeURIComponent(id) + "&select=id,alumno_id,sede_id,precio_publico,estado");
+          if (!ventaResp.ok) throw new Error("No se pudo leer la venta QA antes de conciliar Caja.");
+          const ventas = await ventaResp.json();
+          if (!ventas.length) return;
+          if (ventas.length !== 1 || !/^QA-SHIRT-/.test(String(ventas[0].alumno_id))) {
+            throw new Error("La conciliación automática solo admite una venta de un alumno QA-SHIRT.");
+          }
+          const venta = ventas[0];
+          const [ingresoResp, reversaResp] = await Promise.all([
+            sb("/rest/v1/caja_movimientos?origen=eq." + encodeURIComponent("kit|" + id) + "&select=id,tipo,concepto,detalle,sede_id,monto,origen"),
+            sb("/rest/v1/caja_movimientos?origen=eq." + encodeURIComponent("reversion-kit|" + id) + "&select=id"),
+          ]);
+          if (!ingresoResp.ok || !reversaResp.ok) throw new Error("No se pudo leer el ledger de la venta QA.");
+          const [ingresos, reversas] = await Promise.all([ingresoResp.json(), reversaResp.json()]);
+          if (ingresos.length === 1 &&
+              ingresos[0].tipo === "I" && ingresos[0].concepto === "Indumentaria" &&
+              ingresos[0].detalle === venta.alumno_id && ingresos[0].sede_id === venta.sede_id &&
+              Math.abs(Number(ingresos[0].monto) - Number(venta.precio_publico)) < 0.01 &&
+              ingresos[0].origen === "kit|" + id && reversas.length === 0) return;
+          if (ingresos.length || reversas.length || venta.estado !== "Activa") {
+            throw new Error("El ledger de la venta QA no está vacío ni coincide exactamente; se conserva para revisión.");
+          }
+          const ingreso = await sb("/rest/v1/caja_movimientos", {
+            method: "POST",
+            body: JSON.stringify({
+              id: "QA-ING-" + id.slice("QA-KIT-".length),
+              fecha: today(),
+              sede_id: venta.sede_id,
+              tipo: "I",
+              concepto: "Indumentaria",
+              detalle: venta.alumno_id,
+              monto: venta.precio_publico,
+              origen: "kit|" + id,
+            }),
+          });
+          if (!ingreso.ok) throw new Error("No se pudo reconstruir el ingreso compensatorio del fixture QA: " + await ingreso.text());
+        };
         const residualesResp = await sb("/rest/v1/alumnos?id=like.QA-SHIRT-*&select=id");
         if (!residualesResp.ok) throw new Error("No se pudieron buscar fixtures de camisetas interrumpidos: " + await residualesResp.text());
         const alumnosResiduales = await residualesResp.json();
@@ -868,7 +912,10 @@ if (SB === "https://yiredilknlwbzwvwlqyx.supabase.co") {
           const ventasResp = await sb("/rest/v1/kits_ventas?alumno_id=eq." + encodeURIComponent(alumno.id) + "&id=like.QA-KIT-*&select=id");
           if (!ventasResp.ok) throw new Error("No se pudieron revisar ventas residuales del fixture " + alumno.id);
           const ventasResiduales = await ventasResp.json();
-          for (const venta of ventasResiduales) await apiQA.cleanupKit(venta.id);
+          for (const venta of ventasResiduales) {
+            await conciliarIngresoFixture(venta.id);
+            await apiQA.cleanupKit(venta.id);
+          }
           const comprobarVentas = await sb("/rest/v1/kits_ventas?alumno_id=eq." + encodeURIComponent(alumno.id) + "&select=id");
           if (!comprobarVentas.ok || (await comprobarVentas.json()).length) {
             throw new Error("Se conserva el alumno QA " + alumno.id + " porque aún tiene ventas relacionadas.");
@@ -955,6 +1002,7 @@ if (SB === "https://yiredilknlwbzwvwlqyx.supabase.co") {
           const erroresLimpieza = [];
           for (const id of kitIds) {
             try {
+              await conciliarIngresoFixture("QA-KIT-" + id);
               await apiQA.cleanupKit("QA-KIT-" + id);
             } catch (error) {
               erroresLimpieza.push("QA-KIT-" + id + ": " + String(error));
