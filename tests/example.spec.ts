@@ -152,7 +152,21 @@ test.describe.serial('Pruebas funcionales del ERP Consorcio Deportivo', () => {
       obtenerContextoRpcQA: () => Contexto;
       cleanupMatricula: (dni: string) => Promise<{ removed: boolean }>;
     };
+    const cerrarRecibo = async () => {
+      const recibo = page.locator('#mod');
+      if (await recibo.isVisible().catch(() => false)) {
+        await recibo.locator('button[data-f="cl"]').click();
+        await expect(recibo).toBeHidden();
+      }
+    };
     try {
+      // Recuperar de forma segura el único fixture temporal que quedó de la ejecución
+      // interrumpida anterior; el helper exige marcas QA exactas y rol ADM.
+      await page.evaluate(async (d) => {
+        const api = (window as unknown as { __ERP_QA_PERSISTENCIA__?: HerramientaQA }).__ERP_QA_PERSISTENCIA__;
+        if (!api) throw new Error('No está disponible la limpieza de fixtures QA.');
+        return api.cleanupMatricula(d);
+      }, '82429610');
       await irDirectorio();
       await expect(page.getByRole('heading', { name: 'Directorio de Alumnos', exact: true })).toBeVisible();
       await page.getByRole('button', { name: /Nueva matrícula/i }).click();
@@ -175,18 +189,21 @@ test.describe.serial('Pruebas funcionales del ERP Consorcio Deportivo', () => {
       await page.locator('#m_pag').fill('70');
       await page.getByRole('button', { name: 'Guardar matrícula', exact: true }).click();
       await expect(page.locator('#toast')).toContainText('Matrícula guardada', { timeout: 20000 });
+      await cerrarRecibo();
 
       // Segundo abono: el total acumulado pasa de S/70 a S/120.
       await page.locator('#m_hoy').fill('50');
       await expect(page.locator('#m_pag')).toHaveValue('120');
       await page.getByRole('button', { name: 'Guardar matrícula', exact: true }).click();
       await expect(page.locator('#toast')).toContainText('Matrícula actualizada', { timeout: 20000 });
+      await cerrarRecibo();
 
       // Reducción del acumulado de S/120 a S/90: debe crear un egreso S/30
       // asociado al ingreso más reciente, sin modificar los dos ingresos originales.
       await page.locator('#m_pag').fill('90');
       await page.getByRole('button', { name: 'Guardar matrícula', exact: true }).click();
       await expect(page.locator('#toast')).toContainText('Matrícula actualizada', { timeout: 20000 });
+      await cerrarRecibo();
 
       const contexto = await page.evaluate(() => {
         const api = (window as unknown as { __ERP_QA_PERSISTENCIA__?: HerramientaQA }).__ERP_QA_PERSISTENCIA__;
