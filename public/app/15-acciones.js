@@ -200,6 +200,14 @@ const ON_CHANGE = {
     AS.cs = el.value;
     R();
   },
+  cajaTipo: (el) => {
+    const select = $("#c_c");
+    if (!select) return;
+    const conceptos = conceptosCaja(el.value).filter(
+      (x) => U.rol === "ADM" || !/alquiler|Planilla/.test(x),
+    );
+    select.innerHTML = o(conceptos.map((x) => [x, x]), "", "Selecciona un concepto");
+  },
   setA: (el, i) => setA(i, el.value),
   dfSet: (el, i) => {
     DF[i] = el.value;
