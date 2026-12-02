@@ -15,6 +15,8 @@ type MovimientoCaja = {
   c?: string;
   k?: string;
   m: number;
+  f?: string;
+  ts?: string;
 };
 type Reversion = { originalId: string; monto: number };
 type ERPWindow = Window & {
@@ -125,8 +127,9 @@ test.describe('Lógica financiera de matrícula, cuotas y reversiones', () => {
     const result = await page.evaluate(() => {
       const app = window as unknown as ERPWindow;
       const caja: MovimientoCaja[] = [
-        { _id: 'ingreso-1', d: 'ALU-QA', t: 'I', c: 'Matrícula / mensualidad', m: 70 },
-        { _id: 'ingreso-2', d: 'ALU-QA', t: 'I', c: 'Matrícula / mensualidad', m: 30 },
+        // El orden recibido es deliberadamente distinto al cronológico.
+        { _id: 'ingreso-2', d: 'ALU-QA', t: 'I', c: 'Matrícula / mensualidad', m: 30, f: '2026-12-01', ts: '2026-12-01T12:00:00-05:00' },
+        { _id: 'ingreso-1', d: 'ALU-QA', t: 'I', c: 'Matrícula / mensualidad', m: 70, f: '2026-12-01', ts: '2026-12-01T10:00:00-05:00' },
         { _id: 'reversa-previa', d: 'ALU-QA', t: 'E', k: 'reversion:ingreso-2', m: 20 },
       ];
       const before = JSON.stringify(caja);
