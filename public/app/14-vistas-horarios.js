@@ -880,13 +880,33 @@ function saveKit() {
       return toast("La venta ya no existe. Recarga e inténtalo de nuevo.");
     }
     if (existingEdit.est === "Anulada") return toast("Una venta anulada no se puede modificar.");
+    const mismoImporte = (anterior, nuevo) =>
+      Math.abs((Number(anterior) || 0) - (Number(nuevo) || 0)) < 0.01;
+    if (
+      existingEdit.aid !== kit.aid ||
+      existingEdit.sede !== kit.sede ||
+      existingEdit.f !== kit.f ||
+      !mismoImporte(existingEdit.pr, kit.pr) ||
+      !mismoImporte(existingEdit.c, kit.c)
+    ) {
+      return toast("Alumno, sede, fecha de pedido, precio y costo no se pueden cambiar en una venta registrada. Anúlala y registra una nueva.");
+    }
     const realId = String(existingEdit._id ?? "").trim();
     const movimientos = S.caja.filter((c) => String(c.k ?? "").trim() === "kit|" + realId);
-    if (!realId || movimientos.length !== 1) {
-      return toast("No se puede editar esta venta: su ingreso de Caja no está vinculado de forma única. No se modificó nada.");
+    const ingreso = movimientos[0];
+    if (
+      !realId || movimientos.length !== 1 || ingreso.t !== "I" ||
+      ingreso.c !== "Indumentaria" || ingreso.sede !== existingEdit.sede ||
+      ingreso.d !== existingEdit.aid || ingreso.f !== existingEdit.f ||
+      !mismoImporte(ingreso.m, existingEdit.pr)
+    ) {
+      return toast("No se puede editar esta venta: el ingreso original de Caja no está conciliado de forma única. No se modificó nada.");
     }
-    Object.assign(existingEdit, kit);
-    Object.assign(movimientos[0], { f: kit.f, sede: kit.sede, d: kit.aid, m: kit.pr, k: "kit|" + realId });
+    // Caja es un ledger inmutable: solo se editan datos operativos de entrega
+    // y camiseta; alumno, sede, fecha del pedido, precio y costo quedan fijados.
+    Object.assign(existingEdit, {
+      code: kit.code, p: kit.p, t: kit.t, n: kit.n, u: kit.u, e: kit.e,
+    });
     KE = null;
     mensajeGuardadoKit = "Venta actualizada";
   } else {
