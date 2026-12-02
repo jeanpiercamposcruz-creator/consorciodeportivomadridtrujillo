@@ -497,7 +497,7 @@ caso("P4-e", "ALTO", "payRun() reemplaza la función global R() y, si la petici�
 
 /* ===== P5. ErpLoader / seguridad (comprobaciones estáticas sobre el código) ===== */
 const rd = (p) => { try { return fs.readFileSync(path.join(ROOT, p), "utf8"); } catch { return ""; } };
-const LOADER = rd("app/components/ErpLoader.tsx"), PROXY = rd("proxy.ts"), LAYOUT = rd("app/layout.tsx"), RATE_LIMIT = rd("supabase/migrations/20261128160000_rate_limit_preregistro_anonimo.sql"), RPC_ADMIN = rd("supabase/migrations/20261128180000_rpc_admin_only.sql"), UI_HELPERS = rd("public/app/09-ui-helpers.js"), PERSONAL_UPSERT = rd("supabase/migrations/20261128193000_preservar_personal_legacy_en_upsert.sql"), PROFILE_ADMIN = rd("supabase/migrations/20261128203000_bloquear_nuevos_roles_no_admin_perfiles.sql"), ID_ADMIN = rd("supabase/migrations/20261128200000_aclarar_generacion_ids_solo_admin.sql"), ALUMNO_UPSERT = rd("supabase/migrations/20261201202000_preservar_edicion_matricula_legacy_upsert.sql"), ASSIGNMENT_CONTRACT = rd("supabase/migrations/20261201210000_exigir_contrato_vigente_en_asignacion_horario.sql"), HORARIOS_UI = rd("public/app/14-vistas-horarios.js"), FIELD_PAYMENT_LINK = rd("supabase/migrations/20261201213000_exigir_vinculo_pago_campo_en_asistencia.sql"), FIELD_PAYMENT_CAST = rd("supabase/migrations/20261201214000_corregir_ajuste_jsonb_pago_campo.sql"), DASHBOARD = rd("public/app/10-login-dashboard.js"), KIT_AUDIT = rd("supabase/migrations/20261201220000_inmutabilidad_financiera_ventas_kit.sql"), KIT_UI = rd("public/app/14-vistas-horarios.js");
+const LOADER = rd("app/components/ErpLoader.tsx"), PROXY = rd("proxy.ts"), LAYOUT = rd("app/layout.tsx"), RATE_LIMIT = rd("supabase/migrations/20261128160000_rate_limit_preregistro_anonimo.sql"), RPC_ADMIN = rd("supabase/migrations/20261128180000_rpc_admin_only.sql"), UI_HELPERS = rd("public/app/09-ui-helpers.js"), PERSONAL_UPSERT = rd("supabase/migrations/20261128193000_preservar_personal_legacy_en_upsert.sql"), PROFILE_ADMIN = rd("supabase/migrations/20261128203000_bloquear_nuevos_roles_no_admin_perfiles.sql"), ID_ADMIN = rd("supabase/migrations/20261128200000_aclarar_generacion_ids_solo_admin.sql"), ALUMNO_UPSERT = rd("supabase/migrations/20261201202000_preservar_edicion_matricula_legacy_upsert.sql"), ASSIGNMENT_CONTRACT = rd("supabase/migrations/20261201210000_exigir_contrato_vigente_en_asignacion_horario.sql"), HORARIOS_UI = rd("public/app/14-vistas-horarios.js"), FIELD_PAYMENT_LINK = rd("supabase/migrations/20261201213000_exigir_vinculo_pago_campo_en_asistencia.sql"), FIELD_PAYMENT_CAST = rd("supabase/migrations/20261201214000_corregir_ajuste_jsonb_pago_campo.sql"), DASHBOARD = rd("public/app/10-login-dashboard.js"), KIT_AUDIT = rd("supabase/migrations/20261201220000_inmutabilidad_financiera_ventas_kit.sql"), KIT_UI = rd("public/app/14-vistas-horarios.js"), CAJA_TYPES = rd("supabase/migrations/20261201230000_validar_tipo_concepto_caja.sql"), CAJA_ACTIONS = rd("public/app/15-acciones.js");
 const est = (id, nivel, titulo, cond, ok, mal) => caso(id, nivel, titulo, async () => ({ pass: !!cond(), detalle: cond() ? ok : mal }));
 est("P5-a", "MEDIO", "ErpLoader: scripts de CDN con Subresource Integrity (integrity + crossOrigin)", () => /integrity\s*=/.test(LOADER) || !/https?:\/\/[^"']*(cdnjs|jsdelivr|unpkg)/.test(LOADER), "SRI presente o librerías autoalojadas", "cdnjs se ejecuta sin SRI: si la CDN o el path se comprometen, corre código ajeno con la sesión de ADM");
 est("P5-b", "MEDIO", "ErpLoader: timeout al cargar scripts (CDN colgada)", () => /setTimeout|AbortController|Promise\.race/.test(LOADER), "hay timeout", "si la CDN no responde, loadScript() nunca resuelve: #app queda vacío (pantalla en blanco, sin mensaje)");
@@ -549,6 +549,20 @@ caso("P5-s", "ALTO", "Editar una venta de indumentaria no debe modificar Caja ni
   const pass = inmutable && trasEdicion.kit.t === "8" && trasEdicion.kit.pr === 90 && trasEdicion.caja.m === 90 && trasIntentoPrecio.kit.pr === 90 && trasIntentoPrecio.caja.m === 90 && !KIT_UI.includes('Object.assign(movimientos[0], { f: kit.f');
   return {pass,detalle:`trigger=${inmutable}; talla editada=${trasEdicion.kit.t}; Caja=${trasEdicion.caja.m}; precio tras intento de cambio=${trasIntentoPrecio.kit.pr}; movimiento=${trasIntentoPrecio.caja.m}`};
 });
+caso("P5-t", "ALTO", "Caja limita conceptos a su tipo correcto y el formulario filtra opciones", async (env) => {
+  await env.login();
+  const opciones = JSON.parse(env.run('JSON.stringify({I:conceptosCaja("I"),E:conceptosCaja("E")})'));
+  const migration = CAJA_TYPES.includes("BEFORE INSERT OR UPDATE OF tipo, concepto") &&
+    CAJA_TYPES.includes("'Pago de alquiler'") && CAJA_TYPES.includes("'Matrícula / mensualidad'") &&
+    CAJA_TYPES.includes("NEW.tipo IS DISTINCT FROM 'I'") && CAJA_TYPES.includes("NEW.tipo IS DISTINCT FROM 'E'");
+  const ui = KIT_UI.includes("data-ch=cajaTipo") && CAJA_ACTIONS.includes("cajaTipo: (el)");
+  const expected = JSON.stringify(opciones) === JSON.stringify({
+    I:["Matrícula / mensualidad","Indumentaria","Pago de campo","Otros"],
+    E:["Pago de alquiler","Planilla de entrenadores","Compras","Otros"]
+  });
+  return {pass:migration && ui && expected,detalle:`trigger=${migration}; filtro dinámico=${ui}; opciones correctas=${expected}`};
+});
+
 
 
 
