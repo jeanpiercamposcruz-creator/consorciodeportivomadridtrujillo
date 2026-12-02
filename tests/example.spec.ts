@@ -176,7 +176,19 @@ test.describe.serial('Pruebas funcionales del ERP Consorcio Deportivo', () => {
         button.dispatchEvent(new MouseEvent('click', { bubbles: true }));
         button.dispatchEvent(new MouseEvent('click', { bubbles: true }));
       });
-      await expect(page.locator('#toast')).toContainText('Matrícula guardada', { timeout: 20000 });
+      try {
+        await expect(page.locator('#toast')).toContainText('Matrícula guardada', { timeout: 20000 });
+      } catch (error) {
+        const diagnostico = await page.evaluate(() => ({
+          nombres: (document.querySelector('#m_nom') as HTMLInputElement | null)?.value ?? null,
+          apellidos: (document.querySelector('#m_ape') as HTMLInputElement | null)?.value ?? null,
+          dni: (document.querySelector('#m_dni') as HTMLInputElement | null)?.value ?? null,
+          toast: document.querySelector('#toast')?.textContent ?? null,
+          ultimoError: (window as Window & { __ERP_QA_LAST_SAVE_ERROR__?: string }).__ERP_QA_LAST_SAVE_ERROR__ ?? null,
+          persistencia: (window as Window & { __ERP_QA_LAST_PERSISTENCIA_DIAG__?: unknown }).__ERP_QA_LAST_PERSISTENCIA_DIAG__ ?? null,
+        }));
+        throw new Error('La matrícula QA no se confirmó. Diagnóstico: ' + JSON.stringify(diagnostico) + '. ' + String(error));
+      }
 
       const verificado = await page.evaluate(async (d) => {
         const api = (window as unknown as { __ERP_QA_PERSISTENCIA__?: HerramientaMatriculaQA }).__ERP_QA_PERSISTENCIA__;
