@@ -120,6 +120,23 @@ function R() {
    ================================================================== */
 const MS = ["Ene", "Feb", "Mar", "Abr", "May", "Jun", "Jul", "Ago", "Sep", "Oct", "Nov", "Dic"];
 let CS = { u: null, m: null, r: 6, v: "d", mo: today().slice(0, 7) };
+/* Usa los periodos contractuales para reconstruir alquileres históricos.
+   Si una sede nunca tuvo contratos registrados, conserva su costo legado. */
+const alquilerMes = (mes) => {
+  const [anio, numeroMes] = mes.split("-").map(Number);
+  const ultimoDia = new Date(Date.UTC(anio, numeroMes, 0)).getUTCDate();
+  const inicio = mes + "-01";
+  const fin = mes + "-" + String(ultimoDia).padStart(2, "0");
+  const mesActual = today().slice(0, 7);
+  return S.sedes.reduce((total, sede) => {
+    const historial = S.contratos.filter((contrato) => contrato.sede === sede.id);
+    if (!historial.length) return total + (+sede.costo || 0);
+    const contrato = historial
+      .filter((c) => c.ini <= fin && c.fin >= inicio && (mes < mesActual || c.vig === true))
+      .sort((a, b) => String(b.ini).localeCompare(String(a.ini)))[0];
+    return total + (contrato ? (+contrato.monto || 0) : 0);
+  }, 0);
+};
 const uMes = (m) => {
   const c = S.caja.filter((x) => x.f.startsWith(m)),
     ing = c.filter((x) => x.t === "I").reduce((t, x) => t + x.m, 0),
@@ -137,7 +154,7 @@ const uMes = (m) => {
           p = S.personal.find((p) => p.id === x.ref);
         return h && p ? t + hrs(h) * p.precio : t;
       }, 0),
-    al = S.sedes.reduce((t, s) => t + +s.costo, 0);
+    al = alquilerMes(m);
   return { ing, u: ing - eg - kc - pl - al };
 };
 const bars = (d, k) => {
