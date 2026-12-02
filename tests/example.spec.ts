@@ -2573,6 +2573,9 @@ test.describe.serial('Pruebas funcionales del ERP Consorcio Deportivo', () => {
       cleanupMatricula: (dni: string) => Promise<{ removed: boolean; id?: string }>;
       obtenerContextoRpcQA: () => { url: string; apikey: string; accessToken: string };
     };
+    const pullPath = '**/rest/v1/rpc/erp_obtener_lote';
+    let pullStubActivo = false;
+    let restaurarSnapshot: (route: import('@playwright/test').Route) => Promise<void> = async () => {};
     try {
       await irDirectorio();
       await expect(page.getByRole('heading', { name: 'Directorio de Alumnos', exact: true })).toBeVisible();
@@ -2616,12 +2619,11 @@ test.describe.serial('Pruebas funcionales del ERP Consorcio Deportivo', () => {
       const snapshotBody = await snapshotResponse.text();
       expect(snapshotResponse.status(), snapshotBody).toBe(200);
       const snapshotAnterior = JSON.parse(snapshotBody);
-      const pullPath = '**/rest/v1/rpc/erp_obtener_lote';
-      const restaurarSnapshot = async (route: import('@playwright/test').Route) => {
+      restaurarSnapshot = async (route: import('@playwright/test').Route) => {
         await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(snapshotAnterior) });
       };
       await page.route(pullPath, restaurarSnapshot);
-      let pullStubActivo = true;
+      pullStubActivo = true;
       console.log('[QA-MATRICULA-RECHAZO] snapshot previo listo');
 
       const rpcPath = '**/rest/v1/rpc/erp_persistir_lote';
