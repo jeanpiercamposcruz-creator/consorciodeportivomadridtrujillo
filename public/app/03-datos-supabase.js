@@ -856,17 +856,37 @@ if (SB === "https://yiredilknlwbzwvwlqyx.supabase.co") {
         if (U?.rol !== "ADM" || SB !== "https://yiredilknlwbzwvwlqyx.supabase.co") {
           throw new Error("La prueba de números de camiseta requiere sesión administradora en QA.");
         }
-        const sede = S.sedes[0];
-        const deporte = S.deportes.find((x) => x.id);
-        if (!sede || !deporte) throw new Error("No hay sede o deporte para la prueba de camisetas.");
+        // La matrícula QA debe respetar la misma relación sede/deporte/categoría
+        // que exige el trigger de horarios. Se seleccionan dos horarios activos
+        // de categorías próximas dentro de la misma sede y deporte.
+        const horariosElegibles = S.hor.filter((h) =>
+          h.est === "Activo" && h.sede && h.dep && Number.isInteger(Number(h.cat))
+        );
+        const pares = [];
+        for (let i = 0; i < horariosElegibles.length; i++) {
+          for (let j = i + 1; j < horariosElegibles.length; j++) {
+            const a = horariosElegibles[i], b = horariosElegibles[j];
+            const distancia = Math.abs(Number(a.cat) - Number(b.cat));
+            if (a.sede === b.sede && a.dep === b.dep && distancia > 0 && distancia <= 2) {
+              pares.push({ a, b, distancia });
+            }
+          }
+        }
+        pares.sort((a, b) => a.distancia - b.distancia);
+        const par = pares[0];
+        if (!par) throw new Error("No hay dos horarios activos de categorías próximas en la misma sede y deporte para probar la concurrencia de camisetas.");
+        const sede = S.sedes.find((x) => x.id === par.a.sede);
+        const deporte = S.deportes.find((x) => x.id === par.a.dep);
+        if (!sede || !deporte) throw new Error("No se pudieron resolver la sede y el deporte de los horarios QA.");
         const base = String(Date.now() + Math.floor(Math.random() * 800));
-        const alumnos = ["A", "B"].map((suffix, index) => ({
-          id: "QA-SHIRT-" + base + "-" + suffix,
-          nombres: "QA Camiseta " + suffix,
+        const alumnos = [par.a, par.b].map((horario, index) => ({
+          id: "QA-SHIRT-" + base + "-" + (index ? "B" : "A"),
+          nombres: "QA Camiseta " + (index ? "B" : "A"),
           apellidos: "Temporal",
-          fecha_nacimiento: index ? "2013-01-01" : "2012-01-01",
-          deporte_id: deporte.id,
-          sede_id: sede.id,
+          fecha_nacimiento: String(Number(horario.cat)).padStart(4, "0") + "-01-01",
+          deporte_id: horario.dep,
+          sede_id: horario.sede,
+          horario_id: horario.id,
           modalidad: "Competitivo",
           estado: "Activo",
         }));
