@@ -162,7 +162,7 @@ test.describe.serial('Pruebas funcionales del ERP Consorcio Deportivo', () => {
       await expect(page.getByRole('heading', { name: /Nueva matrícula/i })).toBeVisible();
 
       const anioNacimiento = new Date().getFullYear() - 10;
-      await page.locator('#m_nom').fill('QA');
+      await page.locator('#m_nom').fill('AlumnoQA');
       await page.locator('#m_ape').fill('Persistencia');
       await page.locator('#m_dni').fill(dni);
       await page.locator('#m_nac').fill(anioNacimiento + '-06-15');
