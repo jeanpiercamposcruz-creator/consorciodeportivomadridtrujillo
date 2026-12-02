@@ -120,3 +120,11 @@ En cada sesión:
 - La limpieza ahora reutiliza `window.__ERP_QA_PERSISTENCIA__.cleanupKit()`: anula la venta, comprueba el ingreso y egreso reverso exactos de Caja, y solo después retira el fixture mediante el lote ERP. Si una venta permanece, conserva los alumnos relacionados y reporta el problema; nunca fuerza un DELETE financiero directo.
 - Nuevo run pendiente/en cola: `46932038315`, URL https://github.com/jeanpiercamposcruz-creator/consorciodeportivomadridtrujillo/actions/runs/46932038315. No declarar el arreglo validado hasta que termine Playwright y se comprueben residuos.
 - El run `46931448548` (solo ajuste del workflow `paths-ignore`) continúa activo; el run de código puede quedar en cola por la exclusión mutua que protege Supabase QA.
+
+
+### Recuperación de residuos del fixture anterior — 2026-12-02
+- Consulta de solo lectura en Supabase QA detectó residuos del run fallido `46931301955`: dos alumnos `QA-SHIRT-1796231248248-A/B` y una venta `QA-KIT-1796231248248` en estado `Activa`. La segunda venta concurrente fue rechazada y no quedó persistida.
+- La causa fue que el `finally` anterior se interrumpió al intentar el primer DELETE directo prohibido por el trigger financiero; por eso no llegó a retirar los alumnos. No se borró ni modificó ningún dato en esta inspección.
+- Se añadió recuperación previa en `probarNumeroCamisetaConcurrente()`, commit `6a5a044b4930d47ff37f5bdac7d24c03b0fc7788`: busca exclusivamente alumnos con prefijo `QA-SHIRT-*`, localiza ventas `QA-KIT-*` vinculadas, ejecuta `cleanupKit()` para anulación + validación del ledger de Caja + retiro transaccional, y solo borra el alumno cuando ya no tiene ventas asociadas. Verifica al final que no queden alumnos QA-SHIRT.
+- La limpieza final del nuevo fixture también usa `cleanupKit()`, y conserva alumnos si alguna venta no puede limpiarse.
+- Pendiente: verificar en la siguiente ejecución CI que la recuperación retire estos residuos de forma auditada, que no queden movimientos huérfanos y que la prueba de concurrencia termine correctamente. El run `46932038315` corresponde al commit anterior de limpieza; el nuevo cambio generará una ejecución posterior.
