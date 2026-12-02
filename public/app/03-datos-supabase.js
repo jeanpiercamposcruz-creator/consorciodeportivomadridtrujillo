@@ -1016,7 +1016,6 @@ if (SB === "https://yiredilknlwbzwvwlqyx.supabase.co") {
         await pull();
 
         const leer = async (ruta, etiqueta) => {
-        const leer = async (ruta, etiqueta) => {
           const respuesta = await sb(ruta);
           if (!respuesta.ok) throw new Error("No se pudo verificar " + etiqueta + ": " + await respuesta.text());
           return respuesta.json();
