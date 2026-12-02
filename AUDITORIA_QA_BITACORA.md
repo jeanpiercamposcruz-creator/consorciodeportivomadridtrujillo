@@ -163,3 +163,6 @@ En cada sesión:
 - Se incorporó una prueba E2E persistente para el generador concurrente de IDs de matrícula: dos llamadas simultáneas a `siguiente_id_matricula` deben devolver códigos únicos con el prefijo del año y formato de seis dígitos. La prueba utiliza el helper QA existente y no crea alumnos ni modifica matrículas.
 - Commit: `6fa5f3923f0c0425dd34ec703d0aaf4b5fd703d6`; run `46934491460` en cola después de la ejecución serial de Supabase QA.
 - Revisión de triggers QA: alumnos tiene protección de contrato cuando hay pagos, validación de horario y constraint trigger diferido de cronograma; Caja tiene inmutabilidad de movimientos y validación de concepto/tipo/reversiones. La revisión fue solo lectura.
+
+- Resultado posterior de la corrección de navegación: run `46934321995` avanzó más allá de los formularios iniciales de Matrículas y terminó en la prueba de concurrencia de camisetas (43 passed, 1 failed, 23 did not run). Esto confirma que el bloqueo de overlay/toast quedó superado; la causa restante era el ledger incompleto de Kits.
+- El run `46934438562` está ejecutando el cambio que concilia de forma controlada los fixtures QA antes de su anulación. No se deben interpretar los 43 tests aprobados como cierre de Matrículas: el bloque E2E de matrícula continúa pendiente hasta que pase la batería completa.
