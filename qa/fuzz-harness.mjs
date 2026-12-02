@@ -527,8 +527,9 @@ caso("P5-r", "MEDIO", "La utilidad mensual respeta el periodo de contratos de al
     ];
     return JSON.stringify(["2026-01","2026-12","2027-01"].map(alquilerMes));
   })()`));
-  const pass = JSON.stringify(valores) === JSON.stringify([180,230,80]);
-  return {pass, detalle:`alquiler enero/diciembre/enero futuro = ${JSON.stringify(valores)}; esperado [180,230,80]`};
+  const integrado = DASHBOARD.includes("al = alquilerMes(m)");
+  const pass = integrado && JSON.stringify(valores) === JSON.stringify([180,230,80]);
+  return {pass, detalle:`integrado=${integrado}; alquiler enero/diciembre/enero futuro = ${JSON.stringify(valores)}; esperado [180,230,80]`};
 });
 
 
