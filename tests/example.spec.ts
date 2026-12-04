@@ -32,6 +32,24 @@ test.describe.serial('Pruebas funcionales del ERP Consorcio Deportivo', () => {
     page.on('response', (r) => {
       if (r.status() >= 500) diagnosticos.push('response: HTTP ' + r.status() + ' ' + r.url());
     });
+    // Regresión de resiliencia: el primer GET de perfil simula un 503 transitorio.
+    // La lectura debe reintentarse una vez y permitir completar el login sin duplicar escrituras.
+    let fallosPerfilSimulados = 0;
+    await page.route(
+      (requestUrl) => requestUrl.pathname === '/rest/v1/perfiles' && requestUrl.searchParams.get('select') === 'rol',
+      async (route) => {
+        if (fallosPerfilSimulados === 0) {
+          fallosPerfilSimulados++;
+          await route.fulfill({
+            status: 503,
+            contentType: 'application/json',
+            body: JSON.stringify({ code: 'PGRST002', message: 'QA: indisponibilidad transitoria simulada' }),
+          });
+          return;
+        }
+        await route.continue();
+      },
+    );
     await page.goto(url, { waitUntil: 'domcontentloaded' });
     await page.waitForFunction(() => {
       const app = document.querySelector('#app');
