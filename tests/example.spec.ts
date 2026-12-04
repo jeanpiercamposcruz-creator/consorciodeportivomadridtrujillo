@@ -2137,6 +2137,29 @@ test.describe.serial('Pruebas funcionales del ERP Consorcio Deportivo', () => {
       );
       expect(ingresoDirecto.status(), 'Caja debe rechazar un ingreso que no coincide con el acumulado del alumno').toBe(400);
 
+      const excederContrato = await page.request.patch(
+        contextoFinanciero.url + '/rest/v1/alumnos?id=eq.' + encodeURIComponent(resultado.id),
+        { data: { monto_pagado: 999999 }, headers: headersFinancieros },
+      );
+      expect(excederContrato.status(), 'La base de datos debe impedir pagos superiores al total contratado').toBe(400);
+      expect(await excederContrato.text()).toContain('no puede ser negativo ni superar el total contratado');
+
+      const contratoActualResponse = await page.request.get(
+        contextoFinanciero.url + '/rest/v1/alumnos?id=eq.' + encodeURIComponent(resultado.id) +
+          '&select=costo_matricula,costo_mensualidad,meses',
+        { headers: headersFinancieros },
+      );
+      expect(contratoActualResponse.status()).toBe(200);
+      const [contratoActual] = await contratoActualResponse.json() as Array<{
+        costo_matricula: number | string; costo_mensualidad: number | string; meses: number;
+      }>;
+      const alterarContratoConPagos = await page.request.patch(
+        contextoFinanciero.url + '/rest/v1/alumnos?id=eq.' + encodeURIComponent(resultado.id),
+        { data: { costo_matricula: Number(contratoActual.costo_matricula) + 1 }, headers: headersFinancieros },
+      );
+      expect(alterarContratoConPagos.status(), 'No se debe alterar el contrato mientras existan pagos netos').toBe(400);
+      expect(await alterarContratoConPagos.text()).toContain('No se puede modificar el contrato mientras existan pagos netos');
+
       // El ledger de matrícula es append-only: no se puede reasignar ni alterar
       // el importe/tipo/concepto de un ingreso ya conciliado.
       const movimientoConciliado = await page.request.get(
