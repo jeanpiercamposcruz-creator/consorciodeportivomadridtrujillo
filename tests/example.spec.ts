@@ -47,7 +47,11 @@ test.describe.serial('Pruebas funcionales del ERP Consorcio Deportivo', () => {
           });
           return;
         }
-        await route.continue();
+        await route.fulfill({
+          status: 200,
+          contentType: 'application/json',
+          body: JSON.stringify([{ rol: 'ADM' }]),
+        });
       },
     );
     await page.goto(url, { waitUntil: 'domcontentloaded' });
