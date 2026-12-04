@@ -2138,7 +2138,7 @@ test.describe.serial('Pruebas funcionales del ERP Consorcio Deportivo', () => {
       const movimientoConciliado = await page.request.get(
         contextoFinanciero.url + '/rest/v1/caja_movimientos?detalle=eq.' +
           encodeURIComponent(resultado.id) + '&concepto=eq.' +
-          encodeURIComponent('Matrícula / mensualidad') + '&select=id,monto',
+          encodeURIComponent('Matrícula / mensualidad') + '&select=id,monto,origen',
         { headers: headersFinancieros },
       );
       expect(movimientoConciliado.status()).toBe(200);
@@ -2158,6 +2158,19 @@ test.describe.serial('Pruebas funcionales del ERP Consorcio Deportivo', () => {
         { data: { monto: Number(movimientos[0].monto) - 1 }, headers: headersFinancieros },
       );
       expect(alterarImporteMovimiento.status(), 'Caja debe impedir modificar el importe de un ingreso histórico').toBe(400);
+
+      const alterarOrigenMovimiento = await page.request.patch(
+        contextoFinanciero.url + '/rest/v1/caja_movimientos?id=eq.' + encodeURIComponent(movimientoId),
+        { data: { origen: 'QA-ORIGEN-ALTERADO' }, headers: headersFinancieros },
+      );
+      expect(alterarOrigenMovimiento.status(), 'Caja debe impedir romper el vínculo de trazabilidad del ingreso').toBe(400);
+
+      const eliminarMovimientoHistorico = await page.request.delete(
+        contextoFinanciero.url + '/rest/v1/caja_movimientos?id=eq.' + encodeURIComponent(movimientoId),
+        { headers: headersFinancieros },
+      );
+      expect(eliminarMovimientoHistorico.status(), 'Caja debe impedir borrar un ingreso que sostiene el saldo pagado').toBe(400);
+      expect(await eliminarMovimientoHistorico.text()).toContain('saldo neto de Caja no coincide');
 
       const eliminarAlumnoConLedger = await page.request.delete(
         contextoFinanciero.url + '/rest/v1/alumnos?id=eq.' + encodeURIComponent(resultado.id),
