@@ -99,7 +99,8 @@ class MockSupabase {
     if (!opts.signal) return work;
     return Promise.race([work, new Promise((_, rej) => {
       const ab = () => rej(Object.assign(new Error("The operation was aborted"), { name: "AbortError" }));
-      opts.signal.aborted ? ab() : opts.signal.addEventListener("abort", ab);
+      if (opts.signal.aborted) ab();
+      else opts.signal.addEventListener("abort", ab);
     })]);
   }
   route(rec, u) {
@@ -118,6 +119,40 @@ class MockSupabase {
     }
     if (this.expired.has(rec.bearer)) return resp(401, { message: "JWT expired" });
     if (u.pathname === "/rest/v1/perfiles") return resp(200, [{ rol: "ADM" }]);
+    if (u.pathname.endsWith("/rpc/erp_obtener_lote")) {
+      return resp(200, Object.fromEntries(
+        Object.entries(this.db).filter(([name]) => !["erp_meta", "preregistros"].includes(name))
+      ));
+    }
+    if (u.pathname.endsWith("/rpc/erp_persistir_lote")) {
+      const payload = JSON.parse(rec.body || "{}").p_payload;
+      if (!Array.isArray(payload)) return resp(400, { message: "p_payload inválido" });
+      const staged = JSON.parse(JSON.stringify(this.db));
+      for (const op of payload) {
+        if (!op || typeof op.name !== "string" || !Array.isArray(staged[op.name])) {
+          return resp(400, { message: "tabla o payload inválido" });
+        }
+        const rows = staged[op.name];
+        const deletes = Array.isArray(op.delete) ? op.delete.map(String) : [];
+        const inserts = Array.isArray(op.insert) ? op.insert : [];
+        const updates = Array.isArray(op.update) ? op.update : [];
+        if (inserts.some((row) => rows.some((existing) => String(existing.id) === String(row.id)))) {
+          return resp(409, { code: "23505", message: "duplicate key" });
+        }
+        staged[op.name] = rows.filter((row) => !deletes.includes(String(row.id)));
+        for (const row of inserts) staged[op.name].push(row);
+        for (const row of updates) {
+          const index = staged[op.name].findIndex((existing) => String(existing.id) === String(row.id));
+          if (index < 0) return resp(409, { message: "registro a actualizar inexistente" });
+          const clean = { ...row };
+          delete clean.__expected_finanzas;
+          staged[op.name][index] = clean;
+        }
+      }
+      this.db = staged;
+      this.bump();
+      return resp(200, { ok: true });
+    }
     if (u.pathname.startsWith("/rest/v1/rpc/")) return resp(200, []);
     const m = /^\/rest\/v1\/([a-z_]+)$/.exec(u.pathname);
     if (!m) return resp(200, {});
@@ -257,7 +292,7 @@ caso("P1-b", "CRÍTICO", "save() durante un pull() lento (sin fallo de red) tamb
 caso("P2-a", "ALTO", "Ninguna petición a Supabase tiene timeout (AbortSignal); una petición colgada bloquea toda la cola de guardado", async (env) => {
   await env.login();
   const sinSignal = env.mock.calls.filter((c) => !c.hasSignal).length, totalPrev = env.mock.calls.length;
-  env.mock.hooks.push((r) => (r.method === "POST" && r.path.endsWith("/caja_movimientos") ? new Promise(() => {}) : undefined));
+  env.mock.hooks.push((r) => (r.method === "POST" && r.path.endsWith("/rpc/erp_persistir_lote") && (JSON.parse(r.body || "{}").p_payload || []).some((x) => x.name === "caja_movimientos" && x.insert.length) ? new Promise(() => {}) : undefined));
   env.run(`S.caja.push(${CAJA}); save()`);
   await sleep(400);
   const busy = env.run("busy");
@@ -269,7 +304,7 @@ caso("P2-a", "ALTO", "Ninguna petición a Supabase tiene timeout (AbortSignal); 
 });
 caso("P2-b", "ALTO", "Se emite recibo y '¡PAGADO!' aunque la BD rechace el guardado (UI optimista sin confirmación)", async (env) => {
   await env.login();
-  env.mock.hooks.push((r) => (r.method === "POST" && r.path.endsWith("/caja_movimientos") ? resp(500, { message: "db down" }) : undefined));
+  env.mock.hooks.push((r) => (r.method === "POST" && r.path.endsWith("/rpc/erp_persistir_lote") && (JSON.parse(r.body || "{}").p_payload || []).some((x) => x.name === "caja_movimientos" && x.insert.length) ? resp(500, { message: "db down" }) : undefined));
   env.setFields({ c_m: "50", c_t: "I", c_c: "Mensualidad", c_d: "" });
   env.ctx.__b = el("pay");
   env.run("globalThis.__rec = 0; recibo = () => { __rec++; }");
@@ -293,7 +328,7 @@ caso("P2-c", "ALTO", "Un error dentro del catch de save() (p. ej. R() lanza tras
   env.run('V="mat"; ED="NUEVO"; FRESH="NUEVO"');
   env.run(`S.alu.push({id:"NUEVO",nom:"Ana",ape:"X",dni:"",foto:"",hor:"",est:"Activo",mod:"Formativo",con:"Ninguna",sex:"F",nac:"2015-01-01",sede:"SED-CSJ",dep:S.deportes[0].id,cm:0,cmen:0,mes:1,pag:0,fecha:"2026-11-09",qt:"",dnf:"",dsg:"",dfm:""})`);
   let once = true;
-  env.mock.hooks.push((r) => (r.method === "POST" && r.path.endsWith("/alumnos") && once ? ((once = false), resp(409, { code: "23505" })) : undefined));
+  env.mock.hooks.push((r) => (r.method === "POST" && r.path.endsWith("/rpc/erp_persistir_lote") && (JSON.parse(r.body || "{}").p_payload || []).some((x) => x.name === "alumnos" && x.insert.length) && once ? ((once = false), resp(409, { code: "23505" })) : undefined));
   env.run("save()"); // otro admin creó el mismo código a la vez → 409 → pull() → R()
   await sleep(150);
   const busy = env.run("busy");
@@ -462,16 +497,82 @@ caso("P4-e", "ALTO", "payRun() reemplaza la función global R() y, si la petici�
 
 /* ===== P5. ErpLoader / seguridad (comprobaciones estáticas sobre el código) ===== */
 const rd = (p) => { try { return fs.readFileSync(path.join(ROOT, p), "utf8"); } catch { return ""; } };
-const LOADER = rd("app/components/ErpLoader.tsx"), NEXTCFG = rd("next.config.ts");
+const LOADER = rd("app/components/ErpLoader.tsx"), PROXY = rd("proxy.ts"), LAYOUT = rd("app/layout.tsx"), RATE_LIMIT = rd("supabase/migrations/20261128160000_rate_limit_preregistro_anonimo.sql"), RPC_ADMIN = rd("supabase/migrations/20261128180000_rpc_admin_only.sql"), UI_HELPERS = rd("public/app/09-ui-helpers.js"), PERSONAL_UPSERT = rd("supabase/migrations/20261128193000_preservar_personal_legacy_en_upsert.sql"), PROFILE_ADMIN = rd("supabase/migrations/20261128203000_bloquear_nuevos_roles_no_admin_perfiles.sql"), ID_ADMIN = rd("supabase/migrations/20261128200000_aclarar_generacion_ids_solo_admin.sql"), ALUMNO_UPSERT = rd("supabase/migrations/20261201202000_preservar_edicion_matricula_legacy_upsert.sql"), ASSIGNMENT_CONTRACT = rd("supabase/migrations/20261201210000_exigir_contrato_vigente_en_asignacion_horario.sql"), HORARIOS_UI = rd("public/app/14-vistas-horarios.js"), FIELD_PAYMENT_LINK = rd("supabase/migrations/20261201213000_exigir_vinculo_pago_campo_en_asistencia.sql"), FIELD_PAYMENT_CAST = rd("supabase/migrations/20261201214000_corregir_ajuste_jsonb_pago_campo.sql"), DASHBOARD = rd("public/app/10-login-dashboard.js"), KIT_AUDIT = rd("supabase/migrations/20261201220000_inmutabilidad_financiera_ventas_kit.sql"), KIT_UI = rd("public/app/14-vistas-horarios.js"), CAJA_TYPES = rd("supabase/migrations/20261201230000_validar_tipo_concepto_caja.sql"), CAJA_TYPE_VALUES = rd("supabase/migrations/20261201231000_validar_valores_tipo_caja.sql"), CAJA_ACTIONS = rd("public/app/15-acciones.js");
 const est = (id, nivel, titulo, cond, ok, mal) => caso(id, nivel, titulo, async () => ({ pass: !!cond(), detalle: cond() ? ok : mal }));
 est("P5-a", "MEDIO", "ErpLoader: scripts de CDN con Subresource Integrity (integrity + crossOrigin)", () => /integrity\s*=/.test(LOADER) || !/https?:\/\/[^"']*(cdnjs|jsdelivr|unpkg)/.test(LOADER), "SRI presente o librerías autoalojadas", "cdnjs se ejecuta sin SRI: si la CDN o el path se comprometen, corre código ajeno con la sesión de ADM");
 est("P5-b", "MEDIO", "ErpLoader: timeout al cargar scripts (CDN colgada)", () => /setTimeout|AbortController|Promise\.race/.test(LOADER), "hay timeout", "si la CDN no responde, loadScript() nunca resuelve: #app queda vacío (pantalla en blanco, sin mensaje)");
 est("P5-c", "MEDIO", "ErpLoader/script.js: si falla jsQR el escáner avisa al usuario", () => /Lector QR no disponible/.test(SRC), "avisa", "con jsQR ausente loopCam() reintenta en silencio para siempre (el mensaje de ayuda solo se muestra tras ejecutar jsQR)");
-est("P5-d", "MEDIO", "CSP: script-src sin 'unsafe-inline'", () => !/script-src[^"`;]*'unsafe-inline'/.test(NEXTCFG), "sin unsafe-inline", "'unsafe-inline' en script-src anula gran parte de la protección anti-XSS (el refresh token vive en sessionStorage)");
+est("P5-d", "MEDIO", "CSP: nonce por solicitud y sin unsafe-inline en script-src", () => /crypto\.randomUUID\(\)/.test(PROXY) && /script-src[^\n]*nonce-\$\{nonce\}/.test(PROXY) && !/script-src[^\n]*unsafe-inline/.test(PROXY) && /await headers\(\)/.test(LAYOUT), "nonce dinámico validado", "falta nonce CSP por solicitud, render dinámico o sigue habilitado unsafe-inline en script-src");
 est("P5-e", "MEDIO", "out(): revoca la sesión en el servidor (/auth/v1/logout)", () => /auth\/v1\/logout/.test(SRC), "revoca", "out() solo borra variables locales; el refresh token sigue válido en Supabase");
 est("P5-f", "BAJO", "FN/ON_* son objetos sin prototipo (data-f='constructor' no resuelve a funciones heredadas)", () => /const FN\s*=\s*Object\.create\(null\)/.test(SRC) || /Object\.hasOwn\(FN/.test(SRC), "FN protegido", "FN['constructor'] y FN['__proto__'] existen; usar Object.create(null) o Object.hasOwn()");
 est("P5-g", "BAJO", "Sin código muerto de persistencia local (load()/mig() nunca se invocan)", () => (SRC.match(/\bload\(\)/g) || []).length !== 1, "sin código muerto", "load() y mig() no se llaman en ningún sitio (sessionStorage legado); mantenerlos invita a errores");
-est("P5-h", "ALTO", "Alta anónima de pre-registros: anti-bot validado en servidor (el honeypot pp_w es solo cliente)", () => /turnstile|hcaptcha|recaptcha|captcha/i.test(SRC), "captcha presente", "el formulario público y la subida a Storage son llamables directamente con la anon key: sin CAPTCHA/rate-limit ni CHECK/políticas que impongan tamaño y tipo en servidor");
+est("P5-h", "ALTO", "Pre-registro público: límites por IP impuestos por triggers en PostgreSQL", () => /CREATE TRIGGER trg_limitar_pre_registros/i.test(RATE_LIMIT) && /CREATE TRIGGER trg_limitar_archivos_pre_registro/i.test(RATE_LIMIT) && /current_setting\('request\.headers'/i.test(RATE_LIMIT) && /cf-connecting-ip/i.test(RATE_LIMIT) && /ON CONFLICT/i.test(RATE_LIMIT), "rate-limit transaccional para filas y archivos", "el alta anónima no tiene límite servidor por IP y puede saturar la tabla/Storage aunque el honeypot del cliente se omita");
+est("P5-i", "ALTO", "RPC sensibles y generador de matrículas limitados a ADM", () => RPC_ADMIN.includes("IF v_rol IS DISTINCT FROM ''ADM'' THEN") && RPC_ADMIN.includes("IF public.rol_actual() IS DISTINCT FROM ''ADM'' THEN") && RPC_ADMIN.includes("if public.rol_actual() is distinct from ''ADM'' then"), "erp_obtener_lote, erp_persistir_lote y siguiente_id_matricula exigen ADM", "un RPC conserva permisos heredados de REC/ENT y podría reabrir acceso si cambia rol_actual");
+est("P5-j", "ALTO", "Todos los módulos del ERP se limitan a ADM en la navegación", () => { const m = UI_HELPERS.match(/const M = \[([\s\S]*?)\n\];/); return !!m && !/\b(?:REC|ENT)\b/.test(m[1]) && (m[1].match(/\["ADM"\]/g) || []).length === 10; }, "10 módulos con permiso exclusivo ADM", "la matriz de navegación conserva permisos REC/ENT aunque autenticación y RLS sean exclusivos ADM");
+est("P5-k", "ALTO", "UPSERT conserva contratos legados solo si no cambia campos contractuales", () => PERSONAL_UPSERT.includes("SELECT p.activo, p.tipo_contrato, p.fecha_inicio, p.fecha_fin") && PERSONAL_UPSERT.includes("IF NOT v_contrato_modificado THEN") && PERSONAL_UPSERT.includes("TG_OP = 'INSERT'"), "legacy intacto permitido; alta/cambio/reactivación siguen validados", "el trigger puede rechazar ediciones ajenas al contrato por el BEFORE INSERT del UPSERT");
+est("P5-l", "CRÍTICO", "La tabla perfiles no permite crear ni reasignar roles REC/ENT", () => PROFILE_ADMIN.includes("BEFORE INSERT OR UPDATE OF rol ON public.perfiles") && PROFILE_ADMIN.includes("NEW.rol IS DISTINCT FROM 'ADM'") && PROFILE_ADMIN.includes("Solo se permite crear perfiles con rol ADM."), "nuevos perfiles solo ADM; perfiles históricos no se modifican", "la base todavía permite crear o asignar roles de autenticación no administrativos");
+est("P5-m", "ALTO", "La generación atómica de IDs de matrícula es exclusiva de ADM", () => ID_ADMIN.includes("public.rol_actual() IS DISTINCT FROM 'ADM'") && ID_ADMIN.includes("Solo administración puede generar IDs de matrícula.") && ID_ADMIN.includes("SECURITY DEFINER") && ID_ADMIN.includes("SET search_path TO 'pg_catalog', 'public'"), "RPC segura con control ADM y mensaje consistente", "el generador permite roles no ADM o conserva un mensaje de permiso obsoleto");
+est("P5-n", "ALTO", "UPSERT permite editar matrículas históricas sin horario, pero bloquea cambios académicos", () => ALUMNO_UPSERT.includes("TG_OP = 'INSERT'") && ALUMNO_UPSERT.includes("WHERE a.id = NEW.id") && ALUMNO_UPSERT.includes("NEW.horario_id IS NOT DISTINCT FROM a.horario_id") && ALUMNO_UPSERT.includes("NEW.sede_id IS NOT DISTINCT FROM a.sede_id") && ALUMNO_UPSERT.includes("NEW.deporte_id IS NOT DISTINCT FROM a.deporte_id") && ALUMNO_UPSERT.includes("NEW.fecha_nacimiento IS NOT DISTINCT FROM a.fecha_nacimiento") && ALUMNO_UPSERT.includes("IF NEW.horario_id IS NULL"), "UPSERT conserva la relación académica histórica; nuevas matrículas y cambios siguen exigiendo horario", "la fase BEFORE INSERT del UPSERT bloquea ediciones de alumnos legados o permite cambios académicos sin horario");
+est("P5-o", "ALTO", "Solo entrenadores activos con contrato vigente reciben nuevas asignaciones de horario", () => ASSIGNMENT_CONTRACT.includes("v_rol IS DISTINCT FROM 'ENT'") && ASSIGNMENT_CONTRACT.includes("coalesce(v_activo, 0) <> 1") && ASSIGNMENT_CONTRACT.includes("v_fecha_inicio > v_hoy") && ASSIGNMENT_CONTRACT.includes("v_fecha_fin < v_hoy") && ASSIGNMENT_CONTRACT.includes("TG_OP = 'INSERT'") && HORARIOS_UI.includes('p.rol === "ENT" && Number(p.activo) === 1') && HORARIOS_UI.includes('pe.ff && pe.ff < hoy'), "UI y trigger rechazan entrenadores inactivos o con contrato vencido; los vínculos históricos idénticos se conservan", "el ERP puede asignar horarios a personal no entrenador, inactivo o con contrato no vigente");
+est("P5-p", "ALTO", "Una asistencia pagada requiere ingreso de Caja vinculado y conserva legados sin cambios", () => FIELD_PAYMENT_LINK.includes("AFTER INSERT OR DELETE OR UPDATE OF pago_campo_movimiento_id, fecha, alumno_id, pago_campo") && FIELD_PAYMENT_LINK.includes("NEW.pago_campo IS TRUE AND v_new_id IS NULL") && FIELD_PAYMENT_LINK.includes("COALESCE(v_fee, 5) > 0") && FIELD_PAYMENT_LINK.includes("NEW.pago_campo_movimiento_id IS NOT DISTINCT FROM OLD.pago_campo_movimiento_id"), "nuevas asistencias pagadas requieren vínculo válido; filas históricas idénticas no se rompen", "la base permite marcar pagada una asistencia sin asiento de Caja o modificar su fecha/alumno sin validar el vínculo");
+est("P5-q", "MEDIO", "La validación de pago de campo interpreta el ajuste fee JSONB como importe numérico", () => FIELD_PAYMENT_LINK.includes("nullif(a.valor #>> '{}', '')::numeric") && FIELD_PAYMENT_CAST.includes("nullif(a.valor #>> '{}', '')::numeric"), "el trigger lee correctamente el importe configurado en ajustes.valor", "un pago de campo con fee > 0 provoca error de tipos al validar el vínculo");
+caso("P5-r", "MEDIO", "La utilidad mensual respeta el periodo de contratos de alquiler y no arrastra el último costo a todos los meses", async (env) => {
+  await env.login();
+  const valores = JSON.parse(env.run(`(() => {
+    S.sedes = [{id:"SED-CONTRATO",costo:999},{id:"SED-CURR-FALSE",costo:999},{id:"SED-LEGADO",costo:80}];
+    S.contratos = [
+      {id:"CTR-HIST",sede:"SED-CONTRATO",ini:"2026-01-01",fin:"2026-01-31",monto:100,vig:false},
+      {id:"CTR-ACT",sede:"SED-CONTRATO",ini:"2026-12-01",fin:"2026-12-31",monto:150,vig:true},
+      {id:"CTR-FUT",sede:"SED-CONTRATO",ini:"2027-01-01",fin:"2027-01-31",monto:200,vig:false},
+      {id:"CTR-CURR-FALSE",sede:"SED-CURR-FALSE",ini:"2026-12-01",fin:"2026-12-31",monto:120,vig:false}
+    ];
+    return JSON.stringify(["2026-01","2026-12","2027-01"].map(alquilerMes));
+  })()`));
+  const integrado = DASHBOARD.includes("al = alquilerMes(m)");
+  const pass = integrado && JSON.stringify(valores) === JSON.stringify([180,350,80]);
+  return {pass, detalle:`integrado=${integrado}; alquiler enero/diciembre/enero futuro = ${JSON.stringify(valores)}; esperado [180,350,80]`};
+});
+caso("P5-s", "ALTO", "Editar una venta de indumentaria no debe modificar Caja ni cambiar sus datos financieros", async (env) => {
+  await env.login();
+  const alumno = JSON.parse(env.run('JSON.stringify(S.alu.find((x) => x.dep && x.sede))'));
+  if (!alumno) return {pass:false,detalle:"No hay alumno de prueba en el mock"};
+  env.run(`S.kits.push({_id:"KIT-EDIT-QA",code:"KIT-QA-6",aid:${JSON.stringify(alumno.id)},al:"QA",sede:${JSON.stringify(alumno.sede)},p:"Polo",t:"6",n:"QA",u:"",f:"2026-12-01",e:"",pr:90,c:45,est:"Activa"}); S.caja.push({_id:"CAJA-KIT-EDIT-QA",f:"2026-12-01",sede:${JSON.stringify(alumno.sede)},t:"I",c:"Indumentaria",d:${JSON.stringify(alumno.id)},m:90,k:"kit|KIT-EDIT-QA"}); KE="KIT-EDIT-QA"; KNUM="";`);
+  env.setFields({k_a:alumno.id,k_p:"Polo",k_t:"8",k_n:"QA",k_u:"",k_f:"2026-12-01",k_e:"2026-12-05",k_pr:"90",k_c:"45"});
+  await env.run("saveKit()");
+  await env.run("sv");
+  const trasEdicion = JSON.parse(env.run('JSON.stringify({kit:S.kits.find((x)=>x._id==="KIT-EDIT-QA"),caja:S.caja.find((x)=>x._id==="CAJA-KIT-EDIT-QA")})'));
+  env.run('KE="KIT-EDIT-QA"; KNUM=""');
+  env.setFields({k_a:alumno.id,k_p:"Polo",k_t:"8",k_n:"QA",k_u:"",k_f:"2026-12-01",k_e:"2026-12-05",k_pr:"100",k_c:"45"});
+  await env.run("saveKit()");
+  const trasIntentoPrecio = JSON.parse(env.run('JSON.stringify({kit:S.kits.find((x)=>x._id==="KIT-EDIT-QA"),caja:S.caja.find((x)=>x._id==="CAJA-KIT-EDIT-QA")})'));
+  const inmutable = KIT_AUDIT.includes("NEW.precio_publico IS DISTINCT FROM OLD.precio_publico") && KIT_AUDIT.includes("NEW.costo_confeccion IS DISTINCT FROM OLD.costo_confeccion");
+  const pass = inmutable && trasEdicion.kit.t === "8" && trasEdicion.kit.pr === 90 && trasEdicion.caja.m === 90 && trasIntentoPrecio.kit.pr === 90 && trasIntentoPrecio.caja.m === 90 && !KIT_UI.includes('Object.assign(movimientos[0], { f: kit.f');
+  return {pass,detalle:`trigger=${inmutable}; talla editada=${trasEdicion.kit.t}; Caja=${trasEdicion.caja.m}; precio tras intento de cambio=${trasIntentoPrecio.kit.pr}; movimiento=${trasIntentoPrecio.caja.m}`};
+});
+caso("P5-t", "ALTO", "Caja limita conceptos a su tipo correcto y el formulario filtra opciones", async (env) => {
+  await env.login();
+  const opciones = JSON.parse(env.run('JSON.stringify({I:conceptosCaja("I"),E:conceptosCaja("E")})'));
+  env.nodes["#c_c"] = {innerHTML:""};
+  env.run('ON_CHANGE.cajaTipo({value:"E"})');
+  const htmlE = env.nodes["#c_c"].innerHTML;
+  env.run('ON_CHANGE.cajaTipo({value:"I"})');
+  const htmlI = env.nodes["#c_c"].innerHTML;
+  const migration = CAJA_TYPES.includes("BEFORE INSERT OR UPDATE OF tipo, concepto") &&
+    CAJA_TYPES.includes("'Pago de alquiler'") && CAJA_TYPES.includes("'Matrícula / mensualidad'") &&
+    CAJA_TYPES.includes("NEW.tipo IS DISTINCT FROM 'I'") && CAJA_TYPES.includes("NEW.tipo IS DISTINCT FROM 'E'") &&
+    CAJA_TYPE_VALUES.includes("NEW.tipo NOT IN ('I','E')");
+  const ui = KIT_UI.includes("data-ch=cajaTipo") && CAJA_ACTIONS.includes("cajaTipo: (el)") &&
+    htmlE.includes("Pago de alquiler") && !htmlE.includes("Matrícula / mensualidad") &&
+    htmlI.includes("Matrícula / mensualidad") && !htmlI.includes("Pago de alquiler");
+  const expected = JSON.stringify(opciones) === JSON.stringify({
+    I:["Matrícula / mensualidad","Indumentaria","Pago de campo","Otros"],
+    E:["Pago de alquiler","Planilla de entrenadores","Compras","Otros"]
+  });
+  return {pass:migration && ui && expected,detalle:`trigger=${migration}; opciones dinámicas=${ui}; catálogo correcto=${expected}`};
+});
+
+
+
 
 /* ------------------------------ ejecución ------------------------------- */
 const ICON = { "CRÍTICO": "🟥", ALTO: "🟧", MEDIO: "🟨", BAJO: "🟦" };
