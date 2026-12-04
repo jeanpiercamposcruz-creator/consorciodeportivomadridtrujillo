@@ -2156,9 +2156,16 @@ test.describe.serial('Pruebas funcionales del ERP Consorcio Deportivo', () => {
         { headers: headersFinancieros },
       );
       expect(contratoActualResponse.status()).toBe(200);
+      const contratosActuales = await contratoActualResponse.json() as Array<{
+        costo_matricula: number | string; costo_mensualidad: number | string; meses: number;
+      }>;
+      expect(contratosActuales.length).toBe(1);
+      const contratoActual = contratosActuales[0];
+      /*
       const [contratoActual] = await contratoActualResponse.json() as Array<{
         costo_matricula: number | string; costo_mensualidad: number | string; meses: number;
       }>;
+      */
       const alterarContratoConPagos = await page.request.patch(
         contextoFinanciero.url + '/rest/v1/alumnos?id=eq.' + encodeURIComponent(resultado.id),
         { data: { costo_matricula: Number(contratoActual.costo_matricula) + 1 }, headers: headersFinancieros },
