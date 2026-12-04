@@ -2144,6 +2144,12 @@ test.describe.serial('Pruebas funcionales del ERP Consorcio Deportivo', () => {
       expect(excederContrato.status(), 'La base de datos debe impedir pagos superiores al total contratado').toBe(400);
       expect(await excederContrato.text()).toContain('no puede ser negativo ni superar el total contratado');
 
+      const pagoNegativo = await page.request.patch(
+        contextoFinanciero.url + '/rest/v1/alumnos?id=eq.' + encodeURIComponent(resultado.id),
+        { data: { monto_pagado: -1 }, headers: headersFinancieros },
+      );
+      expect(pagoNegativo.status(), 'La base de datos debe impedir montos pagados negativos').toBe(400);
+
       const contratoActualResponse = await page.request.get(
         contextoFinanciero.url + '/rest/v1/alumnos?id=eq.' + encodeURIComponent(resultado.id) +
           '&select=costo_matricula,costo_mensualidad,meses',
