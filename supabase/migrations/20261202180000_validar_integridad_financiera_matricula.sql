@@ -62,6 +62,45 @@ BEGIN
     RETURN NULL;
   END IF;
 
+  IF v_pagado < -0.009
+     OR v_pagado > ROUND(v_matricula + (v_mensualidad * v_meses), 2) + 0.009 THEN
+    RAISE EXCEPTION USING
+      ERRCODE = '23514',
+      MESSAGE = 'El monto pagado no puede ser negativo ni superar el total contratado de matrícula y mensualidades.';
+  END IF;
+
+  -- La UI impide cambiar las condiciones del contrato mientras haya saldo
+  -- efectivamente pagado. Reforzarlo aquí evita que un cliente REST lo omita.
+  -- Si todos los pagos fueron revertidos y las cuotas quedaron en cero, el
+  -- contrato puede modificarse conservando el historial de Caja.
+  IF TG_TABLE_NAME = 'alumnos'
+     AND TG_OP = 'UPDATE'
+     AND (
+       OLD.costo_matricula IS DISTINCT FROM NEW.costo_matricula
+       OR OLD.costo_mensualidad IS DISTINCT FROM NEW.costo_mensualidad
+       OR OLD.meses IS DISTINCT FROM NEW.meses
+     )
+     AND (
+       v_pagado > 0.009
+       OR EXISTS (
+         SELECT 1 FROM public.cronograma_cuotas q
+          WHERE q.alumno_id = v_alumno_id
+            AND q.monto_abonado > 0.009
+       )
+       OR EXISTS (
+         SELECT 1
+           FROM public.caja_movimientos c
+          WHERE c.detalle = v_alumno_id
+            AND c.concepto IN ('Matrícula / mensualidad', 'Reversión de pago de matrícula')
+          GROUP BY c.detalle
+         HAVING ROUND(SUM(CASE WHEN c.tipo = 'I' THEN c.monto WHEN c.tipo = 'E' THEN -c.monto ELSE 0 END), 2) > 0.009
+       )
+     ) THEN
+    RAISE EXCEPTION USING
+      ERRCODE = '23514',
+      MESSAGE = 'No se puede modificar el contrato mientras existan pagos netos registrados; primero revierte todos los pagos.';
+  END IF;
+
   SELECT count(*)::integer
     INTO v_cantidad
     FROM public.cronograma_cuotas q
