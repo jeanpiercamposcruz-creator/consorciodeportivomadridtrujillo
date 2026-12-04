@@ -2115,6 +2115,32 @@ test.describe.serial('Pruebas funcionales del ERP Consorcio Deportivo', () => {
       );
       expect(ingresoDirecto.status(), 'Caja debe rechazar un ingreso que no coincide con el acumulado del alumno').toBe(400);
 
+      // El ledger de matrícula es append-only: no se puede reasignar ni alterar
+      // el importe/tipo/concepto de un ingreso ya conciliado.
+      const movimientoConciliado = await page.request.get(
+        contextoFinanciero.url + '/rest/v1/caja_movimientos?detalle=eq.' +
+          encodeURIComponent(resultado.id) + '&concepto=eq.' +
+          encodeURIComponent('Matrícula / mensualidad') + '&select=id,monto',
+        { headers: headersFinancieros },
+      );
+      expect(movimientoConciliado.status()).toBe(200);
+      const movimientos = await movimientoConciliado.json() as Array<{ id: string; monto: number | string }>;
+      expect(movimientos.length).toBeGreaterThan(0);
+      const movimientoId = movimientos[0].id;
+
+      const reasignarMovimiento = await page.request.patch(
+        contextoFinanciero.url + '/rest/v1/caja_movimientos?id=eq.' + encodeURIComponent(movimientoId),
+        { data: { detalle: 'QA-ALUMNO-INEXISTENTE-PRUEBA' }, headers: headersFinancieros },
+      );
+      expect(reasignarMovimiento.status(), 'Caja debe impedir desvincular el ingreso de su alumno original').toBe(400);
+      expect(await reasignarMovimiento.text()).toContain('movimientos financieros de matrícula son inmutables');
+
+      const alterarImporteMovimiento = await page.request.patch(
+        contextoFinanciero.url + '/rest/v1/caja_movimientos?id=eq.' + encodeURIComponent(movimientoId),
+        { data: { monto: Number(movimientos[0].monto) - 1 }, headers: headersFinancieros },
+      );
+      expect(alterarImporteMovimiento.status(), 'Caja debe impedir modificar el importe de un ingreso histórico').toBe(400);
+
       const eliminarAlumnoConLedger = await page.request.delete(
         contextoFinanciero.url + '/rest/v1/alumnos?id=eq.' + encodeURIComponent(resultado.id),
         { headers: headersFinancieros },
