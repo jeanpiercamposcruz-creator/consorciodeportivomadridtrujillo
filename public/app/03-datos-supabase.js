@@ -116,10 +116,10 @@ async function sess() {
 
   // Validación single-flight: boot() y el formulario no deben duplicar
   // consultas al perfil si coinciden durante una restauración de sesión.
-  // Sin reintento automático: ante 503 se libera la sesión parcial y el
-  // usuario puede reintentar después, sin multiplicar la presión del pool.
+  // La lectura permite un único reintento ante errores transitorios de red/502/503/504;
+  // las escrituras siguen sin reintento automático para evitar duplicados.
   const tarea = (async () => {
-    const r = await sb(`/rest/v1/perfiles?select=rol&user_id=eq.${encodeURIComponent(uid)}`, {}, 1, 0);
+    const r = await sb(`/rest/v1/perfiles?select=rol&user_id=eq.${encodeURIComponent(uid)}`, {}, 1, 1);
     if (!r.ok) {
       await r.text().catch(() => "");
       const error = new Error(`No se pudo validar el perfil ERP (HTTP ${r.status}).`);
