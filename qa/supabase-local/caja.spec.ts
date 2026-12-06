@@ -50,6 +50,7 @@ test('Caja ADM conserva ingreso y egreso en dos sedes tras doble clic, respuesta
   let clave = '';
   let reintento = '';
   await page.route(rpc, async (route) => {
+    if (route.request().method() !== 'POST') return route.continue();
     const id = route.request().postDataJSON().p_id;
     if (++escritura === 1) {
       clave = id;
@@ -177,7 +178,7 @@ test('Caja valida escrituras y serializa reintentos y reversos parciales bajo Po
   expect(datosFinales.reduce((s, x) => s + (x.tipo === 'I' ? x.monto : -x.monto), 0)).toBe(0);
 });
 
-test('Caja y sus RPC se limitan a ADM con Auth real', tag, async ({ request }) => {
+test('Caja y sus RPC exigen un perfil ADM mediante Auth real', tag, async ({ request }) => {
   const datos = { p_id: randomUUID(), p_fecha: fecha, p_monto: 10, p_sede: sedeB, p_tipo: 'I', p_concepto: 'Otros', p_detalle: 'QA-ACCESO' };
   const headersAdm = await autenticar(request);
   const sembrado = await request.post(rpc, { headers: headersAdm, data: datos });
