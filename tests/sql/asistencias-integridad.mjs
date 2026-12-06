@@ -26,7 +26,7 @@ try {
     INSERT INTO horarios VALUES
       ('vigente', 'sede-a', 'fut', 2014, 'Activo', extract(isodow FROM CURRENT_DATE)::int::text),
       ('pausado', 'sede-a', 'fut', 2014, 'Inactivo', '1'),
-      ('otra-sede', 'sede-b', 'fut', 2014, 'Activo', '1'),
+      ('otra-sede', 'sede-b', 'fut', 2014, 'Activo', extract(isodow FROM CURRENT_DATE)::int::text),
       ('otro-dia', 'sede-a', 'fut', 2014, 'Activo', CASE extract(isodow FROM CURRENT_DATE)::int WHEN 1 THEN '2' ELSE '1' END);
     INSERT INTO personal VALUES ('ent-activo', 'ENT', 1), ('ent-inactivo', 'ENT', 0), ('no-entrenador', 'ADM', 1);
     INSERT INTO horario_profesores VALUES ('asig-activa', 'vigente', 'ent-activo'), ('asig-inactiva', 'vigente', 'ent-inactivo'), ('asig-no-ent', 'vigente', 'no-entrenador');
