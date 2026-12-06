@@ -61,6 +61,68 @@ try {
   await rejects(pool.query("INSERT INTO asistencias (id, fecha, tipo, personal_id, horario_id) VALUES ('rol-invalido', CURRENT_DATE, 'P', 'no-entrenador', 'vigente')"), 'El personal activo debe estar asignado a un horario activo que coincida con la fecha.');
   await rejects(pool.query("INSERT INTO asistencias (id, fecha, tipo, personal_id, horario_id) VALUES ('asignacion-ausente', CURRENT_DATE, 'P', 'ent-activo', 'pausado')"), 'El personal activo debe estar asignado a un horario activo que coincida con la fecha.');
 
+  // El trigger toma FOR SHARE sobre alumno y horario: la desactivación espera
+  // a que la asistencia confirmada termine, y una asistencia posterior a la
+  // desactivación debe ver el nuevo estado y rechazarse.
+  const alumnoTx = await pool.connect();
+  const alumnoDesactiva = await pool.connect();
+  try {
+    await alumnoTx.query('BEGIN');
+    await alumnoTx.query("INSERT INTO asistencias (id, fecha, tipo, alumno_id, horario_id) VALUES ('carrera-alumno', CURRENT_DATE, 'A', 'activo', 'vigente')");
+    await alumnoDesactiva.query('BEGIN');
+    const cambioAlumno = alumnoDesactiva.query("UPDATE alumnos SET estado = 'Inactivo' WHERE id = 'activo'");
+    await assertBloqueada(cambioAlumno, 'La desactivación del alumno debía esperar a la asistencia.');
+    await alumnoTx.query('COMMIT');
+    await cambioAlumno;
+    await alumnoDesactiva.query('COMMIT');
+    await rejects(insert('tras-desactivar-alumno', 'activo', 'vigente'), 'No se puede tomar asistencia a un alumno inactivo.');
+  } finally {
+    await alumnoTx.query('ROLLBACK').catch(() => {});
+    await alumnoDesactiva.query('ROLLBACK').catch(() => {});
+    alumnoTx.release();
+    alumnoDesactiva.release();
+  }
+
+  await pool.query("UPDATE alumnos SET estado = 'Activo' WHERE id = 'activo'; TRUNCATE asistencias");
+  const horarioTx = await pool.connect();
+  const horarioDesactiva = await pool.connect();
+  try {
+    await horarioTx.query('BEGIN');
+    await horarioTx.query("INSERT INTO asistencias (id, fecha, tipo, alumno_id, horario_id) VALUES ('carrera-horario', CURRENT_DATE, 'A', 'activo', 'vigente')");
+    await horarioDesactiva.query('BEGIN');
+    const cambioHorario = horarioDesactiva.query("UPDATE horarios SET estado = 'Inactivo' WHERE id = 'vigente'");
+    await assertBloqueada(cambioHorario, 'La desactivación del horario debía esperar a la asistencia.');
+    await horarioTx.query('COMMIT');
+    await cambioHorario;
+    await horarioDesactiva.query('COMMIT');
+    await rejects(insert('tras-desactivar-horario', 'activo', 'vigente'), 'La asistencia requiere un horario activo válido.');
+  } finally {
+    await horarioTx.query('ROLLBACK').catch(() => {});
+    await horarioDesactiva.query('ROLLBACK').catch(() => {});
+    horarioTx.release();
+    horarioDesactiva.release();
+  }
+
+  await pool.query("UPDATE horarios SET estado = 'Activo' WHERE id = 'vigente'; TRUNCATE asistencias");
+  const personalTx = await pool.connect();
+  const asignacionElimina = await pool.connect();
+  try {
+    await personalTx.query('BEGIN');
+    await personalTx.query("INSERT INTO asistencias (id, fecha, tipo, personal_id, horario_id) VALUES ('carrera-asignacion', CURRENT_DATE, 'P', 'ent-activo', 'vigente')");
+    await asignacionElimina.query('BEGIN');
+    const cambioAsignacion = asignacionElimina.query("DELETE FROM horario_profesores WHERE id = 'asig-activa'");
+    await assertBloqueada(cambioAsignacion, 'La eliminación de asignación debía esperar a la asistencia.');
+    await personalTx.query('COMMIT');
+    await cambioAsignacion;
+    await asignacionElimina.query('COMMIT');
+    await rejects(pool.query("INSERT INTO asistencias (id, fecha, tipo, personal_id, horario_id) VALUES ('tras-eliminar-asignacion', CURRENT_DATE, 'P', 'ent-activo', 'vigente')"), 'El personal activo debe estar asignado a un horario activo que coincida con la fecha.');
+  } finally {
+    await personalTx.query('ROLLBACK').catch(() => {});
+    await asignacionElimina.query('ROLLBACK').catch(() => {});
+    personalTx.release();
+    asignacionElimina.release();
+  }
+
   await pool.query('TRUNCATE asistencias');
   const results = await Promise.allSettled([
     insert('concurrente-a', 'activo', 'vigente'),
@@ -68,7 +130,15 @@ try {
   ]);
   assert.equal(results.filter((result) => result.status === 'fulfilled').length, 1);
   assert.equal(results.filter((result) => result.status === 'rejected' && result.reason.code === '23505').length, 1);
-  console.log('OK: alumno/horario/fecha/sede, personal/asignación, reproducciones previas y unicidad concurrente.');
+  console.log('OK: alumno/horario/fecha/sede, personal/asignación, estados concurrentes, reproducciones previas y unicidad concurrente.');
 } finally {
   await pool.end();
+}
+
+async function assertBloqueada(promise, message) {
+  const resultado = await Promise.race([
+    promise.then(() => 'completa', () => 'rechazada'),
+    new Promise((resolve) => setTimeout(() => resolve('espera'), 120)),
+  ]);
+  assert.equal(resultado, 'espera', message);
 }

@@ -879,7 +879,7 @@ test.describe('Pruebas funcionales del ERP Consorcio Deportivo', () => {
   });
 
 
-  test('Persistir, recuperar, revertir y volver a pagar asistencia de campo en Supabase QA', { tag: '@vinculos-caja' }, async () => {
+  test('Persistir, recuperar, revertir y volver a pagar asistencia de campo en Supabase QA', { tag: '@vinculos-caja' }, async ({ request }) => {
     type DatosAsistenciaQA = {
       alumnoId: string;
       alumnoDni: string;
@@ -1021,6 +1021,108 @@ test.describe('Pruebas funcionales del ERP Consorcio Deportivo', () => {
       await tarifaCampo.press('Tab');
       await expect(page.locator('#toast')).toContainText('importe válido no negativo');
       await expect(tarifaCampo).toHaveValue('5');
+      const contextoPagoActivo = await page.evaluate(() => {
+        const api = (window as unknown as { __ERP_QA_PERSISTENCIA__?: HerramientaAsistenciaQA }).__ERP_QA_PERSISTENCIA__;
+        if (!api) throw new Error('No está disponible el contexto de seguridad QA.');
+        return api.obtenerContextoRpcQA();
+      });
+      const headersQA = {
+        apikey: contextoPagoActivo.apikey,
+        Authorization: 'Bearer ' + contextoPagoActivo.accessToken,
+        Prefer: 'return=minimal',
+      };
+
+      // Dos sesiones ADM intentan cobrar simultáneamente la misma asistencia
+      // en Supabase local. El RPC debe confirmar un único ingreso enlazado.
+      if (contextoPagoActivo.url === 'http://127.0.0.1:54321') {
+        const loginSegundo = await request.post(contextoPagoActivo.url + '/auth/v1/token?grant_type=password', {
+          headers: { apikey: contextoPagoActivo.apikey },
+          data: { email: usuario, password },
+        });
+        expect(loginSegundo.status()).toBe(200);
+        const { access_token: tokenSegundo } = await loginSegundo.json();
+        const cabecerasSegundo = {
+          apikey: contextoPagoActivo.apikey,
+          Authorization: 'Bearer ' + tokenSegundo,
+          'Content-Type': 'application/json',
+        };
+        const cabecerasNoAdm = [
+          { apikey: contextoPagoActivo.apikey },
+          ...await Promise.all(['rec@integracion.invalid', 'ent@integracion.invalid'].map(async (email) => {
+            const acceso = await request.post(contextoPagoActivo.url + '/auth/v1/token?grant_type=password', {
+              headers: { apikey: contextoPagoActivo.apikey }, data: { email, password },
+            });
+            expect(acceso.status()).toBe(200);
+            const { access_token } = await acceso.json();
+            return { apikey: contextoPagoActivo.apikey, Authorization: 'Bearer ' + access_token };
+          })),
+        ];
+        for (const headers of cabecerasNoAdm) {
+          for (const tabla of ['asistencias', 'horarios', 'caja_movimientos']) {
+            const lectura = await request.get(contextoPagoActivo.url + '/rest/v1/' + tabla + '?select=id&limit=1', { headers });
+            if (lectura.ok()) expect(await lectura.json()).toEqual([]);
+            else expect([401, 403]).toContain(lectura.status());
+            const escritura = await request.post(contextoPagoActivo.url + '/rest/v1/' + tabla, {
+              headers: { ...headers, 'Content-Type': 'application/json', Prefer: 'return=minimal' },
+              data: tabla === 'asistencias'
+                ? { id: randomUUID(), fecha: datos.fecha, tipo: 'A', alumno_id: datos.alumnoId, horario_id: datos.horarioId }
+                : tabla === 'horarios'
+                  ? { id: 'QA-ATT-RLS-' + randomUUID(), sede_id: datos.sedeId, deporte_id: datos.grupo.split('|')[0], categoria: Number(datos.grupo.split('|')[1]), dia_semana: String(new Date(datos.fecha + 'T12:00:00-05:00').getDay() || 7), estado: 'Activo' }
+                  : { id: randomUUID(), fecha: datos.fecha, sede_id: datos.sedeId, tipo: 'I', concepto: 'Otros', detalle: datos.alumnoId, monto: 1, origen: 'manual' },
+            });
+            expect([401, 403]).toContain(escritura.status());
+          }
+        }
+        const rutaAsistencia = contextoPagoActivo.url + '/rest/v1/asistencias?id=eq.' + encodeURIComponent(datos.asistenciaId) + '&select=*';
+        const lecturaAsistencia = await request.get(rutaAsistencia, { headers: headersQA });
+        expect(lecturaAsistencia.status()).toBe(200);
+        const [asistenciaActual] = await lecturaAsistencia.json();
+        expect(asistenciaActual.pago_campo).toBeNull();
+        const idsCobro = [datos.cajaId, randomUUID()];
+        const rollbackId = randomUUID();
+        const loteRollback = await request.post(contextoPagoActivo.url + '/rest/v1/rpc/erp_persistir_lote', {
+          headers: headersQA,
+          data: { p_payload: [
+            { name: 'asistencias', insert: [], update: [{ ...asistenciaActual, pago_campo: true, pago_campo_movimiento_id: rollbackId }], delete: [] },
+            { name: 'caja_movimientos', insert: [{
+              id: rollbackId, fecha: datos.fecha, sede_id: datos.sedeId, tipo: 'I', concepto: 'Pago de campo',
+              detalle: datos.alumnoId, monto: datos.fee,
+              origen: `campo|${datos.fecha}|${datos.alumnoId}|${datos.horarioId}|${rollbackId}`,
+              registrado_en: new Date().toISOString(),
+            }], update: [], delete: [] },
+            { name: 'horario_profesores', insert: [{ id: randomUUID(), horario_id: datos.horarioId, personal_id: 'QA-INEXISTENTE' }], update: [], delete: [] },
+          ] },
+        });
+        expect([400, 409]).toContain(loteRollback.status());
+        expect(await request.get(contextoPagoActivo.url + '/rest/v1/caja_movimientos?id=eq.' + rollbackId, { headers: headersQA }).then((r) => r.json())).toEqual([]);
+        const despuesRollback = await request.get(rutaAsistencia, { headers: headersQA }).then((r) => r.json());
+        expect(despuesRollback[0].pago_campo).toBeNull();
+        const intentosCobro = await Promise.all(idsCobro.map((id, indice) => request.post(
+          contextoPagoActivo.url + '/rest/v1/rpc/erp_persistir_lote',
+          {
+            headers: indice === 0 ? headersQA : cabecerasSegundo,
+            data: { p_payload: [
+              { name: 'asistencias', insert: [], update: [{ ...asistenciaActual, pago_campo: true, pago_campo_movimiento_id: id }], delete: [] },
+              { name: 'caja_movimientos', insert: [{
+                id, fecha: datos.fecha, sede_id: datos.sedeId, tipo: 'I', concepto: 'Pago de campo',
+                detalle: datos.alumnoId, monto: datos.fee,
+                origen: `campo|${datos.fecha}|${datos.alumnoId}|${datos.horarioId}|${id}`,
+                registrado_en: new Date().toISOString(),
+              }], update: [], delete: [] },
+            ] },
+          },
+        )));
+        expect(intentosCobro.map((r) => r.status()).sort()).toEqual([200, 400]);
+        const ganador = idsCobro[intentosCobro[0].ok() ? 0 : 1];
+        datos.cajaId = ganador;
+        verificado = await page.evaluate(async (d) => {
+          const api = (window as unknown as { __ERP_QA_PERSISTENCIA__?: HerramientaAsistenciaQA }).__ERP_QA_PERSISTENCIA__;
+          if (!api) throw new Error('No está disponible la verificación de cobro concurrente.');
+          return api.verificarAsistenciaQA(d, true, true, true);
+        }, datos);
+        expect(verificado.caja).toHaveLength(1);
+        expect(verificado.currentCajaId).toBe(ganador);
+      }
 
       await pago.click();
       verificado = await page.evaluate(async (d) => {
@@ -1036,18 +1138,8 @@ test.describe('Pruebas funcionales del ERP Consorcio Deportivo', () => {
       // activo no puede borrarse directamente ni siquiera con sesión ADM.
       // El rechazo debe preservar la asistencia y su vínculo al movimiento.
       await cerrarComprobante();
-      const contextoPagoActivo = await page.evaluate(() => {
-        const api = (window as unknown as { __ERP_QA_PERSISTENCIA__?: HerramientaAsistenciaQA }).__ERP_QA_PERSISTENCIA__;
-        if (!api) throw new Error('No está disponible el contexto de seguridad QA.');
-        return api.obtenerContextoRpcQA();
-      });
       const rutaAsistenciaQA = contextoPagoActivo.url + '/rest/v1/asistencias?id=eq.' +
         encodeURIComponent(datos.asistenciaId);
-      const headersQA = {
-        apikey: contextoPagoActivo.apikey,
-        Authorization: 'Bearer ' + contextoPagoActivo.accessToken,
-        Prefer: 'return=minimal',
-      };
       const borradoPagoActivo = await page.request.delete(rutaAsistenciaQA, {
         timeout: 15000,
         headers: headersQA,
