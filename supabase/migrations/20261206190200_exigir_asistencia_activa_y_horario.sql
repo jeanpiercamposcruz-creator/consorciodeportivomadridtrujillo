@@ -81,3 +81,10 @@ END;
 $$;
 
 REVOKE ALL ON FUNCTION public.fn_validar_integridad_asistencia() FROM PUBLIC, anon, authenticated;
+
+DROP TRIGGER IF EXISTS trg_validar_integridad_asistencia ON public.asistencias;
+
+CREATE TRIGGER trg_validar_integridad_asistencia
+BEFORE INSERT OR UPDATE OF tipo, alumno_id, personal_id, horario_id, pago_campo, fecha
+ON public.asistencias
+FOR EACH ROW EXECUTE FUNCTION public.fn_validar_integridad_asistencia();
