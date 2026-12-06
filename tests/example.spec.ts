@@ -1062,15 +1062,19 @@ test.describe('Pruebas funcionales del ERP Consorcio Deportivo', () => {
             const lectura = await request.get(contextoPagoActivo.url + '/rest/v1/' + tabla + '?select=id&limit=1', { headers });
             if (lectura.ok()) expect(await lectura.json()).toEqual([]);
             else expect([401, 403]).toContain(lectura.status());
+            const filaIntento = tabla === 'asistencias'
+              ? { id: randomUUID(), fecha: datos.fecha, tipo: 'A', alumno_id: datos.alumnoId, horario_id: datos.horarioId }
+              : tabla === 'horarios'
+                ? { id: 'QA-ATT-RLS-' + randomUUID(), sede_id: datos.sedeId, deporte_id: datos.grupo.split('|')[0], categoria: Number(datos.grupo.split('|')[1]), dia_semana: String(new Date(datos.fecha + 'T12:00:00-05:00').getDay() || 7), estado: 'Activo' }
+                : { id: randomUUID(), fecha: datos.fecha, sede_id: datos.sedeId, tipo: 'I', concepto: 'Otros', detalle: datos.alumnoId, monto: 1, origen: 'manual' };
             const escritura = await request.post(contextoPagoActivo.url + '/rest/v1/' + tabla, {
               headers: { ...headers, 'Content-Type': 'application/json', Prefer: 'return=minimal' },
-              data: tabla === 'asistencias'
-                ? { id: randomUUID(), fecha: datos.fecha, tipo: 'A', alumno_id: datos.alumnoId, horario_id: datos.horarioId }
-                : tabla === 'horarios'
-                  ? { id: 'QA-ATT-RLS-' + randomUUID(), sede_id: datos.sedeId, deporte_id: datos.grupo.split('|')[0], categoria: Number(datos.grupo.split('|')[1]), dia_semana: String(new Date(datos.fecha + 'T12:00:00-05:00').getDay() || 7), estado: 'Activo' }
-                  : { id: randomUUID(), fecha: datos.fecha, sede_id: datos.sedeId, tipo: 'I', concepto: 'Otros', detalle: datos.alumnoId, monto: 1, origen: 'manual' },
+              data: filaIntento,
             });
-            expect([401, 403]).toContain(escritura.status());
+            expect([400, 401, 403]).toContain(escritura.status());
+            const persistencia = await request.get(contextoPagoActivo.url + '/rest/v1/' + tabla + '?id=eq.' + encodeURIComponent(filaIntento.id) + '&select=id', { headers: headersQA });
+            expect(persistencia.status()).toBe(200);
+            expect(await persistencia.json()).toEqual([]);
           }
         }
         const rutaAsistencia = contextoPagoActivo.url + '/rest/v1/asistencias?id=eq.' + encodeURIComponent(datos.asistenciaId) + '&select=*';
