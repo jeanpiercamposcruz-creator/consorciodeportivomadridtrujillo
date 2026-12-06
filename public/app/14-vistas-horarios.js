@@ -378,8 +378,8 @@ async function saveAlu() {
   const pagadoAnterior = old ? Math.max(0, +old.pag || 0) : 0,
     delta = Math.round((d.pag - pagadoAnterior) * 100) / 100,
     dc = { qt: old && old.qt ? old.qt : tok() };
+  const reversas = delta < 0 ? calcularReversionesCaja(S.caja, id, -delta) : [];
   if (delta < 0) {
-    const reversas = calcularReversionesCaja(S.caja, id, -delta);
     const disponible = reversas.reduce((s, x) => s + x.monto, 0);
     if (Math.abs(disponible - -delta) > 0.009)
       return toast("No se puede reducir el pago: los ingresos originales disponibles en caja no cubren la reversión.");
@@ -412,11 +412,11 @@ async function saveAlu() {
       )),
     });
   } else if (delta < 0) {
-    calcularReversionesCaja(S.caja, id, -delta).forEach((x) => {
+    reversas.forEach((x) => {
       S.caja.push({
         _id: uid(),
         f: today(),
-        sede: d.sede,
+        sede: x.sede,
         t: "E",
         c: "Reversión de pago de matrícula",
         d: id,
@@ -518,7 +518,7 @@ function calcularReversionesCaja(caja, alumnoId, importe) {
     const disponible = Math.max(0, Math.round(((+ingreso.m || 0) - revertido) * 100) / 100);
     const monto = Math.min(disponible, pendiente);
     if (monto > 0.009) {
-      resultado.push({ originalId, monto: Math.round(monto * 100) / 100 });
+      resultado.push({ originalId, sede: ingreso.sede, monto: Math.round(monto * 100) / 100 });
       pendiente = Math.round((pendiente - monto) * 100) / 100;
     }
     if (pendiente <= 0.009) break;

@@ -17,8 +17,9 @@ type MovimientoCaja = {
   m: number;
   f?: string;
   ts?: string;
+  sede?: string;
 };
-type Reversion = { originalId: string; monto: number };
+type Reversion = { originalId: string; sede?: string; monto: number };
 type ERPWindow = Window & {
   cronograma: (input: {
     cm: number;
@@ -128,8 +129,8 @@ test.describe('Lógica financiera de matrícula, cuotas y reversiones', () => {
       const app = window as unknown as ERPWindow;
       const caja: MovimientoCaja[] = [
         // El orden recibido es deliberadamente distinto al cronológico.
-        { _id: 'ingreso-2', d: 'ALU-QA', t: 'I', c: 'Matrícula / mensualidad', m: 30, f: '2026-12-01', ts: '2026-12-01T12:00:00-05:00' },
-        { _id: 'ingreso-1', d: 'ALU-QA', t: 'I', c: 'Matrícula / mensualidad', m: 70, f: '2026-12-01', ts: '2026-12-01T10:00:00-05:00' },
+        { _id: 'ingreso-2', sede: 'SED-ACTUAL', d: 'ALU-QA', t: 'I', c: 'Matrícula / mensualidad', m: 30, f: '2026-12-01', ts: '2026-12-01T12:00:00-05:00' },
+        { _id: 'ingreso-1', sede: 'SED-ANTERIOR', d: 'ALU-QA', t: 'I', c: 'Matrícula / mensualidad', m: 70, f: '2026-12-01', ts: '2026-12-01T10:00:00-05:00' },
         { _id: 'reversa-previa', d: 'ALU-QA', t: 'E', k: 'reversion:ingreso-2', m: 20 },
       ];
       const before = JSON.stringify(caja);
@@ -144,8 +145,8 @@ test.describe('Lógica financiera de matrícula, cuotas y reversiones', () => {
     });
 
     expect(result.parcial).toEqual([
-      { originalId: 'ingreso-2', monto: 10 },
-      { originalId: 'ingreso-1', monto: 30 },
+      { originalId: 'ingreso-2', sede: 'SED-ACTUAL', monto: 10 },
+      { originalId: 'ingreso-1', sede: 'SED-ANTERIOR', monto: 30 },
     ]);
     expect(result.totalInsuficiente).toBe(80);
     expect(result.insuficiente.reduce((sum, item) => sum + item.monto, 0)).toBe(80);
