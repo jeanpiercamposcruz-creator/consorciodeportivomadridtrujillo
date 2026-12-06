@@ -71,6 +71,8 @@ npm install --prefix "$stack/sql-deps" --no-package-lock --ignore-scripts pg@8.1
 NODE_PATH="$stack/sql-deps/node_modules" \
   ERP_SQL_TEST_URL=postgresql://postgres:postgres@127.0.0.1:54322/erp_reversiones_test \
   node "$root/tests/sql/reversiones-matricula.mjs"
+docker exec "supabase_db_$project" psql -U postgres -d erp_reversiones_test -v ON_ERROR_STOP=1 \
+  -c 'DROP SCHEMA public CASCADE; CREATE SCHEMA public;'
 NODE_PATH="$stack/sql-deps/node_modules" \
   ERP_SQL_TEST_URL=postgresql://postgres:postgres@127.0.0.1:54322/erp_reversiones_test \
   node "$root/tests/sql/asistencias-integridad.mjs"
