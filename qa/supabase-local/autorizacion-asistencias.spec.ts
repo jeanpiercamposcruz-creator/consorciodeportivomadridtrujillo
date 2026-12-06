@@ -47,9 +47,10 @@ test('rechaza autorización de Asistencias y erp_persistir_lote sin residuos', {
   for (const [indice, rol] of roles.entries()) {
     const asistenciaId = `QA-AUTH-ATT-${randomUUID()}`;
     const rpcId = `QA-AUTH-RPC-${randomUUID()}`;
-    const payloadFecha = `2099-01-${String(5 + indice * 7).padStart(2, '0')}`;
-    const asistenciaPayload = filaAsistencia(asistenciaId, payloadFecha);
-    const rpcPayload = filaAsistencia(rpcId, payloadFecha);
+    const asistenciaFecha = ['2099-01-05', '2099-01-19', '2099-02-02'][indice];
+    const rpcFecha = ['2099-01-12', '2099-01-26', '2099-02-09'][indice];
+    const asistenciaPayload = filaAsistencia(asistenciaId, asistenciaFecha);
+    const rpcPayload = filaAsistencia(rpcId, rpcFecha);
     payloads.set(asistenciaId, asistenciaPayload);
     payloads.set(rpcId, rpcPayload);
     intentos.push(asistenciaId, rpcId);
