@@ -21,6 +21,7 @@ try {
       precio_publico numeric, costo_confeccion numeric, estado text NOT NULL DEFAULT 'Activa'
     );
     INSERT INTO alumnos VALUES ('alumno-qa', 'Competitivo', 'fut', '2014-06-15');
+    GRANT SELECT ON alumnos TO authenticated;
     CREATE FUNCTION rol_actual() RETURNS text LANGUAGE sql AS $$ SELECT current_setting('erp.rol', true) $$;
     ALTER TABLE kits_ventas ENABLE ROW LEVEL SECURITY;
     GRANT SELECT, INSERT, UPDATE, DELETE ON kits_ventas TO authenticated;
