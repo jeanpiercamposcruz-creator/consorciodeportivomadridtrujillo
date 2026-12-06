@@ -20,28 +20,32 @@ async function autenticar(request: APIRequestContext, email = process.env.ERP_US
   return { apikey, Authorization: 'Bearer ' + access_token };
 }
 
-test('Caja ADM conserva ingreso y egreso en dos sedes tras doble clic, respuesta perdida y recarga', tag, async ({ page, request }) => {
+test('Caja ADM conserva ingreso y egreso en dos sedes tras doble clic, respuesta perdida y recarga', tag, async ({ page: inicial, context, request }) => {
+  let page = inicial;
   const headers = await autenticar(request);
   const detalle = 'QA-CAJA-' + randomUUID();
-  await page.goto('/');
-  await page.locator('#lu').fill(process.env.ERP_USER!);
-  await page.locator('#lp').fill(process.env.ERP_PASSWORD!);
-  await page.getByRole('button', { name: 'Iniciar sesión' }).click();
+  const iniciar = async () => {
+    await page.goto('/');
+    await page.locator('#lu').fill(process.env.ERP_USER!);
+    await page.locator('#lp').fill(process.env.ERP_PASSWORD!);
+    await page.getByRole('button', { name: 'Iniciar sesión' }).click();
+  };
+  await iniciar();
   const abrir = () => page.getByRole('button', { name: 'Caja Chica y Finanzas', exact: true }).first().click();
   await abrir();
-  const sede = page.locator('select[data-ch=asCs]');
-  const registrar = page.getByRole('button', { name: 'Registrar movimiento', exact: true });
+  const sede = () => page.locator('select[data-ch=asCs]');
+  const registrar = () => page.getByRole('button', { name: 'Registrar movimiento', exact: true });
 
-  await sede.selectOption(sedeA);
+  await sede().selectOption(sedeA);
   await page.locator('#c_c').selectOption('Otros');
   for (const importe of ['0', '-1', '1.001', '100000']) {
     await page.locator('#c_m').fill(importe);
-    await registrar.click();
+    await registrar().click();
     await expect(page.locator('#toast')).toContainText('Monto inválido');
   }
   await page.locator('#c_m').fill('12.50');
   await page.locator('#c_f').fill('2999-01-01');
-  await registrar.click();
+  await registrar().click();
   await expect(page.locator('#toast')).toContainText('Fecha inválida');
   await page.locator('#c_f').fill(fecha);
   await page.locator('#c_d').fill(detalle);
@@ -49,7 +53,7 @@ test('Caja ADM conserva ingreso y egreso en dos sedes tras doble clic, respuesta
   let escritura = 0;
   let clave = '';
   let reintento = '';
-  await page.route(rpc, async (route) => {
+  const observar = async (route: import('@playwright/test').Route) => {
     if (route.request().method() !== 'POST') return route.continue();
     const id = route.request().postDataJSON().p_id;
     if (++escritura === 1) {
@@ -60,8 +64,9 @@ test('Caja ADM conserva ingreso y egreso en dos sedes tras doble clic, respuesta
       if (escritura === 2) reintento = id;
       await route.continue();
     }
-  });
-  await registrar.evaluate((boton: HTMLButtonElement) => {
+  };
+  await page.route(rpc, observar);
+  await registrar().evaluate((boton: HTMLButtonElement) => {
     boton.click();
     boton.click();
   });
@@ -71,19 +76,25 @@ test('Caja ADM conserva ingreso y egreso en dos sedes tras doble clic, respuesta
 
   await page.reload();
   await abrir();
+  await expect(page.getByRole('button', { name: 'Reintentar operación' })).toBeVisible();
+  await page.close();
+  page = await context.newPage();
+  await page.route(rpc, observar);
+  await iniciar();
+  await abrir();
   await page.getByRole('button', { name: 'Reintentar operación' }).click();
   await expect(page.locator('#mod')).toBeVisible();
   expect(reintento).toBe(clave);
   await page.locator('#mod button[data-f=cl]').click();
   await expect(page.getByRole('heading', { name: 'Saldo de Sede sintética A: S/ 12.50' })).toBeVisible();
 
-  await sede.selectOption(sedeB);
+  await sede().selectOption(sedeB);
   await page.locator('#c_t').selectOption('E');
   await page.locator('#c_c').selectOption('Compras');
   await page.locator('#c_f').fill(fecha);
   await page.locator('#c_d').fill(detalle);
   await page.locator('#c_m').fill('3.25');
-  await registrar.click();
+  await registrar().click();
   await expect(page.getByRole('heading', { name: 'Saldo de Sede sintética B: S/ -3.25' })).toBeVisible();
 
   await page.getByRole('row').filter({ hasText: detalle }).getByRole('button', { name: 'Revertir' }).click();
@@ -95,7 +106,7 @@ test('Caja ADM conserva ingreso y egreso en dos sedes tras doble clic, respuesta
 
   await page.reload();
   await abrir();
-  await sede.selectOption(sedeA);
+  await sede().selectOption(sedeA);
   await expect(page.getByRole('row').filter({ hasText: detalle })).toHaveCount(1);
   await expect(page.getByRole('heading', { name: 'Saldo de Sede sintética A: S/ 12.50' })).toBeVisible();
   const periodo = page.getByLabel('Mes del saldo');
