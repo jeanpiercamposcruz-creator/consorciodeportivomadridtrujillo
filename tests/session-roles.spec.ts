@@ -2,7 +2,8 @@ import { test, expect, type Page } from '@playwright/test';
 
 const url = process.env.ERP_URL;
 
-async function simularSesion(page: Page, rol: string) {
+async function simularSesion(page: Page, rol: string, fallos: { perfil?: number; lote?: number } = {}) {
+  const intentos = { perfil: 0, lote: 0 };
   const userId = rol === 'ADM'
     ? '00000000-0000-4000-8000-000000000001'
     : '00000000-0000-4000-8000-000000000099';
@@ -23,6 +24,9 @@ async function simularSesion(page: Page, rol: string) {
   await page.route('**/rest/v1/**', async (route) => {
     const requestUrl = new URL(route.request().url());
     if (requestUrl.pathname.endsWith('/perfiles')) {
+      if (++intentos.perfil <= (fallos.perfil ?? 0)) {
+        return route.fulfill({ status: 503, contentType: 'application/json', body: JSON.stringify({ code: 'PGRST002' }) });
+      }
       return route.fulfill({
         status: 200,
         contentType: 'application/json',
@@ -30,6 +34,9 @@ async function simularSesion(page: Page, rol: string) {
       });
     }
     if (requestUrl.pathname.endsWith('/rpc/erp_obtener_lote')) {
+      if (++intentos.lote <= (fallos.lote ?? 0)) {
+        return route.fulfill({ status: 503, contentType: 'application/json', body: JSON.stringify({ code: 'PGRST002' }) });
+      }
       return route.fulfill({
         status: 200,
         contentType: 'application/json',
@@ -37,7 +44,7 @@ async function simularSesion(page: Page, rol: string) {
           centros_costo: [], sedes: [], deportes: [], contratos_alquiler: [],
           personal: [], personal_sedes: [], personal_certificaciones: [],
           horarios: [], horario_profesores: [], alumnos: [], cronograma_cuotas: [],
-          asistencias: [], kits_ventas: [], caja_movimientos: [], ajustes: [],
+          asistencias: [], kits_ventas: [], caja_movimientos: [], ajustes: [{ id: 1 }],
         }),
       });
     }
@@ -49,6 +56,7 @@ async function simularSesion(page: Page, rol: string) {
   await page.locator('#lu').fill(rol.toLowerCase() + '@qa.invalid');
   await page.locator('#lp').fill('qa-only-password');
   await page.getByRole('button', { name: /Iniciar sesión/i }).click();
+  return intentos;
 }
 
 test.describe('Acceso exclusivo de administradores', () => {
@@ -59,6 +67,21 @@ test.describe('Acceso exclusivo de administradores', () => {
     await expect(page.getByRole('button', { name: 'Sedes y Alquileres', exact: true })).toBeVisible();
     await expect(page.getByRole('button', { name: 'Dashboard Gerencial', exact: true })).toBeVisible();
     await expect(page.getByRole('button', { name: 'Toma de Asistencias', exact: true })).toBeVisible();
+  });
+
+  test('recupera un 503 transitorio en perfil y lectura inicial sin reintentar escrituras', async ({ page }) => {
+    const intentos = await simularSesion(page, 'ADM', { perfil: 1, lote: 1 });
+    await expect(page.getByText('Alumnos activos')).toBeVisible();
+    expect(intentos.perfil).toBe(2);
+    expect(intentos.lote).toBe(2);
+  });
+
+  test('limpia la sesión si falla definitivamente la lectura inicial', async ({ page }) => {
+    const intentos = await simularSesion(page, 'ADM', { lote: 2 });
+    await expect(page.locator('#toast')).toContainText('No se pudo cargar la información del ERP');
+    await expect(page.locator('#lu')).toBeVisible();
+    expect(intentos.lote).toBe(2);
+    expect(await page.evaluate(() => sessionStorage.getItem('cdmt_rt'))).toBeNull();
   });
 
   for (const rol of ['REC', 'ENT', 'INVITADO']) {
