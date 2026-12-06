@@ -29,8 +29,8 @@ const filaAsistencia = (id: string) => ({
 const errorCode = async (response: { json: () => Promise<unknown>; text: () => Promise<string> }) => {
   const body = await response.json().catch(async () => ({ message: await response.text() }));
   return typeof body === 'object' && body !== null && 'code' in body
-    ? String((body as { code: unknown }).code)
-    : 'sin-SQLSTATE';
+    ? { code: String((body as { code: unknown }).code), message: String((body as { message?: unknown }).message ?? '') }
+    : { code: 'sin-SQLSTATE', message: '' };
 };
 
 test('rechaza autorización de Asistencias y erp_persistir_lote sin residuos', { tag: '@autorizacion-asistencias' }, async ({ request }) => {
@@ -53,9 +53,10 @@ test('rechaza autorización de Asistencias y erp_persistir_lote sin residuos', {
       data: filaAsistencia(asistenciaId),
     });
     const asistenciaCode = await errorCode(insercion);
-    rechazos.push(`${rol.nombre}/asistencias=${asistenciaCode}`);
+    rechazos.push(`${rol.nombre}/asistencias=${asistenciaCode.code}`);
+    console.log(`${rol.nombre}/asistencias: ${asistenciaCode.code} ${asistenciaCode.message}`);
     expect([400, 401], `${rol.nombre}: insertar Asistencia debe ser rechazado`).toContain(insercion.status());
-    expect(asistenciaCode, `${rol.nombre}: insertar Asistencia debe devolver SQLSTATE de autorización`).toBe('42501');
+    expect(asistenciaCode.code, `${rol.nombre}: insertar Asistencia debe devolver SQLSTATE de autorización`).toBe('42501');
 
     const lote = await request.post(`${supabaseUrl}/rest/v1/rpc/erp_persistir_lote`, {
       headers: { ...rol.headers, 'Content-Type': 'application/json', Prefer: 'return=minimal' },
@@ -64,9 +65,10 @@ test('rechaza autorización de Asistencias y erp_persistir_lote sin residuos', {
       },
     });
     const loteCode = await errorCode(lote);
-    rechazos.push(`${rol.nombre}/erp_persistir_lote=${loteCode}`);
+    rechazos.push(`${rol.nombre}/erp_persistir_lote=${loteCode.code}`);
+    console.log(`${rol.nombre}/erp_persistir_lote: ${loteCode.code} ${loteCode.message}`);
     expect([400, 401], `${rol.nombre}: erp_persistir_lote debe ser rechazado`).toContain(lote.status());
-    expect(loteCode, `${rol.nombre}: erp_persistir_lote debe devolver SQLSTATE de autorización`).toBe('42501');
+    expect(loteCode.code, `${rol.nombre}: erp_persistir_lote debe devolver SQLSTATE de autorización`).toBe('42501');
   }
 
   const admin = await login(request, process.env.ERP_USER!);
