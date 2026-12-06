@@ -23,8 +23,7 @@ const filaAsistencia = (id: string) => ({
   tipo: 'P',
   personal_id: 'ZZ-PER-REPORTES',
   horario_id: 'ZZ-HOR-REPORTES',
-  asistio: false,
-  pago_campo: null,
+  asistio: true,
 });
 
 const errorCode = async (response: { json: () => Promise<unknown>; text: () => Promise<string> }) => {
