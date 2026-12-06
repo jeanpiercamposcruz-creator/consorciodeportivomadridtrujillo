@@ -1254,6 +1254,25 @@ test.describe('Pruebas funcionales del ERP Consorcio Deportivo', () => {
       let intentos = 0;
       const bloquear = async (route: import('@playwright/test').Route) => {
         intentos++;
+        if (new URL(route.request().url()).origin === 'http://127.0.0.1:54321') {
+          type Cambio = { name: string; insert?: Array<{ id: string; tipo?: string }> };
+          const payload = route.request().postDataJSON() as { p_payload: Cambio[] };
+          const venta = payload.p_payload.findIndex(c => c.name === 'kits_ventas');
+          const caja = payload.p_payload.findIndex(c => c.name === 'caja_movimientos');
+          expect(venta).toBeGreaterThanOrEqual(0);
+          expect(caja).toBeGreaterThan(venta);
+          expect(payload.p_payload[venta].insert?.[0].id).toBe(id);
+          const asiento = payload.p_payload[caja].insert?.[0];
+          expect(asiento?.tipo).toBe('I');
+          asiento!.tipo = 'E';
+          const response = await route.fetch({ postData: payload });
+          expect(response.status(), await response.text()).toBe(400);
+          expect(await response.json()).toMatchObject({
+            code: '23514', message: expect.stringContaining('solo puede registrarse como ingreso'),
+          });
+          await route.fulfill({ response });
+          return;
+        }
         await route.fulfill({
           status: 500,
           contentType: 'application/json',
