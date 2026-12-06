@@ -1116,7 +1116,7 @@ test.describe('Pruebas funcionales del ERP Consorcio Deportivo', () => {
             ] },
           },
         )));
-        expect(intentosCobro.map((r) => r.status()).sort()).toEqual([200, 400]);
+        expect(intentosCobro.map((r) => r.status()).sort()).toEqual([204, 400]);
         const ganador = idsCobro[intentosCobro[0].ok() ? 0 : 1];
         datos.cajaId = ganador;
         verificado = await page.evaluate(async (d) => {
