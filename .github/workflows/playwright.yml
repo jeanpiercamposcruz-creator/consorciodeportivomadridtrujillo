@@ -152,6 +152,16 @@ jobs:
             echo 'La interfaz se compiló desde el commit actual y se conecta exclusivamente a Supabase QA. No se utiliza Vercel.'
           } >> "$GITHUB_STEP_SUMMARY"
 
+      - name: Run Matrículas focused regression
+        if: steps.local_qa.outputs.ready == 'true' && github.ref == 'refs/heads/auditoria/primera-revision'
+        run: |
+          npx playwright test tests/financial-math.spec.ts tests/payment-today-field.spec.ts tests/session-roles.spec.ts
+          npx playwright test tests/example.spec.ts --grep '@matriculas' --workers=1
+        env:
+          ERP_URL: http://127.0.0.1:3000
+          ERP_USER: ${{ secrets.ERP_USER }}
+          ERP_PASSWORD: ${{ secrets.ERP_PASSWORD }}
+
       - name: Run Playwright tests
         if: steps.local_qa.outputs.ready == 'true'
         run: npx playwright test
