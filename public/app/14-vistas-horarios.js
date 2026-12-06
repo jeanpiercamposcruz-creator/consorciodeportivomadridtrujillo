@@ -1034,8 +1034,14 @@ const conceptosCaja = (tipo) => tipo === "I"
   : tipo === "E"
     ? ["Pago de alquiler", "Planilla de entrenadores", "Compras", "Otros"]
     : [];
-const sedeCajaActual = () => S.sedes.find((x) => x.id === AS.cs)?.id || S.sedes[0]?.id;
+const todasLasSedesCaja = "*";
+const sedeCajaActual = () => AS.cs === todasLasSedesCaja
+  ? todasLasSedesCaja
+  : S.sedes.find((x) => x.id === AS.cs)?.id || S.sedes[0]?.id;
 const enPeriodoCaja = (x) => !AS.cajaMes || x.f?.startsWith(AS.cajaMes + "-");
+const movimientosVisiblesCaja = (sede) => S.caja.filter(
+  (x) => (sede === todasLasSedesCaja || x.sede === sede) && enPeriodoCaja(x),
+);
 const origenReversionManual = "reversion-manual:";
 let cajaOriginalId = "";
 
@@ -1059,6 +1065,7 @@ VW.caja = () => {
   if (U?.rol !== "ADM" || !S.sedes.length) return "";
   const pendiente = cajaPendiente();
   const s = sedeCajaActual();
+  const global = s === todasLasSedesCaja;
   const L = S.caja.filter((x) => x.sede === s);
   const reversiones = new Map();
   for (const x of L) {
@@ -1066,14 +1073,14 @@ VW.caja = () => {
     const id = x.k.slice(origenReversionManual.length);
     reversiones.set(id, (reversiones.get(id) || 0) + Math.round(x.m * 100));
   }
-  const visibles = L.filter(enPeriodoCaja);
+  const visibles = movimientosVisiblesCaja(s);
   const b = visibles.reduce((t, x) => t + (x.t === "I" ? 1 : -1) * Math.round(x.m * 100), 0) / 100;
   const original = L.find((x) => x._id === cajaOriginalId);
   const saldo = original ? saldoReversibleCaja(original, reversiones) : 0;
   const reversa = saldo > 0;
   const hoy = today();
   const ocupado = PAYB ? " disabled" : "";
-  const sede = fl("Sede", `<select data-ch=asCs>${o(S.sedes.map((x) => [x.id, x.nombre]), s)}</select>`);
+  const sede = fl("Sede", `<select data-ch=asCs>${o([[todasLasSedesCaja, "Todas las sedes"], ...S.sedes.map((x) => [x.id, x.nombre])], s)}</select>`);
   const periodo = fl("Mes del saldo", `<input type=month data-ch=cajaPeriodo value="${esc(AS.cajaMes || "")}">`);
   const campos = reversa
     ? `<p>Revertir ${esc(original.c)} · ${esc(original.d)} · Saldo ${money(saldo)}</p>`
@@ -1088,10 +1095,10 @@ VW.caja = () => {
       ${fl("Monto (S/)", `<input id=c_m type=number min=0.01 step=0.01 max="${reversa ? saldo : 99999}">`)}
       </div><div class=row><button data-f=addCaja data-i="${esc(s)}" data-j="${esc(reversa ? original._id : "")}"${ocupado}>${reversa ? "Confirmar reversión" : "Registrar movimiento"}</button>
       ${reversa ? '<button class=g data-f=seleccionarReversionCaja>Cancelar</button>' : ""}</div>`;
-  return `<div class=card>${sede}${formulario}</div><div class=card>${periodo}<h3>Saldo de ${esc(sn(s))}: ${money(b)}</h3>${tbl(
-    ["Fecha", "Tipo", "Concepto", "Detalle", "Trazabilidad", "Monto", "Acciones"],
-    visibles.slice().reverse().map((x) => `<tr><td>${esc(x.f)}</td><td><span class="b ${x.t === "I" ? "ok" : "no"}">${x.t === "I" ? "Ingreso" : "Egreso"}</span></td><td>${esc(x.c)}</td><td>${esc(x.d)}</td><td>${esc(cajaAuditoria(x))}</td><td>${money(x.m)}</td><td>${
-      !pendiente && saldoReversibleCaja(x, reversiones) > 0
+  return `<div class=card>${sede}${global ? "" : formulario}</div><div class=card>${periodo}<h3>${global ? "Saldo global" : "Saldo de " + esc(sn(s))}: ${money(b)}</h3>${tbl(
+    ["Fecha", ...(global ? ["Sede"] : []), "Tipo", "Concepto", "Detalle", "Trazabilidad", "Monto", "Acciones"],
+    visibles.slice().reverse().map((x) => `<tr><td>${esc(x.f)}</td>${global ? `<td>${esc(sn(x.sede))}</td>` : ""}<td><span class="b ${x.t === "I" ? "ok" : "no"}">${x.t === "I" ? "Ingreso" : "Egreso"}</span></td><td>${esc(x.c)}</td><td>${esc(x.d)}</td><td>${esc(cajaAuditoria(x))}</td><td>${money(x.m)}</td><td>${
+      !global && !pendiente && saldoReversibleCaja(x, reversiones) > 0
         ? `<button class=g data-f=seleccionarReversionCaja data-i="${esc(x._id)}">Revertir</button>` : ""
     }</td></tr>`),
   )}<div class=row><button class=g data-f=cp data-i=caja>Copiar para Excel</button></div></div>`;

@@ -198,3 +198,63 @@ test('Caja y sus RPC exigen un perfil ADM mediante Auth real', tag, async ({ req
     expect([401, 403]).toContain(directo.status());
   }
 });
+
+test('Conciliar Caja global, por sede y por mes con el ledger tras recargar', tag, async ({ page, request }) => {
+  const headers = await autenticar(request);
+  const asientos = [
+    { p_sede: sedeA, p_fecha: '2024-01-31', p_tipo: 'I', p_monto: 20.35 },
+    { p_sede: sedeB, p_fecha: '2024-01-31', p_tipo: 'E', p_monto: 5.20 },
+    { p_sede: sedeA, p_fecha: '2024-02-01', p_tipo: 'E', p_monto: 23.45 },
+    { p_sede: sedeB, p_fecha: '2024-02-29', p_tipo: 'I', p_monto: 30.01 },
+  ];
+  for (const asiento of asientos) {
+    const res = await request.post(rpc, {
+      headers,
+      data: { ...asiento, p_id: randomUUID(), p_concepto: 'Otros', p_detalle: 'QA-CONCILIACION' },
+    });
+    expect(res.status(), await res.text()).toBe(200);
+  }
+
+  type Fila = { sede_id: string; fecha: string; tipo: 'I' | 'E'; monto: number };
+  const res = await request.get(rest + 'caja_movimientos?select=sede_id,fecha,tipo,monto', { headers });
+  expect(res.status()).toBe(200);
+  const ledger: Fila[] = await res.json();
+  const saldoLedger = (sede: string, desde: string, hasta: string) => {
+    const filas = ledger.filter(f => (!sede || f.sede_id === sede) && f.fecha >= desde && f.fecha < hasta);
+    const total = (tipo: Fila['tipo']) => filas.filter(f => f.tipo === tipo).reduce((suma, f) => suma + f.monto, 0);
+    return { saldo: (total('I') - total('E')).toFixed(2), filas: filas.length };
+  };
+
+  await page.goto('/');
+  await page.locator('#lu').fill(process.env.ERP_USER!);
+  await page.locator('#lp').fill(process.env.ERP_PASSWORD!);
+  await page.getByRole('button', { name: 'Iniciar sesión' }).click();
+  const abrir = () => page.getByRole('button', { name: 'Caja Chica y Finanzas', exact: true }).first().click();
+  const selectorSede = page.getByLabel('Sede', { exact: true });
+  const periodo = page.getByLabel('Mes del saldo');
+  const comprobar = async () => {
+    for (const [sede, nombre] of [['', 'Saldo global'], [sedeA, 'Saldo de Sede sintética A'], [sedeB, 'Saldo de Sede sintética B']]) {
+      await selectorSede.selectOption(sede ? { value: sede } : { label: 'Todas las sedes' });
+      await expect(page.getByRole('button', { name: 'Registrar movimiento' })).toHaveCount(sede ? 1 : 0);
+      for (const [mes, desde, hasta] of [
+        ['', '', '9999'], ['2024-01', '2024-01-01', '2024-02-01'],
+        ['2024-02', '2024-02-01', '2024-03-01'], ['2024-03', '2024-03-01', '2024-04-01'],
+      ]) {
+        await periodo.fill(mes);
+        await periodo.dispatchEvent('change');
+        const esperado = saldoLedger(sede, desde, hasta);
+        await expect(page.getByRole('heading', { name: nombre + ': S/ ' + esperado.saldo, exact: true })).toBeVisible();
+        await expect(page.getByRole('row').filter({ hasText: 'QA-CONCILIACION' })).toHaveCount(
+          asientos.filter(f => (!sede || f.p_sede === sede) && f.p_fecha >= desde && f.p_fecha < hasta).length,
+        );
+      }
+    }
+  };
+  expect(saldoLedger('', '2024-01-01', '2024-02-01')).toEqual({ saldo: '15.15', filas: 2 });
+  expect(saldoLedger('', '2024-02-01', '2024-03-01')).toEqual({ saldo: '6.56', filas: 2 });
+  await abrir();
+  await comprobar();
+  await page.reload();
+  await abrir();
+  await comprobar();
+});
