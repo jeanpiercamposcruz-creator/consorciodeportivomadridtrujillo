@@ -1,0 +1,73 @@
+#!/usr/bin/env bash
+set -euo pipefail
+root=$(cd "$(dirname "$0")/../.." && pwd)
+stack=$(mktemp -d)
+project="erp-integracion-local-${stack##*.}"
+project=${project,,}
+log="$stack/erp.log"
+app_pid=
+started=false
+cleanup() {
+  if [[ -n "$app_pid" ]]; then kill "$app_pid" 2>/dev/null || true; fi
+  if [[ "$started" == true ]]; then
+    supabase --workdir "$stack" stop --project-id "$project" --no-backup >/dev/null || true
+  fi
+  rm -rf -- "$stack"
+}
+trap cleanup EXIT
+
+docker info --format '{{.ServerVersion}}'
+mkdir -p "$stack/supabase/migrations"
+sed "s/^project_id = .*/project_id = \"$project\"/" "$root/qa/supabase-local/config.toml" > "$stack/supabase/config.toml"
+cp "$root/qa/supabase-local/baseline.sql" "$stack/supabase/migrations/20261125000000_local_baseline.sql"
+cp "$root"/supabase/migrations/*.sql "$stack/supabase/migrations/"
+cp "$root/qa/supabase-local/seed.sql" "$stack/supabase/seed.sql"
+
+# Docker Hub es accesible tanto en los runners como en el entorno Cloud.
+export SUPABASE_INTERNAL_IMAGE_REGISTRY=docker.io
+started=true
+supabase --workdir "$stack" start -x studio,mailpit,imgproxy,postgres-meta,edge-runtime,logflare,vector,supavisor,realtime > "$stack/start.log" 2>&1 || {
+  tail -100 "$stack/start.log"
+  exit 1
+}
+supabase --workdir "$stack" status -o json > "$stack/status.json"
+export ERP_URL=http://127.0.0.1:3102
+export NEXT_PUBLIC_SUPABASE_URL=http://127.0.0.1:54321
+export NEXT_PUBLIC_SUPABASE_ANON_KEY
+NEXT_PUBLIC_SUPABASE_ANON_KEY=$(node -p 'require(process.argv[1]).ANON_KEY' "$stack/status.json")
+export ERP_USER=adm@integracion.invalid
+export ERP_PASSWORD
+ERP_PASSWORD=$(node -p 'require("node:crypto").randomBytes(24).toString("hex")')
+user_id=$(node --input-type=module - "$stack/status.json" <<'NODE'
+import { readFileSync } from 'node:fs';
+const status = JSON.parse(readFileSync(process.argv[2], 'utf8'));
+const expected = process.env.NEXT_PUBLIC_SUPABASE_URL;
+if (new URL(status.API_URL).port !== '54321' || !['localhost', '127.0.0.1'].includes(new URL(status.API_URL).hostname)) {
+  throw new Error('Supabase CLI no presentó una API de loopback en el puerto esperado.');
+}
+const response = await fetch(expected + '/auth/v1/admin/users', {
+  method: 'POST',
+  headers: { apikey: status.SERVICE_ROLE_KEY, Authorization: 'Bearer ' + status.SERVICE_ROLE_KEY, 'Content-Type': 'application/json' },
+  body: JSON.stringify({ email: process.env.ERP_USER, password: process.env.ERP_PASSWORD, email_confirm: true }),
+});
+if (!response.ok) throw new Error('Alta de cuenta sintética: HTTP ' + response.status);
+const { id } = await response.json();
+if (!/^[0-9a-f-]{36}$/.test(id)) throw new Error('Identificador de cuenta sintética inválido.');
+console.log(id);
+NODE
+)
+docker exec -i "supabase_db_$project" psql -U postgres -d postgres -v ON_ERROR_STOP=1 -v adm="$user_id" <<'SQL'
+INSERT INTO public.perfiles (user_id, rol) VALUES (:'adm'::uuid, 'ADM');
+SELECT count(*) AS migraciones_aplicadas FROM supabase_migrations.schema_migrations;
+SQL
+
+cd "$root"
+npm run build
+node_modules/.bin/next start --hostname 127.0.0.1 --port 3102 > "$log" 2>&1 &
+app_pid=$!
+for intento in {1..40}; do
+  if curl -fsS "$ERP_URL" -o /dev/null; then break; fi
+  sleep 1
+done
+curl -fsS "$ERP_URL" -o /dev/null || { cat "$log"; exit 1; }
+npx playwright test --config playwright.local.config.ts

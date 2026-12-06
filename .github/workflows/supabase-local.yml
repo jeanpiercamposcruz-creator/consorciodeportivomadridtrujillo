@@ -1,0 +1,31 @@
+name: Integración Supabase local
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [auditoria/codex-matriculas]
+    paths:
+      - '.github/workflows/supabase-local.yml'
+      - 'qa/supabase-local/**'
+      - 'playwright.local.config.ts'
+      - 'supabase/migrations/**'
+
+permissions:
+  contents: read
+
+jobs:
+  matriculas:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - uses: supabase/setup-cli@v1
+        with:
+          version: 2.85.0
+      - run: npm ci
+      - run: npx playwright install --with-deps chromium
+      - run: qa/supabase-local/run.sh
