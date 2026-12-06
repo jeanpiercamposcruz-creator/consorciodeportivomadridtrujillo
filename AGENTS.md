@@ -1,9 +1,6 @@
-<!-- BEGIN:nextjs-agent-rules -->
-
-## This is NOT the Next.js you know
-
-This version has breaking changes — APIs, conventions, and file structure may all differ from your training data. Read the relevant guide in `node_modules/next/dist/docs/` (resolved from this file's directory; in monorepos the `next` package may not be visible from the repo root) before writing any code. Heed deprecation notices.
-
-This block is written and re-added by `next dev` — verify at `node_modules/next/dist/server/lib/generate-agent-files.js`. Removing it from a diff only re-creates the uncommitted change; committing it with your work keeps the tree clean.
-
-<!-- END:nextjs-agent-rules -->
+# Reglas de Auditoría QA
+- **Stack:** Next.js, TypeScript, Supabase (PostgreSQL + RLS), Playwright.
+- **Ramas:** Trabajar solo en ramas `auditoria/*` derivadas de `auditoria/primera-revision`. Prohibido tocar `main` o producción.
+- **Estilo de respuesta:** Máximo 12 líneas. Lista archivos tocados, pruebas ejecutadas y estado final. No imprimas archivos completos ni expliques código línea por línea.
+- **Logs de consola:** Al correr builds o tests, filtra la salida para mostrar solo errores o las últimas 25 líneas (`| tail -n 25`).
+- **Prohibido:** No leer `node_modules/`, `.next/`, `playwright-report/` ni debilitar tests o políticas RLS.
