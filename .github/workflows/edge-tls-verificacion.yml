@@ -1,0 +1,40 @@
+name: QA Edge y Storage TLS
+on:
+  push:
+    branches: [qa-ci/edge-storage-tls]
+permissions:
+  contents: read
+jobs:
+  edge-storage:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    env:
+      NEXT_PUBLIC_SUPABASE_URL: https://yiredilknlwbzwvwlqyx.supabase.co
+      ERP_URL: http://127.0.0.1:3100
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm ci
+      - run: npx playwright install --with-deps chromium
+      - name: Ejecutar dos pruebas reales
+        run: |
+          node - <<'NODE' >> "$GITHUB_ENV"
+          const s = require('node:fs').readFileSync('.github/workflows/playwright.yml', 'utf8');
+          const key = s.match(/NEXT_PUBLIC_SUPABASE_ANON_KEY:\s*['"]([\w.-]+)['"]/)[1];
+          const payload = JSON.parse(Buffer.from(key.split('.')[1], 'base64url'));
+          if (payload.ref !== 'yiredilknlwbzwvwlqyx' || payload.role !== 'anon') process.exit(1);
+          console.log('NEXT_PUBLIC_SUPABASE_ANON_KEY=' + key);
+          NODE
+      - name: Verificar Storage y Edge con TLS
+        run: |
+          set -e
+          npm run build
+          node_modules/.bin/next start --hostname 127.0.0.1 --port 3100 > /tmp/erp-edge.log 2>&1 &
+          for intento in {1..30}; do
+            if curl -fsS --max-time 2 "$ERP_URL" -o /dev/null; then break; fi
+            sleep 1
+          done
+          curl -fsS --max-time 2 "$ERP_URL" -o /dev/null
+          npx playwright test tests/preregistro-storage-cleanup.spec.ts tests/public-preregistro.spec.ts --grep 'exige JWT|sube un documento'
