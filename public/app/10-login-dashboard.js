@@ -67,8 +67,9 @@ async function doLogin2() {
     await pull();
   } catch (e) {
     console.error(e);
-    U = null;
-    return toast("No se pudo leer la base de datos. ¿Ejecutaste el script SQL?");
+    // No conservar tokens de una sesión que no pudo cargar su estado inicial.
+    out();
+    return toast("No se pudo cargar la información del ERP. Intenta iniciar sesión de nuevo.");
   }
   R();
 }
