@@ -303,45 +303,6 @@ const kitPay = () => {
       PAYB = 0;
     });
 };
-const cajaPay = (s, b) => {
-  if (v("c_t") === "I") {
-    return payRun(
-      b,
-      () => addCaja(s),
-      () => S.caja.length,
-      () => ({ c: S.caja[S.caja.length - 1] }),
-    );
-  }
-
-  // Los egresos manuales también necesitan bloqueo anti doble clic.
-  if (PAYB) {
-    toast("Espera a que termine la operación de Caja anterior.");
-    return;
-  }
-  PAYB = 1;
-  const cantidadAntes = S.caja.length;
-  if (b) b.disabled = true;
-  try {
-    addCaja(s);
-  } catch (e) {
-    PAYB = 0;
-    if (b) b.disabled = false;
-    throw e;
-  }
-  if (S.caja.length === cantidadAntes) {
-    PAYB = 0;
-    if (b) b.disabled = false;
-    return;
-  }
-  return sv
-    .then(() => {
-      if (!SAVE_OK) throw new Error("no guardado");
-    })
-    .finally(() => {
-      PAYB = 0;
-      if (b) b.disabled = false;
-    });
-};
 const campoPay = (r, b) => {
   if (PAYB) {
     toast("Espera a que termine el registro de pago anterior.");
@@ -473,6 +434,7 @@ function recibo(t) {
     items.push([c.c, c.m]);
     if (a) notas.push("Alumno: " + a.nom + " " + a.ape + " (" + a.id + ")");
     else if (c.d) notas.push("Detalle: " + c.d);
+    if (t.fechaCaja) notas.push("Fecha de operación: " + t.fechaCaja);
     total = c.m;
   }
   let i = 0;

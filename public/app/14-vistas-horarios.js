@@ -1016,6 +1016,9 @@ function cajaAuditoria(x) {
     const id = origen.slice("reversion-kit|".length);
     return `Reversión de venta de indumentaria ${id}`;
   }
+  if (origen.startsWith("reversion-manual:")) {
+    return "Reversión del movimiento " + origen.slice("reversion-manual:".length);
+  }
   if (origen.startsWith("reversion:")) {
     const id = origen.slice("reversion:".length),
       ingreso = S.caja.find((m) => m._id === id);
@@ -1025,50 +1028,142 @@ function cajaAuditoria(x) {
   }
   return "—";
 }
+const gastoCalculadoCaja = (concepto) => ["Pago de alquiler", "Planilla de entrenadores"].includes(concepto);
 const conceptosCaja = (tipo) => tipo === "I"
-  ? ["Matrícula / mensualidad", "Indumentaria", "Pago de campo", "Otros"]
+  ? ["Otros"]
   : tipo === "E"
     ? ["Pago de alquiler", "Planilla de entrenadores", "Compras", "Otros"]
     : [];
-const conceptoCajaPermitido = (tipo, concepto) => conceptosCaja(tipo).includes(concepto);
+const origenReversionManual = "reversion-manual:";
+let cajaOriginalId = "";
+
+const claveCajaPendiente = () => "erp.caja." + UID;
+function cajaPendiente() {
+  return JSON.parse(sessionStorage.getItem(claveCajaPendiente()) || "null");
+}
+
+function saldoReversibleCaja(x, reversiones) {
+  if ((x.k && x.k !== "manual") || !x.f || !conceptosCaja(x.t).includes(x.c)) return 0;
+  return (Math.round(x.m * 100) - (reversiones.get(x._id) || 0)) / 100;
+}
+
+function cajaParaUtilidad() {
+  const excluidos = new Set(S.caja.filter((x) => x.t === "E" && gastoCalculadoCaja(x.c))
+    .map((x) => origenReversionManual + x._id));
+  return S.caja.filter((x) => !excluidos.has(x.k));
+}
 
 VW.caja = () => {
-  const s = AS.cs || S.sedes[0].id,
-    L = S.caja.filter((x) => x.sede === s),
-    b = L.reduce((t, x) => t + (x.t === "I" ? x.m : -x.m), 0);
-  return `<div class=card><div class=fg>${fl(
-    "Sede",
-    `<select data-ch=asCs>${o(
-      S.sedes.map((x) => [x.id, x.nombre]),
-      s,
-    )}</select>`,
-  )}${fl(
-    "Tipo",
-    "<select id=c_t data-ch=cajaTipo>" +
-      o([
-        ["I", "Ingreso"],
-        ["E", "Egreso"],
-      ]) +
-      "</select>",
-  )}${fl("Concepto", "<select id=c_c>" + o(conceptosCaja("I").filter((x) => U.rol === "ADM" || !/alquiler|Planilla/.test(x)).map((x) => [x, x]), "", "Selecciona un concepto") + "</select>")}${fl("Detalle", "<input id=c_d>")}${fl("Monto (S/)", "<input id=c_m type=number min=0>")}</div><div class=row><button data-f="addCaja" data-i="${esc(s)}">Registrar movimiento</button></div></div><div class=card><h3>Saldo de ${esc(sn(s))}: ${money(b)}</h3>${tbl(
-    ["Fecha", "Tipo", "Concepto", "Detalle", "Trazabilidad", "Monto"],
-    L.slice()
-      .reverse()
-      .map(
-        (x) =>
-          `<tr><td>${esc(x.f)}</td><td><span class="b ${x.t === "I" ? "ok" : "no"}">${x.t === "I" ? "Ingreso" : "Egreso"}</span></td><td>${esc(x.c)}</td><td>${esc(x.d)}</td><td>${esc(cajaAuditoria(x))}</td><td>${money(x.m)}</td></tr>`,
-      ),
+  if (U?.rol !== "ADM" || !S.sedes.length) return "";
+  const pendiente = cajaPendiente();
+  const s = S.sedes.find((x) => x.id === AS.cs)?.id || S.sedes[0].id;
+  const L = S.caja.filter((x) => x.sede === s);
+  const reversiones = new Map();
+  for (const x of L) {
+    if (!x.k?.startsWith(origenReversionManual)) continue;
+    const id = x.k.slice(origenReversionManual.length);
+    reversiones.set(id, (reversiones.get(id) || 0) + Math.round(x.m * 100));
+  }
+  const b = L.reduce((t, x) => t + (x.t === "I" ? 1 : -1) * Math.round(x.m * 100), 0) / 100;
+  const original = L.find((x) => x._id === cajaOriginalId);
+  const saldo = original ? saldoReversibleCaja(original, reversiones) : 0;
+  const reversa = saldo > 0;
+  const hoy = today();
+  const ocupado = PAYB ? " disabled" : "";
+  const sede = fl("Sede", `<select data-ch=asCs>${o(S.sedes.map((x) => [x.id, x.nombre]), s)}</select>`);
+  const campos = reversa
+    ? `<p>Revertir ${esc(original.c)} · ${esc(original.d)} · Saldo ${money(saldo)}</p>`
+    : `${fl("Tipo", '<select id=c_t data-ch=cajaTipo><option value=I>Ingreso</option><option value=E>Egreso</option></select>')}
+      ${fl("Concepto", "<select id=c_c>" + o(conceptosCaja("I").map((x) => [x, x]), "", "Selecciona un concepto") + "</select>")}
+      ${fl("Detalle", '<input id=c_d maxlength=120>')}`;
+  const formulario = pendiente
+    ? `<p>Operación por confirmar · ${esc(pendiente.p_fecha)} · ${money(pendiente.p_monto)}</p>
+      <div class=row><button data-f=addCaja${ocupado}>Reintentar operación</button></div>`
+    : `<div class=fg>${campos}
+      ${fl("Fecha", `<input id=c_f type=date min="${esc(reversa ? original.f : "1900-01-01")}" max="${hoy}" value="${hoy}">`)}
+      ${fl("Monto (S/)", `<input id=c_m type=number min=0.01 step=0.01 max="${reversa ? saldo : 99999}">`)}
+      </div><div class=row><button data-f=addCaja data-i="${esc(s)}" data-j="${esc(reversa ? original._id : "")}"${ocupado}>${reversa ? "Confirmar reversión" : "Registrar movimiento"}</button>
+      ${reversa ? '<button class=g data-f=seleccionarReversionCaja>Cancelar</button>' : ""}</div>`;
+  return `<div class=card>${sede}${formulario}</div><div class=card><h3>Saldo de ${esc(sn(s))}: ${money(b)}</h3>${tbl(
+    ["Fecha", "Tipo", "Concepto", "Detalle", "Trazabilidad", "Monto", "Acciones"],
+    L.slice().reverse().map((x) => `<tr><td>${esc(x.f)}</td><td><span class="b ${x.t === "I" ? "ok" : "no"}">${x.t === "I" ? "Ingreso" : "Egreso"}</span></td><td>${esc(x.c)}</td><td>${esc(x.d)}</td><td>${esc(cajaAuditoria(x))}</td><td>${money(x.m)}</td><td>${
+      !pendiente && saldoReversibleCaja(x, reversiones) > 0
+        ? `<button class=g data-f=seleccionarReversionCaja data-i="${esc(x._id)}">Revertir</button>` : ""
+    }</td></tr>`),
   )}<div class=row><button class=g data-f=cp data-i=caja>Copiar para Excel</button></div></div>`;
 };
-function addCaja(s) {
-  const { d, e } = validarPago({ m: v("c_m"), t: v("c_t"), c: v("c_c"), d: v("c_d") });
-  if (e.length) return toast(e[0]);
-  if (!conceptoCajaPermitido(d.t, d.c))
-    return toast("El concepto seleccionado no corresponde al tipo de movimiento.");
-  if (!S.sedes.some((x) => x.id === s)) return toast("Sede inválida");
-  S.caja.push({ f: today(), sede: s, t: d.t, c: d.c, d: d.d, m: d.m });
-  save();
-  R();
+
+async function cajaPay(sede, original, boton) {
+  if (U?.rol !== "ADM" || PAYB || busy) return;
+  let operacion = cajaPendiente();
+  const clave = claveCajaPendiente();
+  const reintento = !!operacion;
+  if (!operacion) {
+    const fecha = v("c_f");
+    const montoManual = monto(v("c_m"));
+    if (montoManual === null || montoManual <= 0) return toast("Monto inválido");
+    if (!fechaOk(fecha) || fecha > today()) return toast("Fecha inválida");
+    operacion = { p_id: crypto.randomUUID(), p_fecha: fecha, p_monto: montoManual };
+    if (original) {
+      const movimiento = S.caja.find((x) => x._id === original && x.sede === sede);
+      if (!movimiento || fecha < movimiento.f) return toast("Fecha o movimiento original inválido");
+      operacion.p_original = original;
+    } else {
+      const concepto = v("c_c"), tipo = v("c_t");
+      if (!concepto) return toast("Concepto obligatorio");
+      if (!conceptosCaja(tipo).includes(concepto)) return toast("El concepto no corresponde al tipo de movimiento.");
+      if (!S.sedes.some((x) => x.id === sede)) return toast("Sede inválida");
+      Object.assign(operacion, { p_sede: sede, p_tipo: tipo, p_concepto: concepto, p_detalle: limpiar(v("c_d"), 120) });
+    }
+    sessionStorage.setItem(clave, JSON.stringify(operacion));
+  }
+
+  PAYB = 1;
+  busy++;
+  if (boton) boton.disabled = true;
+  let asiento;
+  let redibujar = false;
+  try {
+    const respuesta = await sb("/rest/v1/rpc/caja_registrar_manual", {
+      method: "POST",
+      body: JSON.stringify(operacion),
+    });
+    if (!respuesta.ok) {
+      const error = await respuesta.json().catch(() => ({}));
+      if (["23514", "23503", "22P02", "22008", "PT409"].includes(error.code)) {
+        sessionStorage.removeItem(clave);
+        redibujar = reintento;
+        toast(error.message || "Movimiento rechazado.");
+        return;
+      }
+      throw new Error("Caja respondió HTTP " + respuesta.status);
+    }
+    asiento = await respuesta.json();
+    if (asiento.id !== operacion.p_id) throw new Error("Confirmación de Caja inválida");
+    sessionStorage.removeItem(clave);
+    cajaOriginalId = "";
+    if (claveCajaPendiente() === clave) AS.cs = asiento.sede_id;
+    redibujar = true;
+    try {
+      await pull();
+      toast(operacion.p_original ? "Reversión registrada" : "Movimiento registrado");
+    } catch (error) {
+      console.error(error);
+      toast("Movimiento confirmado. Recarga para actualizar Caja.");
+    }
+  } catch (error) {
+    console.error(error);
+    redibujar = true;
+    toast("Operación por confirmar. Reintenta con la misma clave.");
+  } finally {
+    busy--;
+    PAYB = 0;
+    if (boton) boton.disabled = false;
+    if (U && claveCajaPendiente() === clave && V === "caja" && redibujar) R();
+  }
+  if (U && claveCajaPendiente() === clave && V === "caja" && asiento?.tipo === "I" && !operacion.p_original) {
+    recibo({ c: { sede: asiento.sede_id, c: asiento.concepto, d: asiento.detalle, m: Number(asiento.monto), t: asiento.tipo }, fechaCaja: asiento.fecha });
+  }
 }
 let GR = "anio";
 const MFULL = ["Enero", "Febrero", "Marzo", "Abril", "Mayo", "Junio", "Julio", "Agosto", "Septiembre", "Octubre", "Noviembre", "Diciembre"];
@@ -1105,11 +1200,11 @@ if (window.__ERP_CONFIG__?.supabaseUrl === "https://yiredilknlwbzwvwlqyx.supabas
 }
 
 function gerRow(s, ym) {
-  const mc = S.caja.filter((x) => x.sede === s.id && x.f.startsWith(ym)),
+  const mc = cajaParaUtilidad().filter((x) => x.sede === s.id && x.f?.startsWith(ym)),
     ing = mc.filter((x) => x.t === "I").reduce((t, x) => t + x.m, 0),
     // Alquiler y planilla se calculan por separado abajo; no deben repetirse en "otros egresos".
     eg = mc
-      .filter((x) => x.t === "E" && !["Pago de alquiler", "Planilla de entrenadores"].includes(x.c))
+      .filter((x) => x.t === "E" && !gastoCalculadoCaja(x.c))
       .reduce((t, x) => t + x.m, 0),
     kc = S.kits.filter((k) => k.est !== "Anulada" && k.sede === s.id && k.f.startsWith(ym)).reduce((t, k) => t + k.c, 0),
     pl = S.asis

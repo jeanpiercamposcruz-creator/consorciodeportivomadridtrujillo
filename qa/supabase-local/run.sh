@@ -38,26 +38,30 @@ NEXT_PUBLIC_SUPABASE_ANON_KEY=$(node -p 'require(process.argv[1]).ANON_KEY' "$st
 export ERP_USER=adm@integracion.invalid
 export ERP_PASSWORD
 ERP_PASSWORD=$(node -p 'require("node:crypto").randomBytes(24).toString("hex")')
-user_id=$(node --input-type=module - "$stack/status.json" <<'NODE'
+read -r user_id rec_id ent_id < <(node --input-type=module - "$stack/status.json" <<'NODE'
 import { readFileSync } from 'node:fs';
 const status = JSON.parse(readFileSync(process.argv[2], 'utf8'));
 const expected = process.env.NEXT_PUBLIC_SUPABASE_URL;
 if (new URL(status.API_URL).port !== '54321' || !['localhost', '127.0.0.1'].includes(new URL(status.API_URL).hostname)) {
   throw new Error('Supabase CLI no presentó una API de loopback en el puerto esperado.');
 }
-const response = await fetch(expected + '/auth/v1/admin/users', {
-  method: 'POST',
-  headers: { apikey: status.SERVICE_ROLE_KEY, Authorization: 'Bearer ' + status.SERVICE_ROLE_KEY, 'Content-Type': 'application/json' },
-  body: JSON.stringify({ email: process.env.ERP_USER, password: process.env.ERP_PASSWORD, email_confirm: true }),
-});
-if (!response.ok) throw new Error('Alta de cuenta sintética: HTTP ' + response.status);
-const { id } = await response.json();
-if (!/^[0-9a-f-]{36}$/.test(id)) throw new Error('Identificador de cuenta sintética inválido.');
-console.log(id);
+const emails = [process.env.ERP_USER, 'rec@integracion.invalid', 'ent@integracion.invalid'];
+const users = await Promise.all(emails.map(async (email) => {
+  const response = await fetch(expected + '/auth/v1/admin/users', {
+    method: 'POST',
+    headers: { apikey: status.SERVICE_ROLE_KEY, Authorization: 'Bearer ' + status.SERVICE_ROLE_KEY, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ email, password: process.env.ERP_PASSWORD, email_confirm: true }),
+  });
+  if (!response.ok) throw new Error('Alta de cuenta sintética: HTTP ' + response.status);
+  const { id } = await response.json();
+  if (!/^[0-9a-f-]{36}$/.test(id)) throw new Error('Identificador de cuenta sintética inválido.');
+  return id;
+}));
+console.log(users.join(' '));
 NODE
 )
-docker exec -i "supabase_db_$project" psql -U postgres -d postgres -v ON_ERROR_STOP=1 -v adm="$user_id" <<'SQL'
-INSERT INTO public.perfiles (user_id, rol) VALUES (:'adm'::uuid, 'ADM');
+docker exec -i "supabase_db_$project" psql -U postgres -d postgres -v ON_ERROR_STOP=1 -v adm="$user_id" -v rec="$rec_id" -v ent="$ent_id" <<'SQL'
+INSERT INTO public.perfiles (user_id, rol) VALUES (:'adm'::uuid, 'ADM'), (:'rec'::uuid, 'REC'), (:'ent'::uuid, 'ENT');
 SELECT count(*) AS migraciones_aplicadas FROM supabase_migrations.schema_migrations;
 SQL
 
