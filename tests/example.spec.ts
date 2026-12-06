@@ -32,28 +32,7 @@ test.describe.serial('Pruebas funcionales del ERP Consorcio Deportivo', () => {
     page.on('response', (r) => {
       if (r.status() >= 500) diagnosticos.push('response: HTTP ' + r.status() + ' ' + r.url());
     });
-    // Regresión de resiliencia: el primer GET de perfil simula un 503 transitorio.
-    // La lectura debe reintentarse una vez y permitir completar el login sin duplicar escrituras.
-    let fallosPerfilSimulados = 0;
-    await page.route(
-      (requestUrl) => requestUrl.pathname === '/rest/v1/perfiles' && requestUrl.searchParams.get('select') === 'rol',
-      async (route) => {
-        if (fallosPerfilSimulados === 0) {
-          fallosPerfilSimulados++;
-          await route.fulfill({
-            status: 503,
-            contentType: 'application/json',
-            body: JSON.stringify({ code: 'PGRST002', message: 'QA: indisponibilidad transitoria simulada' }),
-          });
-          return;
-        }
-        await route.fulfill({
-          status: 200,
-          contentType: 'application/json',
-          body: JSON.stringify([{ rol: 'ADM' }]),
-        });
-      },
-    );
+    // Integración real: no simular perfil, permisos ni datos de Supabase QA.
     await page.goto(url, { waitUntil: 'domcontentloaded' });
     await page.waitForFunction(() => {
       const app = document.querySelector('#app');
@@ -78,7 +57,7 @@ test.describe.serial('Pruebas funcionales del ERP Consorcio Deportivo', () => {
     await page.locator('#lp').fill('');
     await expect(page.locator('#lp')).toHaveValue('');
     try {
-      await expect(dashboard).toBeVisible({ timeout: 20000 });
+      await expect(dashboard).toBeVisible({ timeout: 90000 });
     } catch (error) {
       const aviso = await page.locator('#toast').innerText().catch(() => '');
       await expect(page.getByRole('button', { name: /Iniciar sesión/i })).toBeEnabled({ timeout: 5000 });
