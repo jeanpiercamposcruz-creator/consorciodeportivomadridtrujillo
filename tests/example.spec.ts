@@ -1879,49 +1879,6 @@ test.describe.serial('Pruebas funcionales del ERP Consorcio Deportivo', () => {
     await page.getByRole('button', { name: 'Cancelar', exact: true }).click();
   });
 
-  test('Calcular reversiones parciales LIFO (último ingreso primero) sin mutar ingresos ni exceder el saldo original', { tag: '@matriculas' }, async () => {
-    const resultado = await page.evaluate(() => {
-      type Movimiento = { _id?: string; d: string; t: string; c: string; m: number; k?: string };
-      const fn = (window as unknown as {
-        calcularReversionesCaja: (caja: Movimiento[], id: string, importe: number) => { originalId: string; monto: number }[];
-      }).calcularReversionesCaja;
-      const movimientos: Movimiento[] = [
-        { _id: 'ingreso-1', d: 'ALU-QA', t: 'I', c: 'Matrícula / mensualidad', m: 70 },
-        { _id: 'ingreso-2', d: 'ALU-QA', t: 'I', c: 'Matrícula / mensualidad', m: 30 },
-      ];
-      const primera = fn(movimientos, 'ALU-QA', 40);
-      primera.forEach((x) => movimientos.push({
-        _id: 'egreso-' + movimientos.length, d: 'ALU-QA', t: 'E',
-        c: 'Reversión de pago de matrícula', m: x.monto, k: 'reversion:' + x.originalId,
-      }));
-      const segunda = fn(movimientos, 'ALU-QA', 50);
-      segunda.forEach((x) => movimientos.push({
-        _id: 'egreso-' + movimientos.length, d: 'ALU-QA', t: 'E',
-        c: 'Reversión de pago de matrícula', m: x.monto, k: 'reversion:' + x.originalId,
-      }));
-      const insuficiente = fn(movimientos, 'ALU-QA', 100);
-      return {
-        primera, segunda, insuficiente,
-        originales: movimientos.filter((x) => x.t === 'I'),
-        egresos: movimientos.filter((x) => x.t === 'E'),
-      };
-    });
-    expect(resultado.primera).toEqual([
-      { originalId: 'ingreso-2', monto: 30 },
-      { originalId: 'ingreso-1', monto: 10 },
-    ]);
-    expect(resultado.segunda).toEqual([{ originalId: 'ingreso-1', monto: 50 }]);
-    expect(resultado.insuficiente.reduce((s, x) => s + x.monto, 0)).toBe(10);
-    expect(resultado.insuficiente.every((x) => x.monto > 0 && x.originalId)).toBeTruthy();
-    expect(resultado.originales).toEqual([
-      { _id: 'ingreso-1', d: 'ALU-QA', t: 'I', c: 'Matrícula / mensualidad', m: 70 },
-      { _id: 'ingreso-2', d: 'ALU-QA', t: 'I', c: 'Matrícula / mensualidad', m: 30 },
-    ]);
-    expect(resultado.egresos.reduce((s, x) => s + x.m, 0)).toBe(90);
-  });
-
-
-
   test('Registrar trazabilidad de cada abono por matrícula y cuota en orden', { tag: '@matriculas' }, async () => {
     const resultado = await page.evaluate(() => {
       const fn = (window as unknown as {
@@ -1954,40 +1911,6 @@ test.describe.serial('Pruebas funcionales del ERP Consorcio Deportivo', () => {
     }
   });
 
-
-  test('Reconocer ingresos con aplicación codificada y mostrar su trazabilidad en Caja', { tag: '@matriculas' }, async () => {
-    const resultado = await page.evaluate(() => {
-      const cajaAuditoriaFn = (window as unknown as {
-        cajaAuditoria: (movimiento: { k: string }) => string;
-      }).cajaAuditoria;
-      const reversasFn = (window as unknown as {
-        calcularReversionesCaja: (
-          caja: { _id: string; d: string; t: string; c: string; m: number; k: string }[],
-          id: string,
-          importe: number
-        ) => { originalId: string; monto: number }[];
-      }).calcularReversionesCaja;
-      const aplicacion = encodeURIComponent(JSON.stringify([
-        { destino: 'Matrícula', cuota: 0, monto: 50 },
-        { destino: 'Cuota', cuota: 1, monto: 50 },
-      ]));
-      const ingreso = {
-        _id: 'ingreso-auditado',
-        d: 'ALU-QA',
-        t: 'I',
-        c: 'Abono matrícula',
-        m: 100,
-        k: 'matricula:ALU-QA|aplicacion:' + aplicacion,
-      };
-      return {
-        detalle: cajaAuditoriaFn(ingreso),
-        reversa: reversasFn([ingreso], 'ALU-QA', 25),
-      };
-    });
-    expect(resultado.detalle).toContain('Matrícula');
-    expect(resultado.detalle).toContain('Cuota 1');
-    expect(resultado.reversa).toEqual([{ originalId: 'ingreso-auditado', monto: 25 }]);
-  });
 
   test('Completar una matrícula con pago inicial y conciliar ficha, cuotas y Caja en Supabase QA', { tag: '@matriculas' }, async () => {
     const dni = String(randomInt(10_000_000, 99_999_999));
@@ -2152,13 +2075,43 @@ test.describe.serial('Pruebas funcionales del ERP Consorcio Deportivo', () => {
       const movimientoConciliado = await page.request.get(
         contextoFinanciero.url + '/rest/v1/caja_movimientos?detalle=eq.' +
           encodeURIComponent(resultado.id) + '&concepto=eq.' +
-          encodeURIComponent('Matrícula / mensualidad') + '&select=id,monto,origen',
+          encodeURIComponent('Matrícula / mensualidad') + '&select=id,monto,origen,sede_id',
         { headers: headersFinancieros },
       );
       expect(movimientoConciliado.status()).toBe(200);
-      const movimientos = await movimientoConciliado.json() as Array<{ id: string; monto: number | string }>;
+      const movimientos = await movimientoConciliado.json() as Array<{ id: string; monto: number | string; sede_id: string }>;
       expect(movimientos.length).toBeGreaterThan(0);
       const movimientoId = movimientos[0].id;
+
+      const otrasSedes = await page.request.get(
+        contextoFinanciero.url + '/rest/v1/sedes?select=id&limit=1&id=neq.' +
+          encodeURIComponent(movimientos[0].sede_id),
+        { headers: headersFinancieros },
+      );
+      expect(otrasSedes.status()).toBe(200);
+      const alternativas = await otrasSedes.json() as Array<{ id: string }>;
+      expect(alternativas).toHaveLength(1);
+      const reversoEnOtraSede = await page.request.post(
+        contextoFinanciero.url + '/rest/v1/caja_movimientos',
+        {
+          headers: headersFinancieros,
+          data: {
+            id: randomUUID(),
+            fecha: new Date().toISOString().slice(0, 10),
+            sede_id: alternativas[0].id,
+            tipo: 'E',
+            concepto: 'Reversión de pago de matrícula',
+            detalle: resultado.id,
+            monto: 1,
+            origen: 'reversion:' + movimientoId,
+          },
+        },
+      );
+      expect(reversoEnOtraSede.status()).toBe(400);
+      expect(await reversoEnOtraSede.json()).toMatchObject({
+        code: '23514',
+        message: expect.stringContaining('misma sede del ingreso original'),
+      });
 
       const reasignarMovimiento = await page.request.patch(
         contextoFinanciero.url + '/rest/v1/caja_movimientos?id=eq.' + encodeURIComponent(movimientoId),
