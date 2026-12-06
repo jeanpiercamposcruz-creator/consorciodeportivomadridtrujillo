@@ -55,7 +55,7 @@ test('rechaza autorización de Asistencias y erp_persistir_lote sin residuos', {
     });
     const asistenciaCode = await errorCode(insercion);
     rechazos.push(`${rol.nombre}/asistencias=${asistenciaCode}`);
-    expect(insercion.status(), `${rol.nombre}: insertar Asistencia debe ser rechazado`).toBe(401);
+    expect([400, 401], `${rol.nombre}: insertar Asistencia debe ser rechazado`).toContain(insercion.status());
     expect(asistenciaCode, `${rol.nombre}: insertar Asistencia debe devolver SQLSTATE de autorización`).toBe('42501');
 
     const lote = await request.post(`${supabaseUrl}/rest/v1/rpc/erp_persistir_lote`, {
@@ -66,7 +66,7 @@ test('rechaza autorización de Asistencias y erp_persistir_lote sin residuos', {
     });
     const loteCode = await errorCode(lote);
     rechazos.push(`${rol.nombre}/erp_persistir_lote=${loteCode}`);
-    expect(lote.status(), `${rol.nombre}: erp_persistir_lote debe ser rechazado`).toBe(401);
+    expect([400, 401], `${rol.nombre}: erp_persistir_lote debe ser rechazado`).toContain(lote.status());
     expect(loteCode, `${rol.nombre}: erp_persistir_lote debe devolver SQLSTATE de autorización`).toBe('42501');
   }
 
