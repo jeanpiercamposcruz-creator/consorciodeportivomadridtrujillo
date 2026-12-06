@@ -1081,7 +1081,7 @@ test.describe('Pruebas funcionales del ERP Consorcio Deportivo', () => {
         const lecturaAsistencia = await request.get(rutaAsistencia, { headers: headersQA });
         expect(lecturaAsistencia.status()).toBe(200);
         const [asistenciaActual] = await lecturaAsistencia.json();
-        expect(asistenciaActual.pago_campo).toBeNull();
+        expect(asistenciaActual.pago_campo).toBe(false);
         const idsCobro = [datos.cajaId, randomUUID()];
         const rollbackId = randomUUID();
         const loteRollback = await request.post(contextoPagoActivo.url + '/rest/v1/rpc/erp_persistir_lote', {
@@ -1100,7 +1100,7 @@ test.describe('Pruebas funcionales del ERP Consorcio Deportivo', () => {
         expect([400, 409]).toContain(loteRollback.status());
         expect(await request.get(contextoPagoActivo.url + '/rest/v1/caja_movimientos?id=eq.' + rollbackId, { headers: headersQA }).then((r) => r.json())).toEqual([]);
         const despuesRollback = await request.get(rutaAsistencia, { headers: headersQA }).then((r) => r.json());
-        expect(despuesRollback[0].pago_campo).toBeNull();
+        expect(despuesRollback[0].pago_campo).toBe(false);
         const intentosCobro = await Promise.all(idsCobro.map((id, indice) => request.post(
           contextoPagoActivo.url + '/rest/v1/rpc/erp_persistir_lote',
           {
