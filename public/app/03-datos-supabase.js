@@ -627,7 +627,7 @@ function save(mensajeExito = "") {
         }
         console.error(e);
         const duplicado = e === "dup" || String(e).startsWith("dup:");
-        const conflicto = /40001|La matrícula fue modificada en otra sesión/.test(String(e));
+        const conflicto = /PT409|40001|La matrícula fue modificada en otra sesión/.test(String(e));
         const poolUnavailable = /PGRST003|PGRST002/.test(String(e));
         toast(
           duplicado

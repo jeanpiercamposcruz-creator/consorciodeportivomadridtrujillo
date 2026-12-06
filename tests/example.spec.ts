@@ -2044,10 +2044,10 @@ test.describe('Pruebas funcionales del ERP Consorcio Deportivo', () => {
 
       const excederContrato = await page.request.patch(
         contextoFinanciero.url + '/rest/v1/alumnos?id=eq.' + encodeURIComponent(resultado.id),
-        { data: { monto_pagado: 999999 }, headers: headersFinancieros },
+        { data: { monto_pagado: 231 }, headers: headersFinancieros },
       );
       expect(excederContrato.status(), 'La base de datos debe impedir pagos superiores al total contratado').toBe(400);
-      expect(await excederContrato.text()).toContain('no puede ser negativo ni superar el total contratado');
+      expect(await excederContrato.text()).toMatch(/alumnos_monto_pagado_no_supera_contrato_check|no puede ser negativo ni superar el total contratado/);
 
       const pagoNegativo = await page.request.patch(
         contextoFinanciero.url + '/rest/v1/alumnos?id=eq.' + encodeURIComponent(resultado.id),
@@ -2346,36 +2346,58 @@ test.describe('Pruebas funcionales del ERP Consorcio Deportivo', () => {
   });
 
   test('Persistir y recuperar monto_abonado y saldo_pendiente mediante el ERP y Supabase QA', { tag: '@matriculas' }, async () => {
-    const id = 'QA-PERSIST-CUOTA-' + randomUUID();
-    type Resultado = {
-      database: { monto: string | number; monto_abonado: string | number; saldo_pendiente: string | number; estado: string };
-      restored: { m: string | number; a: string | number; s: string | number; e: string };
-    };
+    const dni = String(randomInt(10_000_000, 99_999_999));
     type HerramientaQA = {
-      roundTripCuota: (id: string) => Promise<Resultado>;
-      cleanupCuota: (id: string) => Promise<{ removed: boolean }>;
+      obtenerContextoRpcQA: () => { url: string; apikey: string; accessToken: string };
+      cleanupMatricula: (dni: string) => Promise<{ removed: boolean }>;
     };
     try {
-      const resultado = await page.evaluate(async (idPrueba) => {
-        const api = (window as unknown as { __ERP_QA_PERSISTENCIA__?: HerramientaQA }).__ERP_QA_PERSISTENCIA__;
-        if (!api) throw new Error('El helper de persistencia no está habilitado en este proyecto Supabase QA');
-        return api.roundTripCuota(idPrueba);
-      }, id);
+      await irDirectorio();
+      await page.getByRole('button', { name: /Nueva matrícula/i }).click();
+      await page.locator('#m_nom').fill('QA');
+      await page.locator('#m_ape').fill('Persistencia');
+      await page.locator('#m_dni').fill(dni);
+      await page.locator('#m_nac').fill('2014-06-15');
+      await page.locator('#m_dep').selectOption('DEP-FUT');
+      await page.locator('#m_sed').selectOption('SED-CSJ');
+      await page.locator('#m_hor').selectOption('HOR-0001');
+      await page.locator('#m_cm').fill('50');
+      await page.locator('#m_cmen').fill('90');
+      await page.locator('#m_mes').fill('1');
+      await page.locator('#m_pag').fill('100');
+      await page.getByRole('button', { name: 'Guardar matrícula', exact: true }).click();
+      await expect(page.locator('#toast')).toContainText('Matrícula guardada');
+      await cerrarDialogoResidual();
 
-      expect(Number(resultado.database.monto)).toBe(90);
-      expect(Number(resultado.database.monto_abonado)).toBe(50);
-      expect(Number(resultado.database.saldo_pendiente)).toBe(40);
-      expect(resultado.database.estado).toBe('Parcial');
-      expect(Number(resultado.restored.m)).toBe(90);
-      expect(Number(resultado.restored.a)).toBe(50);
-      expect(Number(resultado.restored.s)).toBe(40);
-      expect(resultado.restored.e).toBe('Parcial');
+      const contexto = await page.evaluate(() => {
+        const api = (window as unknown as { __ERP_QA_PERSISTENCIA__: HerramientaQA }).__ERP_QA_PERSISTENCIA__;
+        return api.obtenerContextoRpcQA();
+      });
+      const headers = { apikey: contexto.apikey, Authorization: 'Bearer ' + contexto.accessToken };
+      const alumno = await page.request.get(contexto.url + '/rest/v1/alumnos?select=id&dni=eq.' + dni, { headers });
+      expect(alumno.status()).toBe(200);
+      const alumnos = await alumno.json();
+      expect(alumnos).toHaveLength(1);
+      const cuota = await page.request.get(contexto.url + '/rest/v1/cronograma_cuotas?alumno_id=eq.' + alumnos[0].id, { headers });
+      expect(cuota.status()).toBe(200);
+      const filas = await cuota.json();
+      expect(filas).toHaveLength(1);
+      expect(filas[0]).toMatchObject({ estado: 'Parcial' });
+      expect([Number(filas[0].monto), Number(filas[0].monto_abonado), Number(filas[0].saldo_pendiente)]).toEqual([90, 50, 40]);
+
+      await page.reload();
+      await irDirectorio();
+      await page.locator('#dt tr').filter({ hasText: dni }).getByRole('button', { name: 'Abrir', exact: true }).click();
+      const fila = page.locator('#cron_t table tr').nth(1);
+      await expect(fila.locator('td').nth(2)).toContainText('90');
+      await expect(fila.locator('td').nth(3)).toContainText('50');
+      await expect(fila.locator('td').nth(4)).toContainText('40');
+      await expect(fila.locator('td').nth(5)).toHaveText('Parcial');
     } finally {
-      const limpieza = await page.evaluate(async (idPrueba) => {
-        const api = (window as unknown as { __ERP_QA_PERSISTENCIA__?: HerramientaQA }).__ERP_QA_PERSISTENCIA__;
-        if (!api) throw new Error('No está disponible la limpieza aislada de registros QA');
-        return api.cleanupCuota(idPrueba);
-      }, id);
+      const limpieza = await page.evaluate(async (dniPrueba) => {
+        const api = (window as unknown as { __ERP_QA_PERSISTENCIA__: HerramientaQA }).__ERP_QA_PERSISTENCIA__;
+        return api.cleanupMatricula(dniPrueba);
+      }, dni);
       expect(limpieza.removed).toBeTruthy();
     }
   });
@@ -2769,10 +2791,9 @@ test.describe('Pruebas funcionales del ERP Consorcio Deportivo', () => {
         'Último HTTP: ' + ultimoEstado + '. Detalle: ' + ultimoDetalle +
         '. Error de transporte: ' + String(ultimoError));
     }
-    // PostgREST traduce la clase SQL 40 (rollback) a HTTP 500.
-    expect(respuesta.status(), 'Respuesta de la RPC de snapshot: ' + ultimoDetalle).toBe(500);
+    expect(respuesta.status(), 'Respuesta de la RPC de snapshot: ' + ultimoDetalle).toBe(409);
     expect(JSON.parse(ultimoDetalle)).toMatchObject({
-      code: '40001',
+      code: 'PT409',
       message: expect.stringContaining('desactualizada'),
     });
   });

@@ -133,10 +133,10 @@ test('persiste matrícula, abonos en dos sedes y reversos auditables al recargar
     }] },
   });
   expect(await obsoleto.json()).toMatchObject({
-    code: '40001',
+    code: 'PT409',
     message: expect.stringContaining('modificada en otra sesión'),
   });
-  expect(obsoleto.status()).toBe(500);
+  expect(obsoleto.status()).toBe(409);
   expect(await leer(cajaRuta)).toEqual(caja);
   expect(await leer('cronograma_cuotas?alumno_id=eq.' + id + '&order=numero_cuota')).toEqual(cuotas);
   expect(await leer('alumnos?id=eq.' + id + '&select=monto_pagado')).toEqual([{ monto_pagado: 60 }]);
