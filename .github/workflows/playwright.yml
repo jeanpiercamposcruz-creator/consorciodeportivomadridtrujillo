@@ -86,11 +86,9 @@ jobs:
             git add package-lock.json
             git commit -m "[QA] Actualizar dependencias con parches de seguridad"
             if ! git push origin HEAD:refs/heads/auditoria/primera-revision; then
-              echo "::warning::La rama avanzó durante la remediación; se conserva el parche local para revisión, pero no se certificará una revisión distinta."
-              git checkout HEAD^ -- package-lock.json
-              git reset --soft HEAD^
-              git reset -- package-lock.json
-              git checkout -- package-lock.json
+              echo "::warning::No se publicó el parche de dependencias; se probará el commit original sin modificar la rama remota."
+              git show --format= HEAD -- package-lock.json > npm-audit-proposed.patch
+              git reset --hard HEAD^
             fi
           else
             echo "No hay cambios semver-seguros pendientes en package-lock.json."
@@ -113,7 +111,9 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: npm-audit-after-report
-          path: npm-audit-after.json
+          path: |
+            npm-audit-after.json
+            npm-audit-proposed.patch
           retention-days: 14
           if-no-files-found: ignore
 
