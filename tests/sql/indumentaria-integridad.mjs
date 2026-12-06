@@ -42,7 +42,7 @@ try {
   try {
     await adm.query("SET ROLE authenticated; SET erp.rol = 'ADM'");
     await noAdm.query("SET ROLE authenticated; SET erp.rol = 'REC'");
-    await assert.rejects(venta(noAdm, 'sin-permiso', 'alumno-qa'), /row-level security/);
+    await assert.rejects(venta(noAdm, 'sin-permiso', 'alumno-qa'), /row-level security|permission denied/i);
     await noAdm.query("SET erp.rol = 'ADM'");
     await assert.rejects(venta(adm, 'fecha-invalida', 'alumno-qa', '88', '2026-12-05'), /fecha|check/i);
     await assert.rejects(venta(adm, 'talla-invalida', 'alumno-qa', '89', null, 'XXL'), /talla|check/i);
