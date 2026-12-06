@@ -285,20 +285,21 @@ test('Conciliar y exportar Caja global y por sede con el ledger tras recargar', 
     await selectorSede.selectOption(sede ? { value: sede } : { label: 'Todas las sedes' });
     await periodo.fill(mes);
     await periodo.dispatchEvent('change');
+    await page.evaluate(() => navigator.clipboard.writeText(''));
     await page.getByRole('button', { name: 'Copiar para Excel' }).click();
-    await expect(page.locator('#toast')).toContainText('Copiado');
-    const clipboard = await page.evaluate(async () => {
+    await expect.poll(async () => {
+      const texto = await page.evaluate(() => navigator.clipboard.readText());
+      const [header, ...filas] = texto.trimEnd().split('\n');
+      return { header, filas: filas.sort() };
+    }).toEqual({ header: cabecera, filas: esperadas.toSorted() });
+    const filasHtml = await page.evaluate(async () => {
       const [item] = await navigator.clipboard.read();
-      const texto = await (await item.getType('text/plain')).text();
       const html = await (await item.getType('text/html')).text();
       const tabla = new DOMParser().parseFromString(html, 'text/html');
-      return { texto, filas: Array.from(tabla.querySelectorAll('tr'), fila => fila.textContent) };
+      return Array.from(tabla.querySelectorAll('tr'), fila => fila.textContent);
     });
-    const [header, ...lineas] = clipboard.texto.trimEnd().split('\n');
-    expect(header).toBe(cabecera);
-    expect(lineas.sort()).toEqual(esperadas.toSorted());
-    expect(clipboard.filas).toHaveLength(esperadas.length + 1);
-    expect(clipboard.filas.slice(1).sort()).toEqual(esperadas.map(f => f.replaceAll('\t', '')).sort());
+    expect(filasHtml).toHaveLength(esperadas.length + 1);
+    expect(filasHtml.slice(1).sort()).toEqual(esperadas.map(f => f.replaceAll('\t', '')).sort());
   };
   await exportar('', '2024-01', [
     '2024-01-31\tSede sintética A\tIngreso\tOtros\tQA-CONCILIACION\t20.35',
