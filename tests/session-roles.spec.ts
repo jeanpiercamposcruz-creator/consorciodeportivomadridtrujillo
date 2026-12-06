@@ -84,6 +84,49 @@ test.describe('Acceso exclusivo de administradores', () => {
     expect(await page.evaluate(() => sessionStorage.getItem('cdmt_rt'))).toBeNull();
   });
 
+  test('serializa el sondeo, aplica espera tras fallar y se pausa con la pestaña oculta', async ({ page }) => {
+    await page.clock.install();
+    await simularSesion(page, 'ADM');
+    await expect(page.getByText('Alumnos activos')).toBeVisible();
+
+    await page.evaluate(() => {
+      const app = window as unknown as Window & {
+        programarSondeo: (leer: () => Promise<void>, intervalo: number) => () => Promise<void>;
+        pruebaSondeo: { intentos: number; inicio: () => Promise<void>; fallar: () => void };
+      };
+      const prueba = {
+        intentos: 0,
+        inicio: async () => {},
+        fallar: () => {},
+      };
+      prueba.inicio = app.programarSondeo(async () => {
+        if (++prueba.intentos === 1) {
+          await new Promise<void>((_, reject) => {
+            prueba.fallar = () => reject(new Error('HTTP 521'));
+          });
+        }
+      }, 1000);
+      app.pruebaSondeo = prueba;
+      void prueba.inicio();
+    });
+    const contar = () => page.evaluate(() =>
+      (window as unknown as { pruebaSondeo: { intentos: number } }).pruebaSondeo.intentos);
+    await page.clock.runFor(3000);
+    expect(await contar()).toBe(1);
+    await page.evaluate(() =>
+      (window as unknown as { pruebaSondeo: { fallar: () => void } }).pruebaSondeo.fallar());
+    await page.clock.runFor(1250);
+    expect(await contar()).toBe(1);
+    await page.clock.runFor(1100);
+    expect(await contar()).toBe(2);
+    await page.evaluate(() => Object.defineProperty(document, 'hidden', { configurable: true, value: true }));
+    await page.clock.runFor(2200);
+    expect(await contar()).toBe(2);
+    await page.evaluate(() => Object.defineProperty(document, 'hidden', { configurable: true, value: false }));
+    await page.clock.runFor(1100);
+    expect(await contar()).toBe(3);
+  });
+
   for (const rol of ['REC', 'ENT', 'INVITADO']) {
     test(`rechaza el rol ${rol} aunque Auth emita un token válido`, async ({ page }) => {
       await simularSesion(page, rol);

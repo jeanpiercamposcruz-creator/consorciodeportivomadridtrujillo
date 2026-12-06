@@ -22,6 +22,30 @@ let TK = null,
 let REFRESHING = null, PULLING = null, PULL_PENDING = false;
 let SESSION_VALIDATION = null, SESSION_VALIDATION_UID = null, SESSION_VALIDATED_UID = null;
 
+// Cada sondeo programa su siguiente intento al terminar la lectura anterior.
+function programarSondeo(leer, intervalo) {
+  const maximo = 5 * 60 * 1000;
+  let demora = intervalo, temporizador, enCurso = false;
+  const ejecutar = async () => {
+    if (enCurso) return;
+    clearTimeout(temporizador);
+    enCurso = true;
+    try {
+      if (U && !document.hidden && !busy) {
+        if (await leer() !== false) demora = intervalo;
+      }
+    } catch {
+      const jitter = 1.75 + Math.random() * 0.5;
+      demora = Math.min(maximo, Math.round(demora * jitter));
+    } finally {
+      enCurso = false;
+      temporizador = setTimeout(ejecutar, demora);
+    }
+  };
+  temporizador = setTimeout(ejecutar, intervalo);
+  return ejecutar;
+}
+
 async function sb(path, o = {}, retry = 1, transientRetry = 1, transientAttempt = 0) {
   const method = String(o.method || "GET").toUpperCase();
   // Esta RPC POST es STABLE, SECURITY INVOKER y exclusivamente de lectura.
