@@ -27,6 +27,13 @@ const filaAsistencia = (id: string) => ({
   pago_campo: null,
 });
 
+const errorCode = async (response: { json: () => Promise<unknown>; text: () => Promise<string> }) => {
+  const body = await response.json().catch(async () => ({ message: await response.text() }));
+  return typeof body === 'object' && body !== null && 'code' in body
+    ? String((body as { code: unknown }).code)
+    : 'sin-SQLSTATE';
+};
+
 test('rechaza autorización de Asistencias y erp_persistir_lote sin residuos', { tag: '@autorizacion-asistencias' }, async ({ request }) => {
   test.setTimeout(60000);
   const roles: Array<{ nombre: string; headers: Headers }> = [
@@ -35,6 +42,7 @@ test('rechaza autorización de Asistencias y erp_persistir_lote sin residuos', {
     { nombre: 'ENT', headers: await login(request, 'ent@integracion.invalid') },
   ];
   const intentos: string[] = [];
+  const rechazos: string[] = [];
 
   for (const rol of roles) {
     const asistenciaId = `QA-AUTH-ATT-${randomUUID()}`;
@@ -45,10 +53,10 @@ test('rechaza autorización de Asistencias y erp_persistir_lote sin residuos', {
       headers: { ...rol.headers, 'Content-Type': 'application/json', Prefer: 'return=minimal' },
       data: filaAsistencia(asistenciaId),
     });
-    // Un trigger invoker puede evaluar antes de que PostgREST traduzca la
-    // política RLS; en ese caso el rechazo de una operación válida llega como
-    // HTTP 400 (SQLSTATE 23514), pero la lectura ADM confirma que no escribió.
-    expect([400, 401, 403], `${rol.nombre}: insertar Asistencia debe ser rechazado`).toContain(insercion.status());
+    const asistenciaCode = await errorCode(insercion);
+    rechazos.push(`${rol.nombre}/asistencias=${asistenciaCode}`);
+    expect(insercion.status(), `${rol.nombre}: insertar Asistencia debe ser rechazado`).toBe(401);
+    expect(asistenciaCode, `${rol.nombre}: insertar Asistencia debe devolver SQLSTATE de autorización`).toBe('42501');
 
     const lote = await request.post(`${supabaseUrl}/rest/v1/rpc/erp_persistir_lote`, {
       headers: { ...rol.headers, 'Content-Type': 'application/json', Prefer: 'return=minimal' },
@@ -56,12 +64,29 @@ test('rechaza autorización de Asistencias y erp_persistir_lote sin residuos', {
         p_payload: [{ name: 'asistencias', insert: [filaAsistencia(rpcId)], update: [], delete: [] }],
       },
     });
-    // anon no tiene EXECUTE; REC/ENT llegan a la guardia 42501 del RPC.
-    expect(rol.nombre === 'anon' ? [401, 403] : [400, 401, 403],
-      `${rol.nombre}: erp_persistir_lote debe ser rechazado`).toContain(lote.status());
+    const loteCode = await errorCode(lote);
+    rechazos.push(`${rol.nombre}/erp_persistir_lote=${loteCode}`);
+    expect(lote.status(), `${rol.nombre}: erp_persistir_lote debe ser rechazado`).toBe(401);
+    expect(loteCode, `${rol.nombre}: erp_persistir_lote debe devolver SQLSTATE de autorización`).toBe('42501');
   }
 
   const admin = await login(request, process.env.ERP_USER!);
+  // Repetir exactamente los payloads válidos con ADM demuestra que los seis
+  // rechazos anteriores fueron autorización, no una validación de negocio.
+  for (const id of intentos.filter((value) => value.includes('-ATT-'))) {
+    const response = await request.post(`${supabaseUrl}/rest/v1/asistencias`, {
+      headers: { ...admin, 'Content-Type': 'application/json', Prefer: 'return=minimal' },
+      data: filaAsistencia(id),
+    });
+    expect(response.status(), `ADM debe aceptar ${id}`).toBe(201);
+  }
+  for (const id of intentos.filter((value) => value.includes('-RPC-'))) {
+    const response = await request.post(`${supabaseUrl}/rest/v1/rpc/erp_persistir_lote`, {
+      headers: { ...admin, 'Content-Type': 'application/json', Prefer: 'return=minimal' },
+      data: { p_payload: [{ name: 'asistencias', insert: [filaAsistencia(id)], update: [], delete: [] }] },
+    });
+    expect(response.status(), `ADM debe aceptar el lote ${id}`).toBe(204);
+  }
   const residuos = await Promise.all(intentos.map(async (id) => {
     const response = await request.get(`${supabaseUrl}/rest/v1/asistencias?id=eq.${encodeURIComponent(id)}&select=id`, {
       headers: admin,
@@ -69,5 +94,13 @@ test('rechaza autorización de Asistencias y erp_persistir_lote sin residuos', {
     expect(response.status(), `lectura ADM de ${id}`).toBe(200);
     return response.json();
   }));
-  expect(residuos.flat(), 'ningún intento de autorización debe escribir Asistencias').toEqual([]);
+  expect(residuos.flat(), 'ADM debe poder escribir los mismos seis payloads válidos').toHaveLength(6);
+  console.log(`SQLSTATE verificados: ${rechazos.join(', ')}`);
+
+  await Promise.all(intentos.map(async (id) => {
+    const response = await request.delete(`${supabaseUrl}/rest/v1/asistencias?id=eq.${encodeURIComponent(id)}`, {
+      headers: admin,
+    });
+    expect(response.status(), `limpieza ADM de ${id}`).toBe(204);
+  }));
 });
