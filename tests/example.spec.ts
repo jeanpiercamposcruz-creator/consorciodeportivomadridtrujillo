@@ -3,6 +3,7 @@ import { randomInt, randomUUID } from 'node:crypto';
 
 const url = process.env.ERP_URL;
 const usuario = process.env.ERP_USER;
+const segundoUsuario = process.env.ERP_SECOND_ADM;
 const password = process.env.ERP_PASSWORD;
 const e2eConfigurado = Boolean(url && usuario && password);
 
@@ -1037,7 +1038,7 @@ test.describe('Pruebas funcionales del ERP Consorcio Deportivo', () => {
       if (contextoPagoActivo.url === 'http://127.0.0.1:54321') {
         const loginSegundo = await request.post(contextoPagoActivo.url + '/auth/v1/token?grant_type=password', {
           headers: { apikey: contextoPagoActivo.apikey },
-          data: { email: usuario, password },
+          data: { email: segundoUsuario, password },
         });
         expect(loginSegundo.status()).toBe(200);
         const { access_token: tokenSegundo } = await loginSegundo.json();
@@ -1065,13 +1066,13 @@ test.describe('Pruebas funcionales del ERP Consorcio Deportivo', () => {
             const filaIntento = tabla === 'asistencias'
               ? { id: randomUUID(), fecha: datos.fecha, tipo: 'A', alumno_id: datos.alumnoId, horario_id: datos.horarioId }
               : tabla === 'horarios'
-                ? { id: 'QA-ATT-RLS-' + randomUUID(), sede_id: datos.sedeId, deporte_id: datos.grupo.split('|')[0], categoria: Number(datos.grupo.split('|')[1]), dia_semana: String(new Date(datos.fecha + 'T12:00:00-05:00').getDay() || 7), estado: 'Activo' }
+                ? { id: 'QA-ATT-RLS-' + randomUUID(), sede_id: datos.sedeId, deporte_id: datos.grupo.split('|')[0], categoria: Number(datos.grupo.split('|')[1]), hora_inicio: '16:00', hora_fin: '17:00', dia_semana: String(new Date(datos.fecha + 'T12:00:00-05:00').getDay() || 7), estado: 'Activo' }
                 : { id: randomUUID(), fecha: datos.fecha, sede_id: datos.sedeId, tipo: 'I', concepto: 'Otros', detalle: datos.alumnoId, monto: 1, origen: 'manual' };
             const escritura = await request.post(contextoPagoActivo.url + '/rest/v1/' + tabla, {
               headers: { ...headers, 'Content-Type': 'application/json', Prefer: 'return=minimal' },
               data: filaIntento,
             });
-            expect([400, 401, 403]).toContain(escritura.status());
+            expect([401, 403]).toContain(escritura.status());
             const persistencia = await request.get(contextoPagoActivo.url + '/rest/v1/' + tabla + '?id=eq.' + encodeURIComponent(filaIntento.id) + '&select=id', { headers: headersQA });
             expect(persistencia.status()).toBe(200);
             expect(await persistencia.json()).toEqual([]);

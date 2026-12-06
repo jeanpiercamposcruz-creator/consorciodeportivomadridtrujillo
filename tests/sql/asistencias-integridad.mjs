@@ -9,8 +9,8 @@ const pool = new Pool({ connectionString: url.href });
 const migration = (file) => readFileSync(new URL('../../supabase/migrations/' + file, import.meta.url), 'utf8');
 const base = '20261125144823_validar_integridad_asistencias.sql';
 const fix = '20261206190200_exigir_asistencia_activa_y_horario.sql';
-const insert = (id, alumno, horario) => pool.query(
-  'INSERT INTO asistencias (id, fecha, tipo, alumno_id, horario_id) VALUES ($1, CURRENT_DATE, $2, $3, $4)',
+const insert = (id, alumno, horario, fecha = 'CURRENT_DATE') => pool.query(
+  `INSERT INTO asistencias (id, fecha, tipo, alumno_id, horario_id) VALUES ($1, ${fecha}, $2, $3, $4)`,
   [id, 'A', alumno, horario],
 );
 const rejects = (promise, message) => assert.rejects(promise, { code: '23514', message });
@@ -47,8 +47,12 @@ try {
   await pool.query(migration(fix));
   await pool.query("UPDATE alumnos SET estado = 'Inactivo' WHERE id = 'activo'; UPDATE horarios SET estado = 'Inactivo' WHERE id = 'vigente';");
   await pool.query("UPDATE asistencias SET asistio = false WHERE id = 'historico'");
-  await pool.query('TRUNCATE asistencias');
   await pool.query("UPDATE alumnos SET estado = 'Activo' WHERE id = 'activo'; UPDATE horarios SET estado = 'Activo' WHERE id = 'vigente';");
+  await rejects(
+    pool.query("UPDATE asistencias SET fecha = CURRENT_DATE + 1 WHERE id = 'historico'"),
+    'La fecha de asistencia no coincide con el día del horario.',
+  );
+  await pool.query('TRUNCATE asistencias');
   await insert('valida', 'activo', 'vigente');
   await rejects(insert('inactivo-rechazado', 'inactivo', 'vigente'), 'No se puede tomar asistencia a un alumno inactivo.');
   await rejects(insert('sin-horario-rechazado', 'activo', null), 'La asistencia requiere un horario activo válido.');

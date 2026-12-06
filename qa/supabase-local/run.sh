@@ -37,16 +37,17 @@ export NEXT_PUBLIC_SUPABASE_URL=http://127.0.0.1:54321
 export NEXT_PUBLIC_SUPABASE_ANON_KEY
 NEXT_PUBLIC_SUPABASE_ANON_KEY=$(node -p 'require(process.argv[1]).ANON_KEY' "$stack/status.json")
 export ERP_USER=adm@integracion.invalid
+export ERP_SECOND_ADM=adm2@integracion.invalid
 export ERP_PASSWORD
 ERP_PASSWORD=$(node -p 'require("node:crypto").randomBytes(24).toString("hex")')
-user_id=$(node --input-type=module - "$stack/status.json" <<'NODE'
+user_ids=$(node --input-type=module - "$stack/status.json" <<'NODE'
 import { readFileSync } from 'node:fs';
 const status = JSON.parse(readFileSync(process.argv[2], 'utf8'));
 const expected = process.env.NEXT_PUBLIC_SUPABASE_URL;
 if (new URL(status.API_URL).port !== '54321' || !['localhost', '127.0.0.1'].includes(new URL(status.API_URL).hostname)) {
   throw new Error('Supabase CLI no presentó una API de loopback en el puerto esperado.');
 }
-const cuentas = [[process.env.ERP_USER, 'ADM'], ['rec@integracion.invalid', 'REC'], ['ent@integracion.invalid', 'ENT']];
+const cuentas = [[process.env.ERP_USER, 'ADM'], [process.env.ERP_SECOND_ADM, 'ADM'], ['rec@integracion.invalid', 'REC'], ['ent@integracion.invalid', 'ENT']];
 const users = await Promise.all(cuentas.map(async ([email, rol]) => {
   const response = await fetch(expected + '/auth/v1/admin/users', {
     method: 'POST',
@@ -58,11 +59,13 @@ const users = await Promise.all(cuentas.map(async ([email, rol]) => {
   if (!/^[0-9a-f-]{36}$/.test(id)) throw new Error('Identificador de cuenta sintética inválido.');
   return id;
 }));
-console.log(users[0]);
+console.log(users.join('\n'));
 NODE
 )
-docker exec -i "supabase_db_$project" psql -U postgres -d postgres -v ON_ERROR_STOP=1 -v adm="$user_id" <<'SQL'
-INSERT INTO public.perfiles (user_id, rol) VALUES (:'adm'::uuid, 'ADM');
+mapfile -t user_ids <<< "$user_ids"
+docker exec -i "supabase_db_$project" psql -U postgres -d postgres -v ON_ERROR_STOP=1 \
+  -v adm="${user_ids[0]}" -v adm2="${user_ids[1]}" <<'SQL'
+INSERT INTO public.perfiles (user_id, rol) VALUES (:'adm'::uuid, 'ADM'), (:'adm2'::uuid, 'ADM');
 SELECT count(*) AS migraciones_aplicadas FROM supabase_migrations.schema_migrations;
 SQL
 

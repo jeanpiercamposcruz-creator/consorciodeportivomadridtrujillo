@@ -14,7 +14,8 @@ BEGIN
      AND NEW.tipo IS NOT DISTINCT FROM OLD.tipo
      AND NEW.alumno_id IS NOT DISTINCT FROM OLD.alumno_id
      AND NEW.personal_id IS NOT DISTINCT FROM OLD.personal_id
-     AND NEW.horario_id IS NOT DISTINCT FROM OLD.horario_id THEN
+     AND NEW.horario_id IS NOT DISTINCT FROM OLD.horario_id
+     AND NEW.fecha IS NOT DISTINCT FROM OLD.fecha THEN
     RETURN NEW;
   END IF;
 
