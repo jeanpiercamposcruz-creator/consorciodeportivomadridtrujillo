@@ -41,17 +41,19 @@ function qrPadres() {
       `<p class="mu u-break-all">${esc(u)}</p><div class="row u-jc-center"><button data-f="cpUrl">Copiar enlace</button><a href="${esc(u)}" target=_blank rel=noopener class="link-accent">Abrir formulario</a></div>`,
   );
 }
-async function contarPre() {
-  if (!U) return;
-  try {
-    const r = await sb("/rest/v1/preregistros?select=id");
-    if (!r.ok) return;
-    PRN = (await r.json()).length;
-    const e = $("#pb");
-    if (e) e.textContent = PRN ? " (" + PRN + ")" : "";
-  } catch (e) {}
-}
-setInterval(contarPre, 30000);
+const contarPre = programarSondeo(async () => {
+  const sesion = U;
+  const r = await sb("/rest/v1/preregistros?select=id", {}, 1, 0);
+  if (!r.ok) {
+    await r.text().catch(() => "");
+    throw new Error("No se pudo consultar el contador de pre-registros.");
+  }
+  const filas = await r.json();
+  if (U !== sesion) return;
+  PRN = filas.length;
+  const e = $("#pb");
+  if (e) e.textContent = PRN ? " (" + PRN + ")" : "";
+}, 30000);
 async function cargarPre() {
   try {
     const r = await sb("/rest/v1/preregistros?select=*&order=fecha_hora.asc,id.asc&limit=1000");

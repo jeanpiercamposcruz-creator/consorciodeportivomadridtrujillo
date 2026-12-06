@@ -378,8 +378,8 @@ async function saveAlu() {
   const pagadoAnterior = old ? Math.max(0, +old.pag || 0) : 0,
     delta = Math.round((d.pag - pagadoAnterior) * 100) / 100,
     dc = { qt: old && old.qt ? old.qt : tok() };
+  const reversas = delta < 0 ? calcularReversionesCaja(S.caja, id, -delta) : [];
   if (delta < 0) {
-    const reversas = calcularReversionesCaja(S.caja, id, -delta);
     const disponible = reversas.reduce((s, x) => s + x.monto, 0);
     if (Math.abs(disponible - -delta) > 0.009)
       return toast("No se puede reducir el pago: los ingresos originales disponibles en caja no cubren la reversión.");
@@ -412,11 +412,11 @@ async function saveAlu() {
       )),
     });
   } else if (delta < 0) {
-    calcularReversionesCaja(S.caja, id, -delta).forEach((x) => {
+    reversas.forEach((x) => {
       S.caja.push({
         _id: uid(),
         f: today(),
-        sede: d.sede,
+        sede: x.sede,
         t: "E",
         c: "Reversión de pago de matrícula",
         d: id,
@@ -502,12 +502,15 @@ function calcularReversionesCaja(caja, alumnoId, importe) {
   const resultado = [];
   // Ordenar por marca temporal de registro, no por el orden del lote ni por UUID.
   // En filas antiguas la marca se aproxima a medianoche de su fecha histórica.
-  const ordenados = ingresos.slice().sort((a, b) => {
-    const ta = Date.parse(a.ts || ""), tb = Date.parse(b.ts || "");
-    if (Number.isFinite(ta) && Number.isFinite(tb) && ta !== tb) return tb - ta;
-    const fecha = String(b.f || "").localeCompare(String(a.f || ""));
-    return fecha || String(b._id || "").localeCompare(String(a._id || ""));
-  });
+  const fechaRegistro = (ingreso) => {
+    const registrada = Date.parse(ingreso.ts || "");
+    if (Number.isFinite(registrada)) return registrada;
+    return Date.parse(ingreso.f + "T00:00:00-05:00") || 0;
+  };
+  const ordenados = ingresos.sort((a, b) =>
+    fechaRegistro(b) - fechaRegistro(a) ||
+    String(b._id || "").localeCompare(String(a._id || "")),
+  );
   for (const ingreso of ordenados) {
     // Los movimientos persistidos reciben _id desde la capa de datos. No inventar
     // identificadores aquí: esta función también se usa para prevalidar el ajuste.
@@ -518,7 +521,9 @@ function calcularReversionesCaja(caja, alumnoId, importe) {
     const disponible = Math.max(0, Math.round(((+ingreso.m || 0) - revertido) * 100) / 100);
     const monto = Math.min(disponible, pendiente);
     if (monto > 0.009) {
-      resultado.push({ originalId, monto: Math.round(monto * 100) / 100 });
+      const tramo = { originalId, monto: Math.round(monto * 100) / 100 };
+      if (ingreso.sede !== undefined) tramo.sede = ingreso.sede;
+      resultado.push(tramo);
       pendiente = Math.round((pendiente - monto) * 100) / 100;
     }
     if (pendiente <= 0.009) break;

@@ -5,7 +5,7 @@ const url = process.env.ERP_URL;
 test.describe('Coherencia del abono de hoy y el total pagado', () => {
   test.skip(!url, 'Requiere ERP_URL del Preview QA.');
 
-  test('al editar inicia el abono de hoy en cero y sincroniza ambos importes', async ({ page }) => {
+  test('sincroniza el abono de hoy y revierte cada ingreso en su sede original', async ({ page }) => {
     const uid = '00000000-0000-4000-8000-000000000001';
 
     await page.route('**/auth/v1/token*', async (route) => {
@@ -39,7 +39,10 @@ test.describe('Coherencia del abono de hoy y el total pagado', () => {
           contentType: 'application/json',
           body: JSON.stringify({
             centros_costo: [],
-            sedes: [{ id: 'SED-QA', nombre: 'Sede QA', direccion: '', contacto: '', tipo_alquiler: '', costo_mensual: 0, codigo_corto: 'QA', centro_costo_id: null, estado: 'Activo' }],
+            sedes: [
+              { id: 'SED-QA', nombre: 'Sede QA', direccion: '', contacto: '', tipo_alquiler: '', costo_mensual: 0, codigo_corto: 'QA', centro_costo_id: null, estado: 'Activo' },
+              { id: 'SED-ANTERIOR', nombre: 'Sede anterior', direccion: '', contacto: '', tipo_alquiler: '', costo_mensual: 0, codigo_corto: 'ANT', centro_costo_id: null, estado: 'Activo' },
+            ],
             deportes: [{ id: 'DEP-QA', nombre: 'Fútbol' }],
             contratos_alquiler: [],
             personal: [],
@@ -85,7 +88,10 @@ test.describe('Coherencia del abono de hoy y el total pagado', () => {
             ],
             asistencias: [],
             kits_ventas: [],
-            caja_movimientos: [],
+            caja_movimientos: [
+              { id: 'QA-ING-1', fecha: '2026-11-28', sede_id: 'SED-ANTERIOR', tipo: 'I', concepto: 'Matrícula / mensualidad', detalle: 'QA-ALU-01', monto: 70 },
+              { id: 'QA-ING-2', fecha: '2026-11-29', sede_id: 'SED-QA', tipo: 'I', concepto: 'Matrícula / mensualidad', detalle: 'QA-ALU-01', monto: 30 },
+            ],
             ajustes: [{ id: 'fee', valor: 5 }],
           }),
         });
@@ -112,8 +118,36 @@ test.describe('Coherencia del abono de hoy y el total pagado', () => {
     await page.locator('#m_pag').fill('120');
     await expect(page.locator('#m_hoy')).toHaveValue('20');
 
-    // La prueba solo modifica el formulario local y sale sin guardar.
-    await page.getByRole('button', { name: 'Cancelar', exact: true }).click();
-    await expect(page.getByRole('heading', { name: 'Directorio de Alumnos', exact: true })).toBeVisible();
+    // Capturar el lote real de la UI sin escribir en Supabase.
+    const rpc = '**/rest/v1/rpc/erp_persistir_lote';
+    await page.route(rpc, (route) =>
+      route.fulfill({ status: 200, contentType: 'application/json', body: 'null' }),
+    );
+    await page.locator('#m_pag').fill('60');
+    await expect(page.locator('#m_hoy')).toHaveValue('0');
+    const [request] = await Promise.all([
+      page.waitForRequest(rpc),
+      page.getByRole('button', { name: 'Guardar matrícula', exact: true }).click(),
+    ]);
+    const { p_payload: lote } = request.postDataJSON();
+    expect(lote).toEqual(expect.arrayContaining([
+      expect.objectContaining({
+        name: 'alumnos',
+        update: expect.arrayContaining([expect.objectContaining({ id: 'QA-ALU-01', monto_pagado: 60 })]),
+      }),
+      expect.objectContaining({
+        name: 'cronograma_cuotas',
+        update: expect.arrayContaining([
+          expect.objectContaining({ numero_cuota: 1, monto_abonado: 10, saldo_pendiente: 80 }),
+        ]),
+      }),
+    ]));
+    const caja = lote.find((tabla: { name: string }) => tabla.name === 'caja_movimientos');
+    expect(caja.insert).toMatchObject([
+      { origen: 'reversion:QA-ING-2', sede_id: 'SED-QA', tipo: 'E', monto: 30 },
+      { origen: 'reversion:QA-ING-1', sede_id: 'SED-ANTERIOR', tipo: 'E', monto: 10 },
+    ]);
+    expect(caja.update).toEqual([]);
+    expect(caja.delete).toEqual([]);
   });
 });

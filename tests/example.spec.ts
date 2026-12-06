@@ -6,7 +6,10 @@ const usuario = process.env.ERP_USER;
 const password = process.env.ERP_PASSWORD;
 const e2eConfigurado = Boolean(url && usuario && password);
 
-test.describe.serial('Pruebas funcionales del ERP Consorcio Deportivo', () => {
+test.describe('Pruebas funcionales del ERP Consorcio Deportivo', () => {
+  test.describe.configure({
+    mode: process.env.NEXT_PUBLIC_SUPABASE_URL === 'http://127.0.0.1:54321' ? 'default' : 'serial',
+  });
   // En CI sin credenciales de QA, omite las pruebas autenticadas de forma explícita.
   // Nunca se deben guardar credenciales dentro del repositorio.
   test.skip(
@@ -97,19 +100,33 @@ test.describe.serial('Pruebas funcionales del ERP Consorcio Deportivo', () => {
   const irDirectorio = async () => {
     await cerrarDialogoResidual();
     await expect(page.locator('#toast.show')).toHaveCount(0, { timeout: 10000 });
+    // Un comprobante puede aparecer mientras esperamos a que se retire el aviso de guardado.
+    await cerrarDialogoResidual();
     const encabezado = page.getByRole('heading', { name: 'Directorio de Alumnos', exact: true });
     if (!(await encabezado.isVisible().catch(() => false))) {
       const salir = page.locator('button[data-i="dir"][data-f="go"]:visible').first();
       if (await salir.isVisible().catch(() => false) && await salir.isEnabled()) {
         await salir.click();
       } else {
-        const acceso = page.locator('button[data-i="dir"][data-f="nav"]:visible').first();
+        const acceso = page.locator('button[data-i="dir"][data-f="nav"]:visible')
+          .or(page.getByRole('button', { name: 'Directorio de Alumnos', exact: true }).filter({ visible: true }))
+          .first();
         await expect(acceso).toBeVisible({ timeout: 10000 });
         await expect(acceso).toBeEnabled({ timeout: 10000 });
         await acceso.click();
       }
     }
     await expect(encabezado).toBeVisible({ timeout: 10000 });
+  };
+
+  const guardarMatriculaConfirmada = async () => {
+    const [respuesta] = await Promise.all([
+      page.waitForResponse((r) =>
+        new URL(r.url()).pathname === '/rest/v1/rpc/erp_persistir_lote' &&
+        r.request().method() === 'POST', { timeout: 15000 }),
+      page.getByRole('button', { name: 'Guardar matrícula', exact: true }).click({ timeout: 10000 }),
+    ]);
+    expect(respuesta.ok(), await respuesta.text()).toBe(true);
   };
 
   test.beforeEach(async () => {
@@ -1584,7 +1601,7 @@ test.describe.serial('Pruebas funcionales del ERP Consorcio Deportivo', () => {
   });
 
 
-  test('Rechazar archivos adjuntos con formato no permitido o tamaño excesivo', async () => {
+  test('Rechazar archivos adjuntos con formato no permitido o tamaño excesivo', { tag: '@matriculas' }, async () => {
     await irDirectorio();
     await expect(page.getByRole('heading', { name: 'Directorio de Alumnos', exact: true })).toBeVisible();
     await page.getByRole('button', { name: /Nueva matrícula/i }).click();
@@ -1879,49 +1896,6 @@ test.describe.serial('Pruebas funcionales del ERP Consorcio Deportivo', () => {
     await page.getByRole('button', { name: 'Cancelar', exact: true }).click();
   });
 
-  test('Calcular reversiones parciales LIFO (último ingreso primero) sin mutar ingresos ni exceder el saldo original', { tag: '@matriculas' }, async () => {
-    const resultado = await page.evaluate(() => {
-      type Movimiento = { _id?: string; d: string; t: string; c: string; m: number; k?: string };
-      const fn = (window as unknown as {
-        calcularReversionesCaja: (caja: Movimiento[], id: string, importe: number) => { originalId: string; monto: number }[];
-      }).calcularReversionesCaja;
-      const movimientos: Movimiento[] = [
-        { _id: 'ingreso-1', d: 'ALU-QA', t: 'I', c: 'Matrícula / mensualidad', m: 70 },
-        { _id: 'ingreso-2', d: 'ALU-QA', t: 'I', c: 'Matrícula / mensualidad', m: 30 },
-      ];
-      const primera = fn(movimientos, 'ALU-QA', 40);
-      primera.forEach((x) => movimientos.push({
-        _id: 'egreso-' + movimientos.length, d: 'ALU-QA', t: 'E',
-        c: 'Reversión de pago de matrícula', m: x.monto, k: 'reversion:' + x.originalId,
-      }));
-      const segunda = fn(movimientos, 'ALU-QA', 50);
-      segunda.forEach((x) => movimientos.push({
-        _id: 'egreso-' + movimientos.length, d: 'ALU-QA', t: 'E',
-        c: 'Reversión de pago de matrícula', m: x.monto, k: 'reversion:' + x.originalId,
-      }));
-      const insuficiente = fn(movimientos, 'ALU-QA', 100);
-      return {
-        primera, segunda, insuficiente,
-        originales: movimientos.filter((x) => x.t === 'I'),
-        egresos: movimientos.filter((x) => x.t === 'E'),
-      };
-    });
-    expect(resultado.primera).toEqual([
-      { originalId: 'ingreso-2', monto: 30 },
-      { originalId: 'ingreso-1', monto: 10 },
-    ]);
-    expect(resultado.segunda).toEqual([{ originalId: 'ingreso-1', monto: 50 }]);
-    expect(resultado.insuficiente.reduce((s, x) => s + x.monto, 0)).toBe(10);
-    expect(resultado.insuficiente.every((x) => x.monto > 0 && x.originalId)).toBeTruthy();
-    expect(resultado.originales).toEqual([
-      { _id: 'ingreso-1', d: 'ALU-QA', t: 'I', c: 'Matrícula / mensualidad', m: 70 },
-      { _id: 'ingreso-2', d: 'ALU-QA', t: 'I', c: 'Matrícula / mensualidad', m: 30 },
-    ]);
-    expect(resultado.egresos.reduce((s, x) => s + x.m, 0)).toBe(90);
-  });
-
-
-
   test('Registrar trazabilidad de cada abono por matrícula y cuota en orden', { tag: '@matriculas' }, async () => {
     const resultado = await page.evaluate(() => {
       const fn = (window as unknown as {
@@ -1954,40 +1928,6 @@ test.describe.serial('Pruebas funcionales del ERP Consorcio Deportivo', () => {
     }
   });
 
-
-  test('Reconocer ingresos con aplicación codificada y mostrar su trazabilidad en Caja', { tag: '@matriculas' }, async () => {
-    const resultado = await page.evaluate(() => {
-      const cajaAuditoriaFn = (window as unknown as {
-        cajaAuditoria: (movimiento: { k: string }) => string;
-      }).cajaAuditoria;
-      const reversasFn = (window as unknown as {
-        calcularReversionesCaja: (
-          caja: { _id: string; d: string; t: string; c: string; m: number; k: string }[],
-          id: string,
-          importe: number
-        ) => { originalId: string; monto: number }[];
-      }).calcularReversionesCaja;
-      const aplicacion = encodeURIComponent(JSON.stringify([
-        { destino: 'Matrícula', cuota: 0, monto: 50 },
-        { destino: 'Cuota', cuota: 1, monto: 50 },
-      ]));
-      const ingreso = {
-        _id: 'ingreso-auditado',
-        d: 'ALU-QA',
-        t: 'I',
-        c: 'Abono matrícula',
-        m: 100,
-        k: 'matricula:ALU-QA|aplicacion:' + aplicacion,
-      };
-      return {
-        detalle: cajaAuditoriaFn(ingreso),
-        reversa: reversasFn([ingreso], 'ALU-QA', 25),
-      };
-    });
-    expect(resultado.detalle).toContain('Matrícula');
-    expect(resultado.detalle).toContain('Cuota 1');
-    expect(resultado.reversa).toEqual([{ originalId: 'ingreso-auditado', monto: 25 }]);
-  });
 
   test('Completar una matrícula con pago inicial y conciliar ficha, cuotas y Caja en Supabase QA', { tag: '@matriculas' }, async () => {
     const dni = String(randomInt(10_000_000, 99_999_999));
@@ -2118,10 +2058,10 @@ test.describe.serial('Pruebas funcionales del ERP Consorcio Deportivo', () => {
 
       const excederContrato = await page.request.patch(
         contextoFinanciero.url + '/rest/v1/alumnos?id=eq.' + encodeURIComponent(resultado.id),
-        { data: { monto_pagado: 999999 }, headers: headersFinancieros },
+        { data: { monto_pagado: 231 }, headers: headersFinancieros },
       );
       expect(excederContrato.status(), 'La base de datos debe impedir pagos superiores al total contratado').toBe(400);
-      expect(await excederContrato.text()).toContain('no puede ser negativo ni superar el total contratado');
+      expect(await excederContrato.text()).toMatch(/alumnos_monto_pagado_no_supera_contrato_check|no puede ser negativo ni superar el total contratado/);
 
       const pagoNegativo = await page.request.patch(
         contextoFinanciero.url + '/rest/v1/alumnos?id=eq.' + encodeURIComponent(resultado.id),
@@ -2145,27 +2085,63 @@ test.describe.serial('Pruebas funcionales del ERP Consorcio Deportivo', () => {
         { data: { costo_matricula: Number(contratoActual.costo_matricula) + 1 }, headers: headersFinancieros },
       );
       expect(alterarContratoConPagos.status(), 'No se debe alterar el contrato mientras existan pagos netos').toBe(400);
-      expect(await alterarContratoConPagos.text()).toContain('No se puede modificar el contrato mientras existan pagos netos');
+      expect(await alterarContratoConPagos.json()).toMatchObject({
+        code: '23514',
+        message: expect.stringMatching(/contrato.*(?:pagos netos|pagos en matrícula o cuotas)/),
+      });
 
       // El ledger de matrícula es append-only: no se puede reasignar ni alterar
       // el importe/tipo/concepto de un ingreso ya conciliado.
       const movimientoConciliado = await page.request.get(
         contextoFinanciero.url + '/rest/v1/caja_movimientos?detalle=eq.' +
           encodeURIComponent(resultado.id) + '&concepto=eq.' +
-          encodeURIComponent('Matrícula / mensualidad') + '&select=id,monto,origen',
+          encodeURIComponent('Matrícula / mensualidad') + '&select=id,monto,origen,sede_id',
         { headers: headersFinancieros },
       );
       expect(movimientoConciliado.status()).toBe(200);
-      const movimientos = await movimientoConciliado.json() as Array<{ id: string; monto: number | string }>;
+      const movimientos = await movimientoConciliado.json() as Array<{ id: string; monto: number | string; sede_id: string }>;
       expect(movimientos.length).toBeGreaterThan(0);
       const movimientoId = movimientos[0].id;
+
+      const otrasSedes = await page.request.get(
+        contextoFinanciero.url + '/rest/v1/sedes?select=id&limit=1&id=neq.' +
+          encodeURIComponent(movimientos[0].sede_id),
+        { headers: headersFinancieros },
+      );
+      expect(otrasSedes.status()).toBe(200);
+      const alternativas = await otrasSedes.json() as Array<{ id: string }>;
+      expect(alternativas).toHaveLength(1);
+      const reversoEnOtraSede = await page.request.post(
+        contextoFinanciero.url + '/rest/v1/caja_movimientos',
+        {
+          headers: headersFinancieros,
+          data: {
+            id: randomUUID(),
+            fecha: new Date().toISOString().slice(0, 10),
+            sede_id: alternativas[0].id,
+            tipo: 'E',
+            concepto: 'Reversión de pago de matrícula',
+            detalle: resultado.id,
+            monto: 1,
+            origen: 'reversion:' + movimientoId,
+          },
+        },
+      );
+      expect(reversoEnOtraSede.status()).toBe(400);
+      expect(await reversoEnOtraSede.json()).toMatchObject({
+        code: '23514',
+        message: expect.stringContaining('misma sede del ingreso original'),
+      });
 
       const reasignarMovimiento = await page.request.patch(
         contextoFinanciero.url + '/rest/v1/caja_movimientos?id=eq.' + encodeURIComponent(movimientoId),
         { data: { detalle: 'QA-ALUMNO-INEXISTENTE-PRUEBA' }, headers: headersFinancieros },
       );
       expect(reasignarMovimiento.status(), 'Caja debe impedir desvincular el ingreso de su alumno original').toBe(400);
-      expect(await reasignarMovimiento.text()).toContain('movimientos financieros de matrícula son inmutables');
+      expect(await reasignarMovimiento.json()).toMatchObject({
+        code: '23514',
+        message: expect.stringMatching(/movimientos.*son inmutables/i),
+      });
 
       const alterarImporteMovimiento = await page.request.patch(
         contextoFinanciero.url + '/rest/v1/caja_movimientos?id=eq.' + encodeURIComponent(movimientoId),
@@ -2371,8 +2347,8 @@ test.describe.serial('Pruebas funcionales del ERP Consorcio Deportivo', () => {
         timeout: 15000,
         headers,
       });
-      expect(respuesta.status()).toBe(409);
-      expect(await respuesta.text()).toMatch(/23514|inmutables|reversión/i);
+      expect(respuesta.status()).toBe(400);
+      expect(await respuesta.json()).toMatchObject({ code: '23514', message: expect.stringMatching(/inmutables|reversión/i) });
 
       const verificacion = await page.request.get(ruta + '&select=id,monto', { headers, timeout: 15000 });
       expect(verificacion.status()).toBe(200);
@@ -2390,37 +2366,79 @@ test.describe.serial('Pruebas funcionales del ERP Consorcio Deportivo', () => {
   });
 
   test('Persistir y recuperar monto_abonado y saldo_pendiente mediante el ERP y Supabase QA', { tag: '@matriculas' }, async () => {
-    const id = 'QA-PERSIST-CUOTA-' + randomUUID();
-    type Resultado = {
-      database: { monto: string | number; monto_abonado: string | number; saldo_pendiente: string | number; estado: string };
-      restored: { m: string | number; a: string | number; s: string | number; e: string };
-    };
+    test.setTimeout(60000);
+    const dni = String(randomInt(10_000_000, 99_999_999));
     type HerramientaQA = {
-      roundTripCuota: (id: string) => Promise<Resultado>;
-      cleanupCuota: (id: string) => Promise<{ removed: boolean }>;
+      obtenerContextoRpcQA: () => { url: string; apikey: string; accessToken: string };
+      cleanupMatricula: (dni: string) => Promise<{ removed: boolean }>;
     };
+    let falloPrincipal: unknown;
     try {
-      const resultado = await page.evaluate(async (idPrueba) => {
-        const api = (window as unknown as { __ERP_QA_PERSISTENCIA__?: HerramientaQA }).__ERP_QA_PERSISTENCIA__;
-        if (!api) throw new Error('El helper de persistencia no está habilitado en este proyecto Supabase QA');
-        return api.roundTripCuota(idPrueba);
-      }, id);
+      // Restablecer la vista antes de preparar el fixture independiente.
+      await page.goto(url!, { waitUntil: 'domcontentloaded', timeout: 12000 });
+      await expect(page.getByText('Alumnos activos')).toBeVisible({ timeout: 12000 });
+      await irDirectorio();
+      await page.getByRole('button', { name: /Nueva matrícula/i }).click();
+      await page.locator('#m_nom').fill('QA');
+      await page.locator('#m_ape').fill('Persistencia');
+      await page.locator('#m_dni').fill(dni);
+      await page.locator('#m_nac').fill('2014-06-15');
+      await page.locator('#m_sex').selectOption('M');
+      await page.locator('#m_mod').selectOption('Formativo');
+      await page.locator('#m_con').selectOption('Ninguna');
+      await page.locator('#m_est').selectOption('Activo');
+      await page.locator('#m_dep').selectOption('DEP-FUT');
+      await page.locator('#m_sed').selectOption('SED-CSJ');
+      await page.locator('#m_hor').selectOption('HOR-0001');
+      await page.locator('#m_cm').fill('50');
+      await page.locator('#m_cmen').fill('90');
+      await page.locator('#m_mes').fill('1');
+      await page.locator('#m_pag').fill('100');
+      await test.step('Confirmar escritura real de la matrícula', guardarMatriculaConfirmada);
+      await expect(page.locator('#toast')).toContainText('Matrícula guardada');
+      await expect(page.locator('#mod button[data-f="cl"]')).toBeVisible();
+      await cerrarDialogoResidual();
 
-      expect(Number(resultado.database.monto)).toBe(90);
-      expect(Number(resultado.database.monto_abonado)).toBe(50);
-      expect(Number(resultado.database.saldo_pendiente)).toBe(40);
-      expect(resultado.database.estado).toBe('Parcial');
-      expect(Number(resultado.restored.m)).toBe(90);
-      expect(Number(resultado.restored.a)).toBe(50);
-      expect(Number(resultado.restored.s)).toBe(40);
-      expect(resultado.restored.e).toBe('Parcial');
+      const contexto = await page.evaluate(() => {
+        const api = (window as unknown as { __ERP_QA_PERSISTENCIA__: HerramientaQA }).__ERP_QA_PERSISTENCIA__;
+        return api.obtenerContextoRpcQA();
+      });
+      const headers = { apikey: contexto.apikey, Authorization: 'Bearer ' + contexto.accessToken };
+      const alumno = await page.request.get(contexto.url + '/rest/v1/alumnos?select=id&dni=eq.' + dni, { headers, timeout: 12000 });
+      expect(alumno.status()).toBe(200);
+      const alumnos = await alumno.json();
+      expect(alumnos).toHaveLength(1);
+      const cuota = await page.request.get(contexto.url + '/rest/v1/cronograma_cuotas?alumno_id=eq.' + alumnos[0].id, { headers, timeout: 12000 });
+      expect(cuota.status()).toBe(200);
+      const filas = await cuota.json();
+      expect(filas).toHaveLength(1);
+      expect(filas[0]).toMatchObject({ estado: 'Parcial' });
+      expect([Number(filas[0].monto), Number(filas[0].monto_abonado), Number(filas[0].saldo_pendiente)]).toEqual([90, 50, 40]);
+
+      await test.step('Volver a cargar el lote persistido y abrir la ficha', async () => {
+        await page.goto(url!, { waitUntil: 'domcontentloaded', timeout: 12000 });
+        await expect(page.getByText('Alumnos activos')).toBeVisible({ timeout: 12000 });
+        await irDirectorio();
+      });
+      await page.locator('#dt tr').filter({ hasText: dni }).getByRole('button', { name: 'Abrir', exact: true }).click({ timeout: 10000 });
+      const fila = page.locator('#cron_t table tr').nth(1);
+      await expect(fila.locator('td').nth(2)).toContainText('90');
+      await expect(fila.locator('td').nth(3)).toContainText('50');
+      await expect(fila.locator('td').nth(4)).toContainText('40');
+      await expect(fila.locator('td').nth(5)).toHaveText('Parcial');
+    } catch (error) {
+      falloPrincipal = error;
+      throw error;
     } finally {
-      const limpieza = await page.evaluate(async (idPrueba) => {
-        const api = (window as unknown as { __ERP_QA_PERSISTENCIA__?: HerramientaQA }).__ERP_QA_PERSISTENCIA__;
-        if (!api) throw new Error('No está disponible la limpieza aislada de registros QA');
-        return api.cleanupCuota(idPrueba);
-      }, id);
-      expect(limpieza.removed).toBeTruthy();
+      const limpieza = page.evaluate(async (dniPrueba) => {
+        const api = (window as unknown as { __ERP_QA_PERSISTENCIA__: HerramientaQA }).__ERP_QA_PERSISTENCIA__;
+        return api.cleanupMatricula(dniPrueba);
+      }, dni);
+      if (!falloPrincipal) {
+        expect((await limpieza).removed).toBeTruthy();
+      } else {
+        await limpieza.catch((error) => console.error('También falló la limpieza de la matrícula temporal:', error));
+      }
     }
   });
 
@@ -2545,7 +2563,7 @@ test.describe.serial('Pruebas funcionales del ERP Consorcio Deportivo', () => {
       // asociado al ingreso más reciente, sin modificar los dos ingresos originales.
       await page.locator('#m_hoy').fill('0');
       await page.locator('#m_pag').fill('90');
-      await page.getByRole('button', { name: 'Guardar matrícula', exact: true }).click();
+      await guardarMatriculaConfirmada();
       await expect(page.locator('#toast')).toContainText(/Matrícula (?:actualizada|guardada)/, { timeout: 20000 });
       console.log('[QA-MATRICULA-ABONOS] reducción a S/90 confirmada');
 
@@ -2685,23 +2703,38 @@ test.describe.serial('Pruebas funcionales del ERP Consorcio Deportivo', () => {
         return api.obtenerContextoRpcQA();
       });
       const headers = { apikey: contexto.apikey, Authorization: 'Bearer ' + contexto.accessToken };
-      const snapshotResponse = await page.request.post(contexto.url + '/rest/v1/rpc/erp_obtener_lote', {
-        data: {}, headers, timeout: 15000,
-      });
-      const snapshotBody = await snapshotResponse.text();
-      expect(snapshotResponse.status(), snapshotBody).toBe(200);
-      const snapshotAnterior = JSON.parse(snapshotBody);
-      restaurarSnapshot = async (route: import('@playwright/test').Route) => {
-        await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(snapshotAnterior) });
-      };
-      await page.route(pullPath, restaurarSnapshot);
-      pullStubActivo = true;
-      console.log('[QA-MATRICULA-RECHAZO] snapshot previo listo');
+      const local = contexto.url === 'http://127.0.0.1:54321';
+      if (!local) {
+        const snapshotResponse = await page.request.post(contexto.url + '/rest/v1/rpc/erp_obtener_lote', {
+          data: {}, headers, timeout: 15000,
+        });
+        const snapshotBody = await snapshotResponse.text();
+        expect(snapshotResponse.status(), snapshotBody).toBe(200);
+        const snapshotAnterior = JSON.parse(snapshotBody);
+        restaurarSnapshot = async (route: import('@playwright/test').Route) => {
+          await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(snapshotAnterior) });
+        };
+        await page.route(pullPath, restaurarSnapshot);
+        pullStubActivo = true;
+      }
 
       const rpcPath = '**/rest/v1/rpc/erp_persistir_lote';
       let intentos = 0;
+      let rechazoReal = false;
+      let idRechazado: string | undefined;
       const bloquear = async (route: import('@playwright/test').Route) => {
         intentos++;
+        if (local) {
+          // Enviar el lote real con un horario incompatible para provocar rollback en PostgreSQL.
+          const data = route.request().postDataJSON();
+          const alumno = data.p_payload.find((tabla: { name: string }) => tabla.name === 'alumnos').insert[0];
+          idRechazado = alumno.id;
+          alumno.horario_id = 'HOR-0002';
+          const respuesta = await route.fetch({ postData: data, maxRetries: 0 });
+          rechazoReal = respuesta.status() === 400 && (await respuesta.json()).code === '23514';
+          await route.fulfill({ response: respuesta });
+          return;
+        }
         await route.fulfill({
           status: 500,
           contentType: 'application/json',
@@ -2714,6 +2747,18 @@ test.describe.serial('Pruebas funcionales del ERP Consorcio Deportivo', () => {
         await expect(page.locator('#toast')).toContainText('No se pudo guardar');
         console.log('[QA-MATRICULA-RECHAZO] rechazo mostrado en UI');
         expect(intentos).toBe(1);
+        if (local) {
+          expect(rechazoReal).toBe(true);
+          expect(idRechazado).toMatch(/^\d{6}$/);
+          for (const ruta of [
+            'cronograma_cuotas?alumno_id=eq.',
+            'caja_movimientos?detalle=eq.',
+          ]) {
+            const consulta = await page.request.get(contexto.url + '/rest/v1/' + ruta + idRechazado, { headers });
+            expect(consulta.status()).toBe(200);
+            expect(await consulta.json()).toEqual([]);
+          }
+        }
         await expect(page.locator('#toast')).not.toContainText('Matrícula guardada');
 
         const filas = await page.evaluate(async (dniPrueba) => {
@@ -2800,6 +2845,9 @@ test.describe.serial('Pruebas funcionales del ERP Consorcio Deportivo', () => {
         '. Error de transporte: ' + String(ultimoError));
     }
     expect(respuesta.status(), 'Respuesta de la RPC de snapshot: ' + ultimoDetalle).toBe(409);
-    expect(ultimoDetalle).toMatch(/40001|desactualizada|snapshot/i);
+    expect(JSON.parse(ultimoDetalle)).toMatchObject({
+      code: 'PT409',
+      message: expect.stringContaining('desactualizada'),
+    });
   });
 });

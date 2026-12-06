@@ -10,6 +10,10 @@ if (!CFG?.supabaseUrl || !CFG?.supabaseKey) {
 const SB = CFG.supabaseUrl.replace(/\/+$/, ""),
   KEY = CFG.supabaseKey;
 
+const QA_PERSISTENCIA =
+  SB === "https://yiredilknlwbzwvwlqyx.supabase.co" ||
+  (location.origin === "http://127.0.0.1:3102" && SB === "http://127.0.0.1:54321");
+
 let TK = null,
   RT = null,
   UID = null,
@@ -21,6 +25,30 @@ let TK = null,
 
 let REFRESHING = null, PULLING = null, PULL_PENDING = false;
 let SESSION_VALIDATION = null, SESSION_VALIDATION_UID = null, SESSION_VALIDATED_UID = null;
+
+// Cada sondeo programa su siguiente intento al terminar la lectura anterior.
+function programarSondeo(leer, intervalo) {
+  const maximo = 5 * 60 * 1000;
+  let demora = intervalo, temporizador, enCurso = false;
+  const ejecutar = async () => {
+    if (enCurso) return;
+    clearTimeout(temporizador);
+    enCurso = true;
+    try {
+      if (U && !document.hidden && !busy) {
+        if (await leer() !== false) demora = intervalo;
+      }
+    } catch {
+      const jitter = 1.75 + Math.random() * 0.5;
+      demora = Math.min(maximo, Math.round(demora * jitter));
+    } finally {
+      enCurso = false;
+      temporizador = setTimeout(ejecutar, demora);
+    }
+  };
+  temporizador = setTimeout(ejecutar, intervalo);
+  return ejecutar;
+}
 
 async function sb(path, o = {}, retry = 1, transientRetry = 1, transientAttempt = 0) {
   const method = String(o.method || "GET").toUpperCase();
@@ -547,7 +575,7 @@ async function flush() {
       : upd,
     delete: delByTable.get(t.n) || [],
   }));
-  if (SB === "https://yiredilknlwbzwvwlqyx.supabase.co" && U?.rol === "ADM") {
+  if (QA_PERSISTENCIA && U?.rol === "ADM") {
     const caja = payload.find((x) => x.name === "caja_movimientos");
     const kits = payload.find((x) => x.name === "kits_ventas");
     const asignaciones = payload.find((x) => x.name === "horario_profesores");
@@ -570,10 +598,6 @@ async function flush() {
     method: "POST",
     body: JSON.stringify({ p_payload: payload }),
   });
-  if (r.status === 409) {
-    await r.text().catch(() => "");
-    throw "dup";
-  }
   if (!r.ok) {
     const detalle = await r.text();
     if (/23505|duplicate key/i.test(detalle)) throw "dup: HTTP " + r.status + " " + detalle;
@@ -598,12 +622,12 @@ function save(mensajeExito = "") {
         if (mensajeExito) toast(mensajeExito);
       } catch (e) {
         SAVE_OK = false;
-        if (SB === "https://yiredilknlwbzwvwlqyx.supabase.co" && U?.rol === "ADM") {
+        if (QA_PERSISTENCIA && U?.rol === "ADM") {
           window.__ERP_QA_LAST_SAVE_ERROR__ = String(e);
         }
         console.error(e);
         const duplicado = e === "dup" || String(e).startsWith("dup:");
-        const conflicto = /40001|La matrícula fue modificada en otra sesión/.test(String(e));
+        const conflicto = /PT409|40001|La matrícula fue modificada en otra sesión/.test(String(e));
         const poolUnavailable = /PGRST003|PGRST002/.test(String(e));
         toast(
           duplicado
@@ -636,7 +660,7 @@ function save(mensajeExito = "") {
 
 /* Herramienta E2E de persistencia, limitada al proyecto Supabase QA y a administradores.
    No expone el estado interno general ni se habilita contra la base de producción. */
-if (SB === "https://yiredilknlwbzwvwlqyx.supabase.co") {
+if (QA_PERSISTENCIA) {
   Object.defineProperty(window, "__ERP_QA_PERSISTENCIA__", {
     configurable: true,
     value: Object.freeze({
@@ -840,7 +864,7 @@ if (SB === "https://yiredilknlwbzwvwlqyx.supabase.co") {
         return { rejected: true, rollback: true, residual: 0 };
       },
       async probarIdsMatriculaConcurrentes() {
-        if (U?.rol !== "ADM" || SB !== "https://yiredilknlwbzwvwlqyx.supabase.co") throw new Error("La prueba de IDs de matrícula requiere sesión administradora en QA.");
+        if (U?.rol !== "ADM" || !QA_PERSISTENCIA) throw new Error("La prueba de IDs de matrícula requiere sesión administradora en QA.");
         const anio = Number(String(Y).slice(2));
         const ruta = "/rest/v1/rpc/siguiente_id_matricula";
         const resultados = await Promise.all([
@@ -856,7 +880,7 @@ if (SB === "https://yiredilknlwbzwvwlqyx.supabase.co") {
         return { ids, unique: new Set(ids).size };
       },
       async probarNumeroCamisetaConcurrente() {
-        if (U?.rol !== "ADM" || SB !== "https://yiredilknlwbzwvwlqyx.supabase.co") {
+        if (U?.rol !== "ADM" || !QA_PERSISTENCIA) {
           throw new Error("La prueba de números de camiseta requiere sesión administradora en QA.");
         }
         // Recuperación segura de residuos de ejecuciones interrumpidas: solo IDs
