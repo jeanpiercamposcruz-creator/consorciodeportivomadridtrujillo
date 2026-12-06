@@ -1419,7 +1419,7 @@ if (QA_PERSISTENCIA) {
           throw new Error("La cola de persistencia sigue activa; se pospone la limpieza para no competir con una escritura.");
         }
         if (!SAVE_OK) {
-          throw new Error("La última escritura falló; se conserva el fixture QA para una limpieza segura.");
+          throw new Error("La última escritura falló (" + (window.__ERP_QA_LAST_SAVE_ERROR__ || "sin detalle") + "); se conserva el fixture QA para una limpieza segura.");
         }
 
         const asistenciaRuta = "/rest/v1/asistencias?id=eq." + encodeURIComponent(datos.asistenciaId);
