@@ -1551,6 +1551,30 @@ test.describe('Pruebas funcionales del ERP Consorcio Deportivo', () => {
       expect(Number(verificado.database.caja[0].monto)).toBe(75);
       expect(verificado.restored.caja).toHaveLength(1);
 
+      // El ingreso histórico de la venta no se corrige ni se elimina por REST:
+      // cualquier ajuste debe pasar por la anulación auditada.
+      const ingresoId = verificado.database.caja[0].id;
+      const contextoCaja = await page.evaluate(() => {
+        const api = (window as unknown as { __ERP_QA_PERSISTENCIA__?: { obtenerContextoRpcQA: () => { url: string; apikey: string; accessToken: string } } }).__ERP_QA_PERSISTENCIA__;
+        if (!api) throw new Error('No está disponible el contexto de Caja QA.');
+        return api.obtenerContextoRpcQA();
+      });
+      const ingresoRuta = `${contextoCaja.url}/rest/v1/caja_movimientos?id=eq.${ingresoId}`;
+      const headersCaja = { apikey: contextoCaja.apikey, Authorization: 'Bearer ' + contextoCaja.accessToken };
+      for (const operacion of [
+        page.request.patch(ingresoRuta, { headers: headersCaja, data: { monto: 1 } }),
+        page.request.delete(ingresoRuta, { headers: headersCaja }),
+      ]) {
+        expect((await operacion).status()).toBe(400);
+      }
+      verificado = await page.evaluate(async (idPrueba) => {
+        const api = (window as unknown as { __ERP_QA_PERSISTENCIA__?: HerramientaKit }).__ERP_QA_PERSISTENCIA__;
+        if (!api) throw new Error('No está disponible la verificación de venta QA.');
+        return api.verificarKitCaja(idPrueba);
+      }, id);
+      expect(verificado.database.caja).toHaveLength(1);
+      expect(Number(verificado.database.caja[0].monto)).toBe(75);
+
       await page.locator('button[data-f="kitEd"][data-i="' + id + '"]').click();
       await expect(page.getByRole('heading', { name: 'Editar venta', exact: true })).toBeVisible();
       // Los importes de una venta registrada son inmutables: el intento debe rechazarse sin tocar Caja.
