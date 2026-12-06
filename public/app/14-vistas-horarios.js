@@ -1097,8 +1097,9 @@ VW.caja = () => {
   )}<div class=row><button class=g data-f=cp data-i=caja>Copiar para Excel</button></div></div>`;
 };
 
-async function cajaPay(sede, original, boton) {
-  if (U?.rol !== "ADM" || PAYB || busy) return;
+function cajaPay(sede, original, boton) {
+  if (U?.rol !== "ADM" || PAYB) return;
+  if (busy || PULLING) return toast("Espera a que termine la sincronización.");
   let operacion = cajaPendiente();
   const clave = claveCajaPendiente();
   const reintento = !!operacion;
@@ -1125,6 +1126,12 @@ async function cajaPay(sede, original, boton) {
   PAYB = 1;
   busy++;
   if (boton) boton.disabled = true;
+  // La confirmación y su snapshot preceden a los próximos lotes del ERP.
+  sv = sv.then(() => persistirCajaManual(operacion, clave, reintento, boton)).catch(console.error);
+  return sv;
+}
+
+async function persistirCajaManual(operacion, clave, reintento, boton) {
   let asiento;
   let redibujar = false;
   try {
@@ -1142,18 +1149,16 @@ async function cajaPay(sede, original, boton) {
       }
       throw new Error("Caja respondió HTTP " + respuesta.status);
     }
-    asiento = await respuesta.json();
-    if (asiento.id !== operacion.p_id) throw new Error("Confirmación de Caja inválida");
+    const fila = await respuesta.json();
+    if (fila?.id !== operacion.p_id) throw new Error("Confirmación de Caja inválida");
+    asiento = fila;
     sessionStorage.removeItem(clave);
-    cajaOriginalId = "";
-    if (claveCajaPendiente() === clave) AS.cs = asiento.sede_id;
-    redibujar = true;
-    try {
-      await pull();
+    if (claveCajaPendiente() === clave) {
+      integrarMovimientoCaja(asiento);
+      cajaOriginalId = "";
+      AS.cs = asiento.sede_id;
+      redibujar = true;
       toast(operacion.p_original ? "Reversión registrada" : "Movimiento registrado");
-    } catch (error) {
-      console.error(error);
-      toast("Movimiento confirmado. Recarga para actualizar Caja.");
     }
   } catch (error) {
     console.error(error);
@@ -1166,7 +1171,11 @@ async function cajaPay(sede, original, boton) {
     if (U && claveCajaPendiente() === clave && V === "caja" && redibujar) R();
   }
   if (U && claveCajaPendiente() === clave && V === "caja" && asiento?.tipo === "I" && !operacion.p_original) {
-    recibo({ c: { sede: asiento.sede_id, c: asiento.concepto, d: asiento.detalle, m: Number(asiento.monto), t: asiento.tipo }, fechaCaja: asiento.fecha });
+    try {
+      recibo({ c: CAJA.leerFila(asiento), fechaCaja: asiento.fecha });
+    } catch (error) {
+      console.error(error);
+    }
   }
 }
 let GR = "anio";
