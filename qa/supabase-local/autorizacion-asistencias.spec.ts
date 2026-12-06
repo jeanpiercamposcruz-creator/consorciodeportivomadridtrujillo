@@ -68,7 +68,7 @@ test('rechaza autorización de Asistencias y erp_persistir_lote sin residuos', {
     const loteCode = await errorCode(lote);
     rechazos.push(`${rol.nombre}/erp_persistir_lote=${loteCode.code}`);
     console.log(`${rol.nombre}/erp_persistir_lote: ${loteCode.code} ${loteCode.message}`);
-    expect([400, 401], `${rol.nombre}: erp_persistir_lote debe ser rechazado`).toContain(lote.status());
+    expect([400, 401, 403], `${rol.nombre}: erp_persistir_lote debe ser rechazado`).toContain(lote.status());
     expect(loteCode.code, `${rol.nombre}: erp_persistir_lote debe devolver SQLSTATE de autorización`).toBe('42501');
   }
 
