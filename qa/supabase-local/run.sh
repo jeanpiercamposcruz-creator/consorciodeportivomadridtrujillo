@@ -71,6 +71,9 @@ npm install --prefix "$stack/sql-deps" --no-package-lock --ignore-scripts pg@8.1
 NODE_PATH="$stack/sql-deps/node_modules" \
   ERP_SQL_TEST_URL=postgresql://postgres:postgres@127.0.0.1:54322/erp_reversiones_test \
   node "$root/tests/sql/reversiones-matricula.mjs"
+NODE_PATH="$stack/sql-deps/node_modules" \
+  ERP_SQL_TEST_URL=postgresql://postgres:postgres@127.0.0.1:54322/erp_reversiones_test \
+  node "$root/tests/sql/asistencias-integridad.mjs"
 
 cd "$root"
 npm run build
