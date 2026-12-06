@@ -69,6 +69,12 @@ INSERT INTO public.perfiles (user_id, rol) VALUES (:'adm'::uuid, 'ADM'), (:'adm2
 SELECT count(*) AS migraciones_aplicadas FROM supabase_migrations.schema_migrations;
 SQL
 
+if [[ "${ERP_ONLY_AUTH:-false}" == true ]]; then
+  cd "$root"
+  npx playwright test --config playwright.local.config.ts qa/supabase-local/autorizacion-asistencias.spec.ts
+  exit
+fi
+
 docker exec "supabase_db_$project" createdb -U postgres erp_reversiones_test
 npm install --prefix "$stack/sql-deps" --no-package-lock --ignore-scripts pg@8.16.3
 NODE_PATH="$stack/sql-deps/node_modules" \
