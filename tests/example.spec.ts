@@ -100,6 +100,8 @@ test.describe('Pruebas funcionales del ERP Consorcio Deportivo', () => {
   const irDirectorio = async () => {
     await cerrarDialogoResidual();
     await expect(page.locator('#toast.show')).toHaveCount(0, { timeout: 10000 });
+    // Un comprobante puede aparecer mientras esperamos a que se retire el aviso de guardado.
+    await cerrarDialogoResidual();
     const encabezado = page.getByRole('heading', { name: 'Directorio de Alumnos', exact: true });
     if (!(await encabezado.isVisible().catch(() => false))) {
       const salir = page.locator('button[data-i="dir"][data-f="go"]:visible').first();
@@ -2372,6 +2374,9 @@ test.describe('Pruebas funcionales del ERP Consorcio Deportivo', () => {
     };
     let falloPrincipal: unknown;
     try {
+      // Restablecer la vista antes de preparar el fixture independiente.
+      await page.goto(url!, { waitUntil: 'domcontentloaded', timeout: 12000 });
+      await expect(page.getByText('Alumnos activos')).toBeVisible({ timeout: 12000 });
       await irDirectorio();
       await page.getByRole('button', { name: /Nueva matrícula/i }).click();
       await page.locator('#m_nom').fill('QA');
