@@ -19,7 +19,7 @@ const login = async (request: APIRequestContext, email: string): Promise<Headers
 
 const filaAsistencia = (id: string) => ({
   id,
-  fecha: '2023-01-09',
+  fecha: '2099-01-05',
   tipo: 'P',
   personal_id: 'ZZ-PER-REPORTES',
   horario_id: 'ZZ-HOR-REPORTES',
