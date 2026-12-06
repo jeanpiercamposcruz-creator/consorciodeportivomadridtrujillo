@@ -85,7 +85,13 @@ jobs:
             git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
             git add package-lock.json
             git commit -m "[QA] Actualizar dependencias con parches de seguridad"
-            git push origin HEAD:refs/heads/auditoria/primera-revision
+            if ! git push origin HEAD:refs/heads/auditoria/primera-revision; then
+              echo "::warning::La rama avanzó durante la remediación; se conserva el parche local para revisión, pero no se certificará una revisión distinta."
+              git checkout HEAD^ -- package-lock.json
+              git reset --soft HEAD^
+              git reset -- package-lock.json
+              git checkout -- package-lock.json
+            fi
           else
             echo "No hay cambios semver-seguros pendientes en package-lock.json."
           fi
