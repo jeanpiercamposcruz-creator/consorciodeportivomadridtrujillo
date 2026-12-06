@@ -230,7 +230,7 @@ test('Conciliar Caja global, por sede y por mes con el ledger tras recargar', ta
   await page.locator('#lp').fill(process.env.ERP_PASSWORD!);
   await page.getByRole('button', { name: 'Iniciar sesión' }).click();
   const abrir = () => page.getByRole('button', { name: 'Caja Chica y Finanzas', exact: true }).first().click();
-  const selectorSede = page.getByLabel('Sede', { exact: true });
+  const selectorSede = page.locator('select[data-ch=asCs]');
   const periodo = page.getByLabel('Mes del saldo');
   const comprobar = async () => {
     for (const [sede, nombre] of [['', 'Saldo global'], [sedeA, 'Saldo de Sede sintética A'], [sedeB, 'Saldo de Sede sintética B']]) {
