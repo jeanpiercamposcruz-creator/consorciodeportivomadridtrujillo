@@ -170,11 +170,10 @@ const XL = {
     ),
   ],
   caja: () => {
-    const s = AS.cs || S.sedes[0].id;
+    const s = sedeCajaActual();
     return [
       ["Fecha", "Sede", "Tipo", "Concepto", "Detalle", "Monto (S/)"],
-      S.caja
-        .filter((x) => x.sede === s)
+      movimientosVisiblesCaja(s)
         .map((x) => [x.f, sn(x.sede), x.t === "I" ? "Ingreso" : "Egreso", x.c, x.d, +x.m]),
     ];
   },

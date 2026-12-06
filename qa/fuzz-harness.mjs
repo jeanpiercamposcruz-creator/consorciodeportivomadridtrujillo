@@ -209,7 +209,11 @@ let SEED_ROWS = null;
 function loadCtx(mock) {
   const nodes = { "#app": el("app"), "#mod": el("mod"), "#toast": el("toast"), "#bgv": el("bgv") };
   const fields = {};
-  const store = (m) => ({ getItem: (k) => (m.has(k) ? m.get(k) : null), setItem: (k, v) => m.set(k, String(v)), removeItem: (k) => m.delete(k) });
+  const store = () => Object.create({
+    getItem(k) { return Object.hasOwn(this, k) ? this[k] : null; },
+    setItem(k, value) { this[k] = String(value); },
+    removeItem(k) { delete this[k]; },
+  });
   const intervals = [];
   const errs = [];
   const g = {
@@ -224,7 +228,7 @@ function loadCtx(mock) {
     navigator: { vibrate() {}, clipboard: { writeText: async () => {} } },
     location: { hash: "", href: "http://localhost:3000/" },
     innerWidth: 1280, innerHeight: 800, matchMedia: () => ({ matches: false, addEventListener() {} }),
-    sessionStorage: store(new Map()), localStorage: store(new Map()), confirm: () => true,
+    sessionStorage: store(), localStorage: store(), confirm: () => true,
     fetch: (u, o) => mock.fetch(u, o),
     console: { log() {}, warn() {}, error: (...a) => errs.push(a.map(String).join(" ")) },
   };
@@ -304,16 +308,18 @@ caso("P2-a", "ALTO", "Ninguna petición a Supabase tiene timeout (AbortSignal); 
 });
 caso("P2-b", "ALTO", "Se emite recibo y '¡PAGADO!' aunque la BD rechace el guardado (UI optimista sin confirmación)", async (env) => {
   await env.login();
-  env.mock.hooks.push((r) => (r.method === "POST" && r.path.endsWith("/rpc/erp_persistir_lote") && (JSON.parse(r.body || "{}").p_payload || []).some((x) => x.name === "caja_movimientos" && x.insert.length) ? resp(500, { message: "db down" }) : undefined));
-  env.setFields({ c_m: "50", c_t: "I", c_c: "Mensualidad", c_d: "" });
+  env.mock.hooks.push((r) => r.method === "POST" && r.path.endsWith("/rpc/caja_registrar_manual")
+    ? resp(500, { message: "db down" }) : undefined);
+  env.setFields({ c_m: "50", c_t: "I", c_c: "Otros", c_d: "", c_f: env.run("today()") });
   env.ctx.__b = el("pay");
-  env.run("globalThis.__rec = 0; recibo = () => { __rec++; }");
+  env.run('V = "caja"; globalThis.__rec = 0; recibo = () => { __rec++; }');
   const n0 = env.count("caja_movimientos");
-  env.run('cajaPay("SED-CSJ", __b)');
-  await env.run("sv");
-  await sleep(2300);
+  await env.run('cajaPay("SED-CSJ", "", __b)');
   const rec = env.run("__rec"), toast = env.nodes["#toast"].textContent;
-  return { pass: !(rec > 0 && env.count("caja_movimientos") === n0), detalle: `recibos emitidos=${rec}; filas nuevas en BD=${env.count("caja_movimientos") - n0}; toast="${toast}"` };
+  const solicitud = env.mock.calls.find((r) => r.path.endsWith("/rpc/caja_registrar_manual"));
+  const pendiente = env.run("cajaPendiente()?.p_id");
+  const mismaClave = pendiente && pendiente === JSON.parse(solicitud?.body || "{}").p_id;
+  return { pass: rec === 0 && env.count("caja_movimientos") === n0 && !!mismaClave, detalle: `recibos=${rec}; conserva la clave=${!!mismaClave}; toast="${toast}"` };
 });
 caso("P2-f", "MEDIO", "Varias peticiones con JWT vencido disparan varios refresh a la vez con el MISMO refresh token (rota: las demás fallan)", async (env) => {
   await env.login();
@@ -563,9 +569,9 @@ caso("P5-t", "ALTO", "Caja limita conceptos a su tipo correcto y el formulario f
     CAJA_TYPE_VALUES.includes("NEW.tipo NOT IN ('I','E')");
   const ui = KIT_UI.includes("data-ch=cajaTipo") && CAJA_ACTIONS.includes("cajaTipo: (el)") &&
     htmlE.includes("Pago de alquiler") && !htmlE.includes("Matrícula / mensualidad") &&
-    htmlI.includes("Matrícula / mensualidad") && !htmlI.includes("Pago de alquiler");
+    htmlI.includes("Otros") && !htmlI.includes("Matrícula / mensualidad") && !htmlI.includes("Pago de alquiler");
   const expected = JSON.stringify(opciones) === JSON.stringify({
-    I:["Matrícula / mensualidad","Indumentaria","Pago de campo","Otros"],
+    I:["Otros"],
     E:["Pago de alquiler","Planilla de entrenadores","Compras","Otros"]
   });
   return {pass:migration && ui && expected,detalle:`trigger=${migration}; opciones dinámicas=${ui}; catálogo correcto=${expected}`};

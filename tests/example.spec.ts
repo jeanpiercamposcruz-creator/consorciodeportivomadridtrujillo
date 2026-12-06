@@ -879,7 +879,7 @@ test.describe('Pruebas funcionales del ERP Consorcio Deportivo', () => {
   });
 
 
-  test('Persistir, recuperar, revertir y volver a pagar asistencia de campo en Supabase QA', async () => {
+  test('Persistir, recuperar, revertir y volver a pagar asistencia de campo en Supabase QA', { tag: '@vinculos-caja' }, async () => {
     type DatosAsistenciaQA = {
       alumnoId: string;
       alumnoDni: string;
@@ -1065,6 +1065,28 @@ test.describe('Pruebas funcionales del ERP Consorcio Deportivo', () => {
       expect(asistenciaProtegidaRows[0].pago_campo).toBe(true);
       expect(asistenciaProtegidaRows[0].pago_campo_movimiento_id).toBe(datos.cajaId);
 
+      if (contextoPagoActivo.url === 'http://127.0.0.1:54321') {
+        const caja = contextoPagoActivo.url + '/rest/v1/caja_movimientos';
+        for (const [sede, origen, mensaje] of [
+          [datos.sedeId, null, 'debe identificar el ingreso original'],
+          [datos.sedeId === 'SED-LOCAL-B' ? 'SED-LOCAL-A' : 'SED-LOCAL-B', 'reversion-campo:' + datos.cajaId, 'mismo alumno y sede'],
+        ] as const) {
+          const id = randomUUID();
+          const rechazo = await page.request.post(caja, {
+            headers: headersQA,
+            data: {
+              id, fecha: datos.fecha, sede_id: sede, tipo: 'E', concepto: 'Reversión de pago de campo',
+              detalle: datos.alumnoId, monto: datos.fee, origen,
+            },
+          });
+          expect(rechazo.status(), await rechazo.text()).toBe(400);
+          expect(await rechazo.json()).toMatchObject({ code: '23514', message: expect.stringContaining(mensaje) });
+          const lectura = await page.request.get(caja + '?id=eq.' + id, { headers: headersQA });
+          expect(lectura.status()).toBe(200);
+          expect(await lectura.json()).toEqual([]);
+        }
+      }
+
       await debe.click();
       verificado = await page.evaluate(async (d) => {
         const api = (window as unknown as { __ERP_QA_PERSISTENCIA__?: HerramientaAsistenciaQA }).__ERP_QA_PERSISTENCIA__;
@@ -1200,7 +1222,7 @@ test.describe('Pruebas funcionales del ERP Consorcio Deportivo', () => {
     // La validación termina antes de insertar la venta o su ingreso automático en caja.
   });
 
-  test('No mostrar éxito ni conservar una venta cuando Supabase rechaza su persistencia', async () => {
+  test('No mostrar éxito ni conservar una venta cuando Supabase rechaza su persistencia', { tag: '@vinculos-caja' }, async () => {
     const id = 'QA-KIT-' + randomInt(1_000_000_000_000, 9_999_999_999_999);
     type HerramientaKit = {
       prepararIdKit: (id: string) => Promise<string>;
@@ -1232,6 +1254,25 @@ test.describe('Pruebas funcionales del ERP Consorcio Deportivo', () => {
       let intentos = 0;
       const bloquear = async (route: import('@playwright/test').Route) => {
         intentos++;
+        if (new URL(route.request().url()).origin === 'http://127.0.0.1:54321') {
+          type Cambio = { name: string; insert?: Array<{ id: string; tipo?: string }> };
+          const payload = route.request().postDataJSON() as { p_payload: Cambio[] };
+          const venta = payload.p_payload.findIndex(c => c.name === 'kits_ventas');
+          const caja = payload.p_payload.findIndex(c => c.name === 'caja_movimientos');
+          expect(venta).toBeGreaterThanOrEqual(0);
+          expect(caja).toBeGreaterThan(venta);
+          expect(payload.p_payload[venta].insert?.[0].id).toBe(id);
+          const asiento = payload.p_payload[caja].insert?.[0];
+          expect(asiento?.tipo).toBe('I');
+          asiento!.tipo = 'E';
+          const response = await route.fetch({ postData: payload });
+          expect(response.status(), await response.text()).toBe(400);
+          expect(await response.json()).toMatchObject({
+            code: '23514', message: expect.stringContaining('solo puede registrarse como ingreso'),
+          });
+          await route.fulfill({ response });
+          return;
+        }
         await route.fulfill({
           status: 500,
           contentType: 'application/json',
@@ -1332,7 +1373,7 @@ test.describe('Pruebas funcionales del ERP Consorcio Deportivo', () => {
   });
 
 
-  test('Mantener la trazabilidad de Caja al crear, editar y anular una venta de indumentaria', async () => {
+  test('Mantener la trazabilidad de Caja al crear, editar y anular una venta de indumentaria', { tag: '@vinculos-caja' }, async () => {
     const id = 'QA-KIT-' + randomInt(1_000_000_000_000, 9_999_999_999_999);
     type ResultadoKit = {
       database: {

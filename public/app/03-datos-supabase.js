@@ -182,36 +182,44 @@ async function sess() {
   }
 }
 const uid = () => crypto.randomUUID();
-const G = (n, a, c) => ({
-  n,
-  rows: () =>
-    S[a].map((x) => {
-      // Marca local provisional para ordenar pagos sucesivos antes del siguiente pull.
-      // PostgreSQL sustituye este valor por su hora de servidor al insertar.
-      if (n === "caja_movimientos" && !x.ts) x.ts = new Date().toISOString();
-      if ("_id" in c && !x._id) {
-        const qaId = n === "caja_movimientos" ? window.__ERP_QA_NEXT_CAJA_ID__ : null;
-        x._id = qaId || uid();
-        if (qaId) delete window.__ERP_QA_NEXT_CAJA_ID__;
-      }
-      const r = {};
-      for (const f in c) {
-        const v = x[f];
-        r[c[f]] = v === "" || v === undefined ? null : v;
-      }
-      return r;
-    }),
-  load: (d) => {
-    S[a] = d.map((r) => {
-      const x = {};
-      for (const f in c) {
-        const v = r[c[f]];
-        x[f] = v === null ? "" : v;
-      }
-      return x;
-    });
-  },
-});
+const G = (n, a, c) => {
+  const leerFila = (r) => {
+    const x = {};
+    for (const f in c) {
+      const v = r[c[f]];
+      x[f] = v === null ? "" : v;
+    }
+    return x;
+  };
+  const guardarFila = (x) => {
+    const r = {};
+    for (const f in c) {
+      const v = x[f];
+      r[c[f]] = v === "" || v === undefined ? null : v;
+    }
+    return r;
+  };
+  return {
+    n,
+    leerFila,
+    guardarFila,
+    rows: () =>
+      S[a].map((x) => {
+        // Marca local provisional para ordenar pagos sucesivos antes del siguiente pull.
+        // PostgreSQL sustituye este valor por su hora de servidor al insertar.
+        if (n === "caja_movimientos" && !x.ts) x.ts = new Date().toISOString();
+        if ("_id" in c && !x._id) {
+          const qaId = n === "caja_movimientos" ? window.__ERP_QA_NEXT_CAJA_ID__ : null;
+          x._id = qaId || uid();
+          if (qaId) delete window.__ERP_QA_NEXT_CAJA_ID__;
+        }
+        return guardarFila(x);
+      }),
+    load: (d) => {
+      S[a] = d.map(leerFila);
+    },
+  };
+};
 const HOR = G("horarios", "hor", {
   id: "id",
   sede: "sede_id",
@@ -222,6 +230,22 @@ const HOR = G("horarios", "hor", {
   dia: "dia_semana",
   est: "estado",
 });
+const CAJA = G("caja_movimientos", "caja", {
+  _id: "id",
+  f: "fecha",
+  sede: "sede_id",
+  t: "tipo",
+  c: "concepto",
+  d: "detalle",
+  m: "monto",
+  k: "origen",
+  ts: "registrado_en",
+});
+function integrarMovimientoCaja(fila) {
+  const movimiento = CAJA.leerFila(fila);
+  if (!S.caja.some((x) => x._id === movimiento._id)) S.caja.push(movimiento);
+  SN[CAJA.n].set(fila.id, JSON.stringify(CAJA.guardarFila(movimiento)));
+}
 const TB = [
   {
     ...G("centros_costo", "cc", { id: "id", codigo: "codigo", nombre: "nombre", activo: "activo" }),
@@ -414,17 +438,7 @@ const TB = [
     c: "costo_confeccion",
     est: "estado",
   }),
-  G("caja_movimientos", "caja", {
-    _id: "id",
-    f: "fecha",
-    sede: "sede_id",
-    t: "tipo",
-    c: "concepto",
-    d: "detalle",
-    m: "monto",
-    k: "origen",
-    ts: "registrado_en",
-  }),
+  CAJA,
   {
     n: "ajustes",
     rows: () => [{ id: "fee", valor: S.fee ?? 5 }],

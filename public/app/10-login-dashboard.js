@@ -139,11 +139,11 @@ const alquilerMes = (mes) => {
   }, 0);
 };
 const uMes = (m) => {
-  const c = S.caja.filter((x) => x.f.startsWith(m)),
+  const c = cajaParaUtilidad().filter((x) => x.f?.startsWith(m)),
     ing = c.filter((x) => x.t === "I").reduce((t, x) => t + x.m, 0),
     // Alquiler y planilla se descuentan por separado abajo; excluirlos evita duplicar egresos.
     eg = c
-      .filter((x) => x.t === "E" && !["Pago de alquiler", "Planilla de entrenadores"].includes(x.c))
+      .filter((x) => x.t === "E" && !gastoCalculadoCaja(x.c))
       .reduce((t, x) => t + x.m, 0),
     // Una venta anulada no debe seguir restando su costo de confección a la utilidad.
     kc = S.kits.filter((k) => k.est !== "Anulada" && k.f.startsWith(m)).reduce((t, k) => t + k.c, 0),

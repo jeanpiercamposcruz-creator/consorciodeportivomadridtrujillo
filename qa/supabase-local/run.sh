@@ -21,6 +21,7 @@ mkdir -p "$stack/supabase/migrations"
 sed "s/^project_id = .*/project_id = \"$project\"/" "$root/qa/supabase-local/config.toml" > "$stack/supabase/config.toml"
 cp "$root/qa/supabase-local/baseline.sql" "$stack/supabase/migrations/20261125000000_local_baseline.sql"
 cp "$root"/supabase/migrations/*.sql "$stack/supabase/migrations/"
+cp "$root/qa/supabase-local/caja-legacy.sql" "$stack/supabase/migrations/20261206175959_fixture_caja_legacy.sql"
 cp "$root/qa/supabase-local/seed.sql" "$stack/supabase/seed.sql"
 
 # Docker Hub es accesible tanto en los runners como en el entorno Cloud.
@@ -45,15 +46,19 @@ const expected = process.env.NEXT_PUBLIC_SUPABASE_URL;
 if (new URL(status.API_URL).port !== '54321' || !['localhost', '127.0.0.1'].includes(new URL(status.API_URL).hostname)) {
   throw new Error('Supabase CLI no presentó una API de loopback en el puerto esperado.');
 }
-const response = await fetch(expected + '/auth/v1/admin/users', {
-  method: 'POST',
-  headers: { apikey: status.SERVICE_ROLE_KEY, Authorization: 'Bearer ' + status.SERVICE_ROLE_KEY, 'Content-Type': 'application/json' },
-  body: JSON.stringify({ email: process.env.ERP_USER, password: process.env.ERP_PASSWORD, email_confirm: true }),
-});
-if (!response.ok) throw new Error('Alta de cuenta sintética: HTTP ' + response.status);
-const { id } = await response.json();
-if (!/^[0-9a-f-]{36}$/.test(id)) throw new Error('Identificador de cuenta sintética inválido.');
-console.log(id);
+const cuentas = [[process.env.ERP_USER, 'ADM'], ['rec@integracion.invalid', 'REC'], ['ent@integracion.invalid', 'ENT']];
+const users = await Promise.all(cuentas.map(async ([email, rol]) => {
+  const response = await fetch(expected + '/auth/v1/admin/users', {
+    method: 'POST',
+    headers: { apikey: status.SERVICE_ROLE_KEY, Authorization: 'Bearer ' + status.SERVICE_ROLE_KEY, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ email, password: process.env.ERP_PASSWORD, email_confirm: true, user_metadata: { rol } }),
+  });
+  if (!response.ok) throw new Error('Alta de cuenta sintética: HTTP ' + response.status);
+  const { id } = await response.json();
+  if (!/^[0-9a-f-]{36}$/.test(id)) throw new Error('Identificador de cuenta sintética inválido.');
+  return id;
+}));
+console.log(users[0]);
 NODE
 )
 docker exec -i "supabase_db_$project" psql -U postgres -d postgres -v ON_ERROR_STOP=1 -v adm="$user_id" <<'SQL'

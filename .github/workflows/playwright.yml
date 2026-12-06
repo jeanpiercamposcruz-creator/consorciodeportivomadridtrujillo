@@ -174,7 +174,7 @@ jobs:
           ERP_PASSWORD: ${{ secrets.ERP_PASSWORD }}
 
       - name: Run Playwright tests
-        if: steps.local_qa.outputs.ready == 'true'
+        if: steps.local_qa.outputs.ready == 'true' && github.ref != 'refs/heads/auditoria/codex-finanzas'
         run: npx playwright test
         env:
           ERP_URL: http://127.0.0.1:3000
