@@ -17,9 +17,9 @@ const login = async (request: APIRequestContext, email: string): Promise<Headers
   return { apikey: anonKey, Authorization: `Bearer ${accessToken}` };
 };
 
-const filaAsistencia = (id: string) => ({
+const filaAsistencia = (id: string, fecha: string) => ({
   id,
-  fecha: '2099-01-05',
+  fecha,
   tipo: 'P',
   personal_id: 'ZZ-PER-REPORTES',
   horario_id: 'ZZ-HOR-REPORTES',
@@ -42,15 +42,21 @@ test('rechaza autorización de Asistencias y erp_persistir_lote sin residuos', {
   ];
   const intentos: string[] = [];
   const rechazos: string[] = [];
+  const payloads = new Map<string, ReturnType<typeof filaAsistencia>>();
 
-  for (const rol of roles) {
+  for (const [indice, rol] of roles.entries()) {
     const asistenciaId = `QA-AUTH-ATT-${randomUUID()}`;
     const rpcId = `QA-AUTH-RPC-${randomUUID()}`;
+    const payloadFecha = `2099-01-${String(5 + indice * 7).padStart(2, '0')}`;
+    const asistenciaPayload = filaAsistencia(asistenciaId, payloadFecha);
+    const rpcPayload = filaAsistencia(rpcId, payloadFecha);
+    payloads.set(asistenciaId, asistenciaPayload);
+    payloads.set(rpcId, rpcPayload);
     intentos.push(asistenciaId, rpcId);
 
     const insercion = await request.post(`${supabaseUrl}/rest/v1/asistencias`, {
       headers: { ...rol.headers, 'Content-Type': 'application/json', Prefer: 'return=minimal' },
-      data: filaAsistencia(asistenciaId),
+      data: asistenciaPayload,
     });
     const asistenciaCode = await errorCode(insercion);
     rechazos.push(`${rol.nombre}/asistencias=${asistenciaCode.code}`);
@@ -62,7 +68,7 @@ test('rechaza autorización de Asistencias y erp_persistir_lote sin residuos', {
     const lote = await request.post(`${supabaseUrl}/rest/v1/rpc/erp_persistir_lote`, {
       headers: { ...rol.headers, 'Content-Type': 'application/json', Prefer: 'return=minimal' },
       data: {
-        p_payload: [{ name: 'asistencias', insert: [filaAsistencia(rpcId)], update: [], delete: [] }],
+        p_payload: [{ name: 'asistencias', insert: [rpcPayload], update: [], delete: [] }],
       },
     });
     const loteCode = await errorCode(lote);
@@ -78,14 +84,14 @@ test('rechaza autorización de Asistencias y erp_persistir_lote sin residuos', {
   for (const id of intentos.filter((value) => value.includes('-ATT-'))) {
     const response = await request.post(`${supabaseUrl}/rest/v1/asistencias`, {
       headers: { ...admin, 'Content-Type': 'application/json', Prefer: 'return=minimal' },
-      data: filaAsistencia(id),
+      data: payloads.get(id),
     });
     expect(response.status(), `ADM debe aceptar ${id}`).toBe(201);
   }
   for (const id of intentos.filter((value) => value.includes('-RPC-'))) {
     const response = await request.post(`${supabaseUrl}/rest/v1/rpc/erp_persistir_lote`, {
       headers: { ...admin, 'Content-Type': 'application/json', Prefer: 'return=minimal' },
-      data: { p_payload: [{ name: 'asistencias', insert: [filaAsistencia(id)], update: [], delete: [] }] },
+      data: { p_payload: [{ name: 'asistencias', insert: [payloads.get(id)], update: [], delete: [] }] },
     });
     expect(response.status(), `ADM debe aceptar el lote ${id}`).toBe(204);
   }
