@@ -2370,6 +2370,7 @@ test.describe('Pruebas funcionales del ERP Consorcio Deportivo', () => {
       obtenerContextoRpcQA: () => { url: string; apikey: string; accessToken: string };
       cleanupMatricula: (dni: string) => Promise<{ removed: boolean }>;
     };
+    let falloPrincipal: unknown;
     try {
       await irDirectorio();
       await page.getByRole('button', { name: /Nueva matrícula/i }).click();
@@ -2388,7 +2389,7 @@ test.describe('Pruebas funcionales del ERP Consorcio Deportivo', () => {
       await page.locator('#m_cmen').fill('90');
       await page.locator('#m_mes').fill('1');
       await page.locator('#m_pag').fill('100');
-      await guardarMatriculaConfirmada();
+      await test.step('Confirmar escritura real de la matrícula', guardarMatriculaConfirmada);
       await expect(page.locator('#toast')).toContainText('Matrícula guardada');
       await expect(page.locator('#mod button[data-f="cl"]')).toBeVisible();
       await cerrarDialogoResidual();
@@ -2398,32 +2399,41 @@ test.describe('Pruebas funcionales del ERP Consorcio Deportivo', () => {
         return api.obtenerContextoRpcQA();
       });
       const headers = { apikey: contexto.apikey, Authorization: 'Bearer ' + contexto.accessToken };
-      const alumno = await page.request.get(contexto.url + '/rest/v1/alumnos?select=id&dni=eq.' + dni, { headers });
+      const alumno = await page.request.get(contexto.url + '/rest/v1/alumnos?select=id&dni=eq.' + dni, { headers, timeout: 12000 });
       expect(alumno.status()).toBe(200);
       const alumnos = await alumno.json();
       expect(alumnos).toHaveLength(1);
-      const cuota = await page.request.get(contexto.url + '/rest/v1/cronograma_cuotas?alumno_id=eq.' + alumnos[0].id, { headers });
+      const cuota = await page.request.get(contexto.url + '/rest/v1/cronograma_cuotas?alumno_id=eq.' + alumnos[0].id, { headers, timeout: 12000 });
       expect(cuota.status()).toBe(200);
       const filas = await cuota.json();
       expect(filas).toHaveLength(1);
       expect(filas[0]).toMatchObject({ estado: 'Parcial' });
       expect([Number(filas[0].monto), Number(filas[0].monto_abonado), Number(filas[0].saldo_pendiente)]).toEqual([90, 50, 40]);
 
-      await page.reload({ waitUntil: 'domcontentloaded' });
-      await expect(page.getByText('Alumnos activos')).toBeVisible();
-      await irDirectorio();
+      await test.step('Volver a cargar el lote persistido y abrir la ficha', async () => {
+        await page.goto(url!, { waitUntil: 'domcontentloaded', timeout: 12000 });
+        await expect(page.getByText('Alumnos activos')).toBeVisible({ timeout: 12000 });
+        await irDirectorio();
+      });
       await page.locator('#dt tr').filter({ hasText: dni }).getByRole('button', { name: 'Abrir', exact: true }).click({ timeout: 10000 });
       const fila = page.locator('#cron_t table tr').nth(1);
       await expect(fila.locator('td').nth(2)).toContainText('90');
       await expect(fila.locator('td').nth(3)).toContainText('50');
       await expect(fila.locator('td').nth(4)).toContainText('40');
       await expect(fila.locator('td').nth(5)).toHaveText('Parcial');
+    } catch (error) {
+      falloPrincipal = error;
+      throw error;
     } finally {
-      const limpieza = await page.evaluate(async (dniPrueba) => {
+      const limpieza = page.evaluate(async (dniPrueba) => {
         const api = (window as unknown as { __ERP_QA_PERSISTENCIA__: HerramientaQA }).__ERP_QA_PERSISTENCIA__;
         return api.cleanupMatricula(dniPrueba);
       }, dni);
-      expect(limpieza.removed).toBeTruthy();
+      if (!falloPrincipal) {
+        expect((await limpieza).removed).toBeTruthy();
+      } else {
+        await limpieza.catch((error) => console.error('También falló la limpieza de la matrícula temporal:', error));
+      }
     }
   });
 
