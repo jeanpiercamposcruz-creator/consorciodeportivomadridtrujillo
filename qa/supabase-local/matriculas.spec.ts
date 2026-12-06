@@ -120,6 +120,26 @@ test('persiste matrícula, abonos en dos sedes y reversos auditables al recargar
   expect(alterar.status()).toBe(400);
   expect((await alterar.json()).code).toBe('23514');
   expect(await leer(cajaRuta)).toEqual(caja);
+
+  const obsoleto = await request.post(supabase + '/rest/v1/rpc/erp_persistir_lote', {
+    headers,
+    data: { p_payload: [{
+      name: 'alumnos', insert: [], delete: [],
+      update: [{
+        id: alumno.id,
+        __expected_finanzas: { monto_pagado: 120, costo_matricula: 50, costo_mensualidad: 90, meses: 2 },
+        monto_pagado: 120,
+      }],
+    }] },
+  });
+  expect(await obsoleto.json()).toMatchObject({
+    code: '40001',
+    message: expect.stringContaining('modificada en otra sesión'),
+  });
+  expect(obsoleto.ok()).toBe(false);
+  expect(await leer(cajaRuta)).toEqual(caja);
+  expect(await leer('cronograma_cuotas?alumno_id=eq.' + id + '&order=numero_cuota')).toEqual(cuotas);
+  expect(await leer('alumnos?id=eq.' + id + '&select=monto_pagado')).toEqual([{ monto_pagado: 60 }]);
   await page.reload();
   await abrirFicha();
   await expect(page.locator('#m_pag')).toHaveValue('60');

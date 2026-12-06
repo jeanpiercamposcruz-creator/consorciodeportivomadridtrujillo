@@ -1226,7 +1226,6 @@ test.describe.serial('Pruebas funcionales del ERP Consorcio Deportivo', () => {
         await page.getByRole('button', { name: 'Registrar venta', exact: true }).click();
         await expect(page.locator('#toast')).toContainText('No se pudo guardar');
         expect(intentos).toBe(1);
-        if (local) expect(rechazoReal).toBe(true);
         await expect(page.locator('#toast')).not.toContainText('Venta registrada');
 
         const estado = await page.evaluate(async (idPrueba) => {
@@ -2325,8 +2324,8 @@ test.describe.serial('Pruebas funcionales del ERP Consorcio Deportivo', () => {
         timeout: 15000,
         headers,
       });
-      expect(respuesta.status()).toBe(409);
-      expect(await respuesta.text()).toMatch(/23514|inmutables|reversión/i);
+      expect(respuesta.status()).toBe(400);
+      expect(await respuesta.json()).toMatchObject({ code: '23514', message: expect.stringMatching(/inmutables|reversión/i) });
 
       const verificacion = await page.request.get(ruta + '&select=id,monto', { headers, timeout: 15000 });
       expect(verificacion.status()).toBe(200);
@@ -2681,6 +2680,7 @@ test.describe.serial('Pruebas funcionales del ERP Consorcio Deportivo', () => {
         await expect(page.locator('#toast')).toContainText('No se pudo guardar');
         console.log('[QA-MATRICULA-RECHAZO] rechazo mostrado en UI');
         expect(intentos).toBe(1);
+        if (local) expect(rechazoReal).toBe(true);
         await expect(page.locator('#toast')).not.toContainText('Matrícula guardada');
 
         const filas = await page.evaluate(async (dniPrueba) => {
