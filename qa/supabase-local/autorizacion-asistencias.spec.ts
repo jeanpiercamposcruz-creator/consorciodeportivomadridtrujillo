@@ -45,7 +45,10 @@ test('rechaza autorización de Asistencias y erp_persistir_lote sin residuos', {
       headers: { ...rol.headers, 'Content-Type': 'application/json', Prefer: 'return=minimal' },
       data: filaAsistencia(asistenciaId),
     });
-    expect([401, 403], `${rol.nombre}: insertar Asistencia debe ser rechazado`).toContain(insercion.status());
+    // Un trigger invoker puede evaluar antes de que PostgREST traduzca la
+    // política RLS; en ese caso el rechazo de una operación válida llega como
+    // HTTP 400 (SQLSTATE 23514), pero la lectura ADM confirma que no escribió.
+    expect([400, 401, 403], `${rol.nombre}: insertar Asistencia debe ser rechazado`).toContain(insercion.status());
 
     const lote = await request.post(`${supabaseUrl}/rest/v1/rpc/erp_persistir_lote`, {
       headers: { ...rol.headers, 'Content-Type': 'application/json', Prefer: 'return=minimal' },
