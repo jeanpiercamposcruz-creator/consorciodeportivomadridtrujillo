@@ -47,6 +47,7 @@ try {
   await pool.query(migration(fix));
   await pool.query("UPDATE alumnos SET estado = 'Inactivo' WHERE id = 'activo'; UPDATE horarios SET estado = 'Inactivo' WHERE id = 'vigente';");
   await pool.query("UPDATE asistencias SET asistio = false WHERE id = 'historico'");
+  await pool.query('TRUNCATE asistencias');
   await pool.query("UPDATE alumnos SET estado = 'Activo' WHERE id = 'activo'; UPDATE horarios SET estado = 'Activo' WHERE id = 'vigente';");
   await insert('valida', 'activo', 'vigente');
   await rejects(insert('inactivo-rechazado', 'inactivo', 'vigente'), 'No se puede tomar asistencia a un alumno inactivo.');
