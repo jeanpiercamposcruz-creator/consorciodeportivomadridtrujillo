@@ -309,3 +309,34 @@ En cada sesión:
 - Se revisaron bucles y temporizadores de `public/app`, Edge Functions, workflows y migraciones. Se encontraron dos sondeos de red periódicos, ambos capaces de iniciar una lectura antes de terminar la anterior. El de pre-registro también se ejecutaba en pestañas ocultas. Los restantes temporizadores revisados corresponden a UI, cámara, inactividad, límites de pruebas o reintentos acotados. No se encontraron suscripciones Realtime ni workflows con horario en el repositorio. En SQL no aparecieron las extensiones `pg_cron` y `pg_net` ni las tablas `cron.job` y `net.http_request_queue` en la base de la aplicación, aunque sus workers aparecen en espera. No hubo slots de replicación activos. No se identificó un proceso programado del ERP que explique el volumen.
 - El historial de PostgREST de la ventana consultada mostró 9.006 eventos PGRST003 y 36 PGRST002. Las últimas entradas visibles de PostgREST y Auth fueron a las 03:40:24 y 03:38:41 (Lima). Las sondas actuales siguen dando 521 en `/auth/v1/health` y en el catálogo público de Data API, incluso sin pasar por el navegador. Junto con la respuesta de PostgreSQL por administración, esto localiza el fallo actual en la ruta a los servicios gestionados de API, sin identificar su causa interna. No se reiniciaron servicios, no se alteraron parámetros de PostgreSQL y no se restablecieron contadores. El canal conectado no ofrece acceso al proceso o al host de Auth/PostgREST para inspeccionar su estado o restaurarlos individualmente.
 - Mitigación del cliente: sincronización de versión y contador de pre-registros comparten una política de sondeo que espera a que termine la lectura anterior, omite pestañas ocultas y guardados en curso, y aumenta la espera con jitter hasta cinco minutos si la lectura falla. Se evita el reintento transitorio inmediato de esos dos sondeos. Se conservan las reglas ADM y la política de escrituras. La regresión de Chromium comprobó serialización, espera y recuperación tras fallo y pausa en pestaña oculta. 16/16 pruebas locales pasaron, además de build, TypeScript y verificación de módulos. Esta corrección reduce la presión de clientes actualizados y no acredita la recuperación de Supabase.
+
+## Integración alternativa con Supabase CLI y Docker — 2026-12-06
+
+- Viabilidad verificada en [GitHub Actions, run 47650539517](https://github.com/jeanpiercamposcruz-creator/consorciodeportivomadridtrujillo/actions/runs/47650539517), commit `6a89f36`, job `146085332818`. El runner ejecutó el workflow `Integración Supabase local` con CLI 2.85.0 y Docker, aplicó 103 archivos (esquema inicial local y las 102 migraciones existentes) y compiló el ERP. Playwright terminó con **1 prueba funcional aprobada**. El arranque en Cloud quedó limitado por espacio durante la extracción de PostgreSQL con el driver VFS. Docker Hub resolvió el 403 del registro predeterminado.
+- El caso realizó login real en GoTrue con una cuenta ADM sintética. Desde el ERP guardó una matrícula con S/70 en la sede A, cambió de sede y registró S/50 en la sede B. PostgREST rechazó con `23514` un reverso directo en la sede incorrecta. La reducción a S/60 generó egresos vinculados de S/50 en la sede B y S/10 en la sede A, conservó ambos ingresos originales y dejó las cuotas en S/10 abonados y S/80 pendientes, y S/0 abonados y S/90 pendientes, respectivamente. La prueba confirmó la inmutabilidad por API, recargó el ERP y volvió a leer S/60 en la ficha. No se interceptaron solicitudes de persistencia.
+### Integración local de Matrículas, Cuotas y Caja
+
+El workflow **Integración Supabase local** arranca PostgreSQL, GoTrue, PostgREST, Kong y Storage con Supabase CLI 2.85.0 y Docker en un runner Linux. Las credenciales del proyecto alojado no intervienen. El navegador inicia sesión con una cuenta ADM sintética y usa las rutas normales del ERP. Las aserciones de persistencia consultan PostgREST con el token ADM real.
+
+#### Reproducir en una máquina con Docker
+
+Instalar Supabase CLI 2.85.0, Node.js 22 o compatible y disponer de espacio para las imágenes y sus capas descomprimidas. Dejar libres los puertos 54321, 54322 y 3102.
+
+```sh
+npm ci
+npx playwright install --with-deps chromium
+qa/supabase-local/run.sh
+```
+
+El script crea un proyecto CLI temporal con un nombre único. Aplica el esquema inicial, todas las migraciones del repositorio en orden y el seed. Crea la cuenta mediante la API administrativa de GoTrue y asigna el perfil ADM en la base local. El navegador recibe únicamente la clave pública y las credenciales efímeras de esa cuenta. Al terminar se retiran los contenedores y volúmenes propios de la ejecución. No se ejecutan comandos de enlace, reset remoto ni publicación de migraciones.
+
+#### Diferencias frente a QA alojado
+
+| Aspecto | Integración local |
+| --- | --- |
+| Esquema inicial | Las primeras migraciones del repo son incrementales. `baseline.sql` reconstruye las tablas y dependencias iniciales a partir de metadatos de QA. Vive fuera de `supabase/migrations` y se antepone solo en el directorio temporal. |
+| Datos | Dos sedes, un deporte, dos horarios y un ADM sintéticos. No hay datos personales, matrículas históricas ni cuentas copiadas. |
+| Servicios | PostgreSQL 17, GoTrue, PostgREST, Kong y Storage locales. Se excluyen Studio, Realtime, Edge Runtime, analítica, correo y pooler. El caso comprueba Auth, RLS y persistencia real, sin cubrir esos servicios excluidos. |
+| Paridad | La versión menor de PostgreSQL, el gateway, TLS, la topología, las cuotas de recursos y los datos no reproducen el proyecto alojado. La validación final de persistencia y resiliencia en QA alojado sigue pendiente. |
+
+El caso funcional crea una matrícula con pago inicial, registra un segundo pago en otra sede, rechaza un reverso directo mal imputado y reduce el acumulado desde el ERP. Contrasta las dos cuotas y las cuatro operaciones de Caja por PostgREST, verifica la inmutabilidad de los ingresos y vuelve a abrir la ficha después de recargar.
