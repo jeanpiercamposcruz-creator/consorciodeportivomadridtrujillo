@@ -1375,7 +1375,13 @@ if (QA_PERSISTENCIA) {
           throw new Error("Existe una reversión de campo sin ingreso original.");
         }
 
-        if (recargar) await pull();
+        if (recargar) {
+          // El test puede insertar el ingreso directamente por REST (p. ej. la
+          // carrera concurrente). En ese caso, consume la reserva de ID del
+          // ingreso UI si el movimiento elegido ya quedó persistido.
+          if (window.__ERP_QA_NEXT_CAJA_ID__ === currentId) delete window.__ERP_QA_NEXT_CAJA_ID__;
+          await pull();
+        }
         const restaurada = S.asis.find((x) => x._id === datos.asistenciaId);
         const movimientosRestaurados = S.caja.filter((x) => x.d === datos.alumnoId && x.f === datos.fecha &&
           (x.k === base || String(x.k || "").startsWith(base + "|") ||
