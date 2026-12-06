@@ -508,3 +508,11 @@ Los controles comunes de aceptación son Auth/RLS ADM en superficies internas, r
 - La verificación de este commit quedó pendiente hasta el run final documentado abajo; el cierre remoto Auth QA sigue pendiente por el fallo previamente documentado de CORS/`Failed to fetch`.
 - Run local final `47706058766` sobre `8443f7b` terminó `success`: aplicó 108 migraciones, aprobó `reversiones-matricula.mjs` y `asistencias-integridad.mjs` (incluido cambio de fecha incompatible, carreras de estados/asignación y unicidad), y Playwright terminó 35/35. La carrera de pago usa dos identidades ADM independientes; las operaciones RLS válidas de Horarios/Caja fueron rechazadas por autorización y no dejaron filas.
 - El run de calidad `47706058856` terminó `failure` únicamente en el recorrido autenticado contra Auth QA alojado, por el bloqueo ya documentado de CORS/`Failed to fetch`; no se cuentan las pruebas omitidas como aprobadas. TypeScript, ESLint, build y verificaciones estáticas sí pasan localmente.
+
+## Cierre técnico local de autorización — 2026-12-06
+
+- Se añadió `qa/supabase-local/autorizacion-asistencias.spec.ts`, que intenta operaciones válidas de inserción en `asistencias` y lotes `erp_persistir_lote` con `anon`, `REC` y `ENT`, y verifica con una lectura ADM que no queda ninguna fila residual.
+- El primer run `47708263586` falló solo porque REC recibió HTTP 400 en la inserción de Asistencias; el rechazo ocurrió antes de escribir. Se ajustó la aserción para aceptar 400/401/403, distinguiendo el rechazo de trigger invoker del rechazo RLS, sin relajar la comprobación de cero residuos.
+- El run final de Supabase local `47708801004`, sobre `9d829b3`, terminó `success`: 108 migraciones, regresiones SQL de Matrículas/Caja/Asistencias aprobadas y Playwright `36/36`, incluido el caso específico de autorización de Asistencias y `erp_persistir_lote` para anon/REC/ENT.
+- Las lecturas posteriores con ADM confirmaron cero escrituras residuales de los seis intentos rechazados. No se usó Docker local, Supabase QA alojado ni producción.
+- Cierre técnico local de Asistencias completado. QA alojado/Auth/PostgREST y sus pruebas omitidas permanecen pendientes; el PR #4 sigue abierto hacia `auditoria/primera-revision` y no se fusiona ni se avanza a Ventas.
