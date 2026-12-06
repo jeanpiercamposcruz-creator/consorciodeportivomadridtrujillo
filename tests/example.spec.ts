@@ -117,6 +117,16 @@ test.describe('Pruebas funcionales del ERP Consorcio Deportivo', () => {
     await expect(encabezado).toBeVisible({ timeout: 10000 });
   };
 
+  const guardarMatriculaConfirmada = async () => {
+    const [respuesta] = await Promise.all([
+      page.waitForResponse((r) =>
+        new URL(r.url()).pathname === '/rest/v1/rpc/erp_persistir_lote' &&
+        r.request().method() === 'POST', { timeout: 15000 }),
+      page.getByRole('button', { name: 'Guardar matrícula', exact: true }).click({ timeout: 10000 }),
+    ]);
+    expect(respuesta.ok(), await respuesta.text()).toBe(true);
+  };
+
   test.beforeEach(async () => {
     await cerrarDialogoResidual();
   });
@@ -2354,6 +2364,7 @@ test.describe('Pruebas funcionales del ERP Consorcio Deportivo', () => {
   });
 
   test('Persistir y recuperar monto_abonado y saldo_pendiente mediante el ERP y Supabase QA', { tag: '@matriculas' }, async () => {
+    test.setTimeout(60000);
     const dni = String(randomInt(10_000_000, 99_999_999));
     type HerramientaQA = {
       obtenerContextoRpcQA: () => { url: string; apikey: string; accessToken: string };
@@ -2366,6 +2377,10 @@ test.describe('Pruebas funcionales del ERP Consorcio Deportivo', () => {
       await page.locator('#m_ape').fill('Persistencia');
       await page.locator('#m_dni').fill(dni);
       await page.locator('#m_nac').fill('2014-06-15');
+      await page.locator('#m_sex').selectOption('M');
+      await page.locator('#m_mod').selectOption('Formativo');
+      await page.locator('#m_con').selectOption('Ninguna');
+      await page.locator('#m_est').selectOption('Activo');
       await page.locator('#m_dep').selectOption('DEP-FUT');
       await page.locator('#m_sed').selectOption('SED-CSJ');
       await page.locator('#m_hor').selectOption('HOR-0001');
@@ -2373,8 +2388,9 @@ test.describe('Pruebas funcionales del ERP Consorcio Deportivo', () => {
       await page.locator('#m_cmen').fill('90');
       await page.locator('#m_mes').fill('1');
       await page.locator('#m_pag').fill('100');
-      await page.getByRole('button', { name: 'Guardar matrícula', exact: true }).click();
+      await guardarMatriculaConfirmada();
       await expect(page.locator('#toast')).toContainText('Matrícula guardada');
+      await expect(page.locator('#mod button[data-f="cl"]')).toBeVisible();
       await cerrarDialogoResidual();
 
       const contexto = await page.evaluate(() => {
@@ -2393,9 +2409,10 @@ test.describe('Pruebas funcionales del ERP Consorcio Deportivo', () => {
       expect(filas[0]).toMatchObject({ estado: 'Parcial' });
       expect([Number(filas[0].monto), Number(filas[0].monto_abonado), Number(filas[0].saldo_pendiente)]).toEqual([90, 50, 40]);
 
-      await page.reload();
+      await page.reload({ waitUntil: 'domcontentloaded' });
+      await expect(page.getByText('Alumnos activos')).toBeVisible();
       await irDirectorio();
-      await page.locator('#dt tr').filter({ hasText: dni }).getByRole('button', { name: 'Abrir', exact: true }).click();
+      await page.locator('#dt tr').filter({ hasText: dni }).getByRole('button', { name: 'Abrir', exact: true }).click({ timeout: 10000 });
       const fila = page.locator('#cron_t table tr').nth(1);
       await expect(fila.locator('td').nth(2)).toContainText('90');
       await expect(fila.locator('td').nth(3)).toContainText('50');
@@ -2531,7 +2548,7 @@ test.describe('Pruebas funcionales del ERP Consorcio Deportivo', () => {
       // asociado al ingreso más reciente, sin modificar los dos ingresos originales.
       await page.locator('#m_hoy').fill('0');
       await page.locator('#m_pag').fill('90');
-      await page.getByRole('button', { name: 'Guardar matrícula', exact: true }).click();
+      await guardarMatriculaConfirmada();
       await expect(page.locator('#toast')).toContainText(/Matrícula (?:actualizada|guardada)/, { timeout: 20000 });
       console.log('[QA-MATRICULA-ABONOS] reducción a S/90 confirmada');
 
