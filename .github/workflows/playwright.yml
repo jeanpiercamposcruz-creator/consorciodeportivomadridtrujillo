@@ -162,6 +162,11 @@ jobs:
         if: steps.local_qa.outputs.ready == 'true' && github.ref == 'refs/heads/auditoria/primera-revision'
         run: |
           npx playwright test tests/financial-math.spec.ts tests/payment-today-field.spec.ts tests/session-roles.spec.ts
+          # Diagnóstico sin credenciales de usuario: comprobar origen y gateway antes del E2E.
+          for endpoint in auth/v1/health rest/v1/; do
+            status=$(curl --silent --show-error --max-time 20 --output /dev/null --write-out '%{http_code}' -H "apikey: $NEXT_PUBLIC_SUPABASE_ANON_KEY" -H 'Origin: http://127.0.0.1:3000' "$NEXT_PUBLIC_SUPABASE_URL/$endpoint") || status=000
+            echo "QA gateway $endpoint HTTP $status"
+          done
           npx playwright test tests/example.spec.ts --grep '@matriculas' --workers=1
         env:
           ERP_URL: http://127.0.0.1:3000
