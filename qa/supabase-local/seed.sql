@@ -8,6 +8,11 @@ INSERT INTO public.horarios (id, sede_id, deporte_id, categoria, hora_inicio, ho
   ('HOR-LOCAL-A', 'SED-LOCAL-A', 'DEP-LOCAL', extract(year FROM CURRENT_DATE)::int - 12, '16:00', '17:00', '1', 'Activo'),
   ('HOR-LOCAL-B', 'SED-LOCAL-B', 'DEP-LOCAL', extract(year FROM CURRENT_DATE)::int - 12, '16:00', '17:00', '1', 'Activo');
 
+-- El fixture de asistencia de campo requiere un horario de la fecha local actual.
+INSERT INTO public.horarios (id, sede_id, deporte_id, categoria, hora_inicio, hora_fin, dia_semana, estado)
+VALUES ('HOR-LOCAL-HOY', 'SED-LOCAL-A', 'DEP-LOCAL', extract(year FROM CURRENT_DATE)::int - 12,
+        '17:00', '18:00', extract(isodow FROM CURRENT_DATE)::int::text, 'Activo');
+
 -- Catálogo sintético equivalente a los identificadores usados por la batería compartida.
 INSERT INTO public.sedes (id, nombre, estado) VALUES
   ('SED-CSJ', 'Sede de integración', 'Activo'),

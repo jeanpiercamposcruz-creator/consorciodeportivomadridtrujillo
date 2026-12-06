@@ -1227,11 +1227,18 @@ if (QA_PERSISTENCIA) {
         if (U?.rol !== "ADM") throw new Error("La prueba de asistencia requiere una sesión administradora QA.");
         await sv;
         if (!SAVE_OK) throw new Error("Hay una escritura previa pendiente o fallida; no se crea el alumno temporal.");
+        const diaActual = {
+          Monday: 1, Tuesday: 2, Wednesday: 3, Thursday: 4,
+          Friday: 5, Saturday: 6, Sunday: 7,
+        }[new Intl.DateTimeFormat("en-US", {
+          weekday: "long", timeZone: "America/Lima",
+        }).format(new Date())];
         const horario = S.hor.find((h) =>
           h.est !== "Inactivo" && h.sede && h.dep && Number.isInteger(Number(h.cat)) &&
+          String(h.dia) === String(diaActual) &&
           S.sedes.some((s) => s.id === h.sede) && S.deportes.some((d) => d.id === h.dep)
         );
-        if (!horario) throw new Error("No hay un horario activo válido para crear el alumno temporal QA.");
+        if (!horario) throw new Error("No hay un horario activo de hoy para crear el alumno temporal QA.");
         const fecha = today();
         const alumnoId = "QA-ATT-" + crypto.randomUUID();
         let dni = "";
@@ -1368,7 +1375,13 @@ if (QA_PERSISTENCIA) {
           throw new Error("Existe una reversión de campo sin ingreso original.");
         }
 
-        if (recargar) await pull();
+        if (recargar) {
+          // El test puede insertar el ingreso directamente por REST (p. ej. la
+          // carrera concurrente). En ese caso, consume la reserva de ID del
+          // ingreso UI si el movimiento elegido ya quedó persistido.
+          if (window.__ERP_QA_NEXT_CAJA_ID__ === currentId) delete window.__ERP_QA_NEXT_CAJA_ID__;
+          await pull();
+        }
         const restaurada = S.asis.find((x) => x._id === datos.asistenciaId);
         const movimientosRestaurados = S.caja.filter((x) => x.d === datos.alumnoId && x.f === datos.fecha &&
           (x.k === base || String(x.k || "").startsWith(base + "|") ||
@@ -1412,7 +1425,7 @@ if (QA_PERSISTENCIA) {
           throw new Error("La cola de persistencia sigue activa; se pospone la limpieza para no competir con una escritura.");
         }
         if (!SAVE_OK) {
-          throw new Error("La última escritura falló; se conserva el fixture QA para una limpieza segura.");
+          throw new Error("La última escritura falló (" + (window.__ERP_QA_LAST_SAVE_ERROR__ || "sin detalle") + "; lote: " + JSON.stringify(window.__ERP_QA_LAST_PERSISTENCIA_DIAG__ || null) + "); se conserva el fixture QA para una limpieza segura.");
         }
 
         const asistenciaRuta = "/rest/v1/asistencias?id=eq." + encodeURIComponent(datos.asistenciaId);
