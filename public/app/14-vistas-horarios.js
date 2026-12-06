@@ -930,7 +930,7 @@ function saveKit() {
   } else {
     const qaId = window.__ERP_QA_NEXT_KIT_ID__;
     const id =
-      SB === "https://yiredilknlwbzwvwlqyx.supabase.co" &&
+      QA_PERSISTENCIA &&
       U?.rol === "ADM" &&
       /^QA-KIT-\d{13}$/.test(String(qaId || "")) &&
       !S.kits.some((x) => x._id === qaId)
