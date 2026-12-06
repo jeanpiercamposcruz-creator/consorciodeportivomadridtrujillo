@@ -106,7 +106,9 @@ test.describe('Pruebas funcionales del ERP Consorcio Deportivo', () => {
       if (await salir.isVisible().catch(() => false) && await salir.isEnabled()) {
         await salir.click();
       } else {
-        const acceso = page.locator('button[data-i="dir"][data-f="nav"]:visible').first();
+        const acceso = page.locator('button[data-i="dir"][data-f="nav"]:visible')
+          .or(page.getByRole('button', { name: 'Directorio de Alumnos', exact: true }).filter({ visible: true }))
+          .first();
         await expect(acceso).toBeVisible({ timeout: 10000 });
         await expect(acceso).toBeEnabled({ timeout: 10000 });
         await acceso.click();
