@@ -142,11 +142,11 @@ test.describe.serial('Pruebas funcionales del ERP Consorcio Deportivo', () => {
   });
 
 
-  test('Probar modulo de Alumnos activos', async () => {
+  test('Probar modulo de Alumnos activos', { tag: '@matriculas' }, async () => {
     await expect(page.getByText('Alumnos activos')).toBeVisible();
   });
 
-  test('Validar formulario de nueva matrícula sin guardar datos', async () => {
+  test('Validar formulario de nueva matrícula sin guardar datos', { tag: '@matriculas' }, async () => {
     // El inicio es el dashboard. Entramos al módulo Directorio de Alumnos desde su acceso directo.
     await irDirectorio();
     await expect(page.getByRole('heading', { name: 'Directorio de Alumnos', exact: true })).toBeVisible();
@@ -166,7 +166,7 @@ test.describe.serial('Pruebas funcionales del ERP Consorcio Deportivo', () => {
     await expect(page.getByRole('heading', { name: /Nueva matrícula/i })).toBeVisible();
   });
 
-  test('Persistir matrícula, distribución de abonos y Caja en Supabase QA', async () => {
+  test('Persistir matrícula, distribución de abonos y Caja en Supabase QA', { tag: '@matriculas' }, async () => {
     test.setTimeout(90000);
     const dni = String(randomInt(10_000_000, 99_999_999));
     type ResultadoMatriculaQA = {
@@ -269,7 +269,7 @@ test.describe.serial('Pruebas funcionales del ERP Consorcio Deportivo', () => {
     }
   });
 
-  test('Reservar identificadores de matrícula únicos bajo concurrencia en Supabase QA', async () => {
+  test('Reservar identificadores de matrícula únicos bajo concurrencia en Supabase QA', { tag: '@matriculas' }, async () => {
     type HerramientaIdsQA = {
       probarIdsMatriculaConcurrentes: () => Promise<{ ids: string[]; unique: number }>;
     };
@@ -287,7 +287,7 @@ test.describe.serial('Pruebas funcionales del ERP Consorcio Deportivo', () => {
     }
   });
 
-  test('Rechazar nombres inválidos sin guardar matrícula', async () => {
+  test('Rechazar nombres inválidos sin guardar matrícula', { tag: '@matriculas' }, async () => {
     await irDirectorio();
     await expect(page.getByRole('heading', { name: 'Directorio de Alumnos', exact: true })).toBeVisible();
     await page.getByRole('button', { name: /Nueva matrícula/i }).click();
@@ -306,7 +306,7 @@ test.describe.serial('Pruebas funcionales del ERP Consorcio Deportivo', () => {
   });
 
 
-  test('Rechazar fecha de nacimiento fuera de rango y monto de matrícula inválido', async () => {
+  test('Rechazar fecha de nacimiento fuera de rango y monto de matrícula inválido', { tag: '@matriculas' }, async () => {
     await irDirectorio();
     await expect(page.getByRole('heading', { name: 'Directorio de Alumnos', exact: true })).toBeVisible();
     await page.getByRole('button', { name: /Nueva matrícula/i }).click();
@@ -337,7 +337,7 @@ test.describe.serial('Pruebas funcionales del ERP Consorcio Deportivo', () => {
     await expect(page.getByRole('heading', { name: 'Directorio de Alumnos', exact: true })).toBeVisible();
   });
 
-  test('Rechazar DNI duplicado sin guardar matrícula', async () => {
+  test('Rechazar DNI duplicado sin guardar matrícula', { tag: '@matriculas' }, async () => {
     await irDirectorio();
     await expect(page.getByRole('heading', { name: 'Directorio de Alumnos', exact: true })).toBeVisible();
 
@@ -369,7 +369,7 @@ test.describe.serial('Pruebas funcionales del ERP Consorcio Deportivo', () => {
     await expect(page.getByRole('heading', { name: 'Directorio de Alumnos', exact: true })).toBeVisible();
   });
 
-  test('Filtrar alumnos por estado y restablecer filtros', async () => {
+  test('Filtrar alumnos por estado y restablecer filtros', { tag: '@matriculas' }, async () => {
     await irDirectorio();
     await expect(page.getByRole('heading', { name: 'Directorio de Alumnos', exact: true })).toBeVisible();
 
@@ -389,7 +389,7 @@ test.describe.serial('Pruebas funcionales del ERP Consorcio Deportivo', () => {
     await expect(filas).toHaveCount(cantidadInicial);
   });
 
-  test('Buscar alumnos sin modificar registros', async () => {
+  test('Buscar alumnos sin modificar registros', { tag: '@matriculas' }, async () => {
     // Volvemos al directorio desde el menú lateral; la búsqueda solo filtra la vista.
     await irDirectorio();
     await expect(page.getByRole('heading', { name: 'Directorio de Alumnos', exact: true })).toBeVisible();
@@ -417,7 +417,7 @@ test.describe.serial('Pruebas funcionales del ERP Consorcio Deportivo', () => {
     await expect(page.getByLabel('Estado')).toBeVisible();
   });
 
-  test('Abrir ficha de alumno y cancelar sin guardar cambios', async () => {
+  test('Abrir ficha de alumno y cancelar sin guardar cambios', { tag: '@matriculas' }, async () => {
     const encabezadoDirectorio = page.getByRole('heading', { name: 'Directorio de Alumnos', exact: true });
     if (!(await encabezadoDirectorio.isVisible())) {
       await irDirectorio();
@@ -1321,7 +1321,7 @@ test.describe.serial('Pruebas funcionales del ERP Consorcio Deportivo', () => {
   });
 
 
-  test('Revertir todas las tablas cuando falla una escritura del lote ERP', async () => {
+  test('Revertir todas las tablas cuando falla una escritura del lote ERP', { tag: '@matriculas' }, async () => {
     type HerramientaAtomica = {
       probarRollbackLote: () => Promise<{ rejected: boolean; rollback: boolean; residual: number }>;
     };
@@ -1636,7 +1636,7 @@ test.describe.serial('Pruebas funcionales del ERP Consorcio Deportivo', () => {
     await expect(page.getByRole('heading', { name: /Nueva matrícula/i })).toBeVisible();
   });
 
-  test('Abrir directamente Matrículas y Alumnos y revisar formulario sin guardar', async () => {
+  test('Abrir directamente Matrículas y Alumnos y revisar formulario sin guardar', { tag: '@matriculas' }, async () => {
     await page.getByText('Matrículas y Alumnos', { exact: true }).first().click();
     await expect(page.getByRole('heading', { name: 'Matrículas y Alumnos', exact: true })).toBeVisible();
     await expect(page.getByRole('heading', { name: /Nueva matrícula/ })).toBeVisible();
@@ -1803,7 +1803,7 @@ test.describe.serial('Pruebas funcionales del ERP Consorcio Deportivo', () => {
   });
 
 
-  test('Verificar importes y estados del cronograma frente a matrícula y pagos', async () => {
+  test('Verificar importes y estados del cronograma frente a matrícula y pagos', { tag: '@matriculas' }, async () => {
     await page.getByText('Directorio de Alumnos', { exact: true }).first().click();
     await expect(page.getByRole('heading', { name: 'Directorio de Alumnos', exact: true })).toBeVisible();
 
@@ -1869,7 +1869,7 @@ test.describe.serial('Pruebas funcionales del ERP Consorcio Deportivo', () => {
     await expect(page.getByRole('heading', { name: 'Directorio de Alumnos', exact: true })).toBeVisible();
   });
 
-  test('Distribuir abonos parciales primero a matrícula y luego a cuotas sin guardar', async () => {
+  test('Distribuir abonos parciales primero a matrícula y luego a cuotas sin guardar', { tag: '@matriculas' }, async () => {
     await page.getByText('Directorio de Alumnos', { exact: true }).first().click();
     await expect(page.getByRole('heading', { name: 'Directorio de Alumnos', exact: true })).toBeVisible();
     const primeraFila = page.locator('#dt table tr').nth(1);
@@ -1900,7 +1900,7 @@ test.describe.serial('Pruebas funcionales del ERP Consorcio Deportivo', () => {
     await page.getByRole('button', { name: 'Cancelar', exact: true }).click();
   });
 
-  test('Calcular reversiones parciales LIFO (último ingreso primero) sin mutar ingresos ni exceder el saldo original', async () => {
+  test('Calcular reversiones parciales LIFO (último ingreso primero) sin mutar ingresos ni exceder el saldo original', { tag: '@matriculas' }, async () => {
     const resultado = await page.evaluate(() => {
       type Movimiento = { _id?: string; d: string; t: string; c: string; m: number; k?: string };
       const fn = (window as unknown as {
@@ -1943,7 +1943,7 @@ test.describe.serial('Pruebas funcionales del ERP Consorcio Deportivo', () => {
 
 
 
-  test('Registrar trazabilidad de cada abono por matrícula y cuota en orden', async () => {
+  test('Registrar trazabilidad de cada abono por matrícula y cuota en orden', { tag: '@matriculas' }, async () => {
     const resultado = await page.evaluate(() => {
       const fn = (window as unknown as {
         distribuirAbonoMatricula: (cm: number, cmen: number, meses: number, desde: number, hasta: number) =>
@@ -1976,7 +1976,7 @@ test.describe.serial('Pruebas funcionales del ERP Consorcio Deportivo', () => {
   });
 
 
-  test('Reconocer ingresos con aplicación codificada y mostrar su trazabilidad en Caja', async () => {
+  test('Reconocer ingresos con aplicación codificada y mostrar su trazabilidad en Caja', { tag: '@matriculas' }, async () => {
     const resultado = await page.evaluate(() => {
       const cajaAuditoriaFn = (window as unknown as {
         cajaAuditoria: (movimiento: { k: string }) => string;
@@ -2010,7 +2010,7 @@ test.describe.serial('Pruebas funcionales del ERP Consorcio Deportivo', () => {
     expect(resultado.reversa).toEqual([{ originalId: 'ingreso-auditado', monto: 25 }]);
   });
 
-  test('Completar una matrícula con pago inicial y conciliar ficha, cuotas y Caja en Supabase QA', async () => {
+  test('Completar una matrícula con pago inicial y conciliar ficha, cuotas y Caja en Supabase QA', { tag: '@matriculas' }, async () => {
     const dni = String(randomInt(10_000_000, 99_999_999));
     type Cuota = { numero_cuota: number; monto: string | number; monto_abonado: string | number; saldo_pendiente: string | number; estado: string };
     type Resultado = {
@@ -2317,7 +2317,7 @@ test.describe.serial('Pruebas funcionales del ERP Consorcio Deportivo', () => {
   });
 
 
-  test('Persistir y recuperar el ingreso de matrícula y su distribución en Caja desde Supabase QA', async () => {
+  test('Persistir y recuperar el ingreso de matrícula y su distribución en Caja desde Supabase QA', { tag: '@matriculas' }, async () => {
     const id = 'QA-PERSIST-CAJA-' + randomUUID();
     type Tramo = { destino: string; cuota: number; monto: number };
     type Resultado = {
@@ -2361,7 +2361,7 @@ test.describe.serial('Pruebas funcionales del ERP Consorcio Deportivo', () => {
     }
   });
 
-  test('Bloquear modificaciones directas de movimientos ya registrados en Caja', async () => {
+  test('Bloquear modificaciones directas de movimientos ya registrados en Caja', { tag: '@matriculas' }, async () => {
     const id = 'QA-PERSIST-CAJA-' + randomUUID();
     type Contexto = { url: string; apikey: string; accessToken: string };
     type HerramientaQA = {
@@ -2410,7 +2410,7 @@ test.describe.serial('Pruebas funcionales del ERP Consorcio Deportivo', () => {
     }
   });
 
-  test('Persistir y recuperar monto_abonado y saldo_pendiente mediante el ERP y Supabase QA', async () => {
+  test('Persistir y recuperar monto_abonado y saldo_pendiente mediante el ERP y Supabase QA', { tag: '@matriculas' }, async () => {
     const id = 'QA-PERSIST-CUOTA-' + randomUUID();
     type Resultado = {
       database: { monto: string | number; monto_abonado: string | number; saldo_pendiente: string | number; estado: string };
@@ -2446,7 +2446,7 @@ test.describe.serial('Pruebas funcionales del ERP Consorcio Deportivo', () => {
   });
 
 
-  test('Rechazar matrícula con horario de otra sede o deporte antes de persistir', async () => {
+  test('Rechazar matrícula con horario de otra sede o deporte antes de persistir', { tag: '@matriculas' }, async () => {
     await page.getByText('Matrículas y Alumnos', { exact: true }).first().click();
     await expect(page.getByRole('heading', { name: 'Matrículas y Alumnos', exact: true })).toBeVisible();
     await expect(page.getByRole('heading', { name: /Nueva matrícula/i })).toBeVisible();
@@ -2493,7 +2493,7 @@ test.describe.serial('Pruebas funcionales del ERP Consorcio Deportivo', () => {
 
 
 
-  test('Persistir dos abonos sucesivos y una reducción con reversión vinculada en Caja QA', async () => {
+  test('Persistir dos abonos sucesivos y una reducción con reversión vinculada en Caja QA', { tag: '@matriculas' }, async () => {
     test.setTimeout(120000);
     const dni = String(randomInt(10_000_000, 99_999_999));
     type Contexto = { url: string; apikey: string; accessToken: string };
@@ -2656,7 +2656,7 @@ test.describe.serial('Pruebas funcionales del ERP Consorcio Deportivo', () => {
   });
 
 
-  test('No mostrar éxito ni conservar matrícula si Supabase rechaza la persistencia', async () => {
+  test('No mostrar éxito ni conservar matrícula si Supabase rechaza la persistencia', { tag: '@matriculas' }, async () => {
     test.setTimeout(120000);
     const dni = String(randomInt(10_000_000, 99_999_999));
     type HerramientaQA = {
@@ -2766,7 +2766,7 @@ test.describe.serial('Pruebas funcionales del ERP Consorcio Deportivo', () => {
 
   // Se ejecuta al final: una latencia transitoria de la RPC no debe impedir
   // que se ejecuten antes las pruebas financieras de matrícula y Caja.
-  test('Rechazar actualizaciones de alumnos desde clientes sin snapshot financiero', async () => {
+  test('Rechazar actualizaciones de alumnos desde clientes sin snapshot financiero', { tag: '@matriculas' }, async () => {
     test.setTimeout(120000);
     type ContextoSnapshotQA = {
       obtenerContextoRpcQA: () => { url: string; apikey: string; accessToken: string };
