@@ -60,6 +60,7 @@ try {
   await rejects(pool.query("INSERT INTO asistencias (id, fecha, tipo, personal_id, horario_id) VALUES ('personal-inactivo', CURRENT_DATE, 'P', 'ent-inactivo', 'vigente')"), 'El personal activo debe estar asignado a un horario activo que coincida con la fecha.');
   await rejects(pool.query("INSERT INTO asistencias (id, fecha, tipo, personal_id, horario_id) VALUES ('rol-invalido', CURRENT_DATE, 'P', 'no-entrenador', 'vigente')"), 'El personal activo debe estar asignado a un horario activo que coincida con la fecha.');
   await rejects(pool.query("INSERT INTO asistencias (id, fecha, tipo, personal_id, horario_id) VALUES ('asignacion-ausente', CURRENT_DATE, 'P', 'ent-activo', 'pausado')"), 'El personal activo debe estar asignado a un horario activo que coincida con la fecha.');
+  await pool.query('TRUNCATE asistencias');
 
   // El trigger toma FOR SHARE sobre alumno y horario: la desactivación espera
   // a que la asistencia confirmada termine, y una asistencia posterior a la
