@@ -526,3 +526,12 @@ Los controles comunes de aceptación son Auth/RLS ADM en superficies internas, r
 - Bitácora actualizada antes de la fusión. Pendientes: certificación alojada/Auth/PostgREST y pruebas remotas omitidas. Siguiente módulo listo para planificación, pero no iniciado: Ventas de Indumentaria.
 
 - PR #4 fusionado ordinariamente hacia `auditoria/primera-revision` como `192cd679b3ecec70a6e290cdd6dcda74cfad446e`, sin modificar `main` ni producción. El workflow post-fusión `47715067513` terminó `success` sobre la rama integrada: 108 migraciones y Playwright `36/36`. La certificación de QA alojado/Auth/PostgREST continúa pendiente; siguiente módulo listo para planificación: Ventas de Indumentaria, aún no iniciado.
+
+## Ronda 1 Codex — Ventas de Indumentaria — 2026-12-06
+
+- Se creó `auditoria/codex-indumentaria` desde `auditoria/primera-revision` (`ee2a3b1`), sin tocar `main`, producción ni QA alojado.
+- Reproducción SQL añadida en `tests/sql/indumentaria-integridad.mjs`: el trigger anterior aceptaba dos ventas activas con el mismo número para el mismo alumno; también se cubren RLS exclusivo ADM, talla inválida, fecha de entrega anterior y dos inserciones ADM concurrentes.
+- Causa corregida en `supabase/migrations/20261206200000_endurecer_ventas_indumentaria.sql`: se elimina la exclusión del mismo alumno al comprobar números competitivos y se agregan checks SQL de prenda, talla y rango de fechas como `NOT VALID` para no reescribir legacy. El advisory lock existente serializa la concurrencia.
+- El modelo actual no contiene tabla ni columnas de stock por producto/talla; no se inventó una regla de inventario ni se pudo certificar stock. Queda pendiente definir catálogo, existencias, movimientos y política de reservas antes de implementarlo.
+- `npm run lint` y `node --check tests/sql/indumentaria-integridad.mjs` pasan; lint mantiene 265 warnings preexistentes y 0 errores. La integración real Supabase local queda pendiente del workflow GitHub Actions; QA alojado/Auth continúa pendiente.
+- Próximo subflujo: anulaciones/reversiones de ventas de indumentaria, incluyendo doble anulación y conciliación de Caja.

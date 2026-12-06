@@ -85,6 +85,10 @@ docker exec "supabase_db_$project" psql -U postgres -d erp_reversiones_test -v O
 NODE_PATH="$stack/sql-deps/node_modules" \
   ERP_SQL_TEST_URL=postgresql://postgres:postgres@127.0.0.1:54322/erp_reversiones_test \
   node "$root/tests/sql/asistencias-integridad.mjs"
+docker exec "supabase_db_$project" createdb -U postgres indumentaria_integridad_test
+NODE_PATH="$stack/sql-deps/node_modules" \
+  ERP_SQL_TEST_URL=postgresql://postgres:postgres@127.0.0.1:54322/indumentaria_integridad_test \
+  node "$root/tests/sql/indumentaria-integridad.mjs"
 
 cd "$root"
 npm run build
