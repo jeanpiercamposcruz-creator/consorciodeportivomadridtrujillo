@@ -209,7 +209,11 @@ let SEED_ROWS = null;
 function loadCtx(mock) {
   const nodes = { "#app": el("app"), "#mod": el("mod"), "#toast": el("toast"), "#bgv": el("bgv") };
   const fields = {};
-  const store = (m) => ({ getItem: (k) => (m.has(k) ? m.get(k) : null), setItem: (k, v) => m.set(k, String(v)), removeItem: (k) => m.delete(k) });
+  const store = () => Object.create({
+    getItem(k) { return Object.hasOwn(this, k) ? this[k] : null; },
+    setItem(k, value) { this[k] = String(value); },
+    removeItem(k) { delete this[k]; },
+  });
   const intervals = [];
   const errs = [];
   const g = {
@@ -224,7 +228,7 @@ function loadCtx(mock) {
     navigator: { vibrate() {}, clipboard: { writeText: async () => {} } },
     location: { hash: "", href: "http://localhost:3000/" },
     innerWidth: 1280, innerHeight: 800, matchMedia: () => ({ matches: false, addEventListener() {} }),
-    sessionStorage: store(new Map()), localStorage: store(new Map()), confirm: () => true,
+    sessionStorage: store(), localStorage: store(), confirm: () => true,
     fetch: (u, o) => mock.fetch(u, o),
     console: { log() {}, warn() {}, error: (...a) => errs.push(a.map(String).join(" ")) },
   };

@@ -1045,9 +1045,19 @@ const movimientosVisiblesCaja = (sede) => S.caja.filter(
 const origenReversionManual = "reversion-manual:";
 let cajaOriginalId = "";
 
-const claveCajaPendiente = () => "erp.caja." + UID;
-function cajaPendiente() {
-  return JSON.parse(sessionStorage.getItem(claveCajaPendiente()) || "null");
+const claveCajaSesion = () => "erp.caja." + UID;
+const prefijoCajaPendiente = () => `erp.caja.pendiente.${SB}.${UID}.`;
+function cajaPendiente(id) {
+  try {
+    const prefijo = prefijoCajaPendiente();
+    const clave = id ? prefijo + id : Object.keys(localStorage).find((k) => k.startsWith(prefijo));
+    const actual = clave ? JSON.parse(localStorage.getItem(clave) || "null") : null;
+    if (actual) return actual;
+    const anterior = JSON.parse(sessionStorage.getItem(claveCajaSesion()) || "null");
+    return !id || anterior?.p_id === id ? anterior : null;
+  } catch {
+    return null;
+  }
 }
 
 function saldoReversibleCaja(x, reversiones) {
@@ -1089,13 +1099,13 @@ VW.caja = () => {
       ${fl("Detalle", '<input id=c_d maxlength=120>')}`;
   const formulario = pendiente
     ? `<p>Operación por confirmar · ${esc(pendiente.p_fecha)} · ${money(pendiente.p_monto)}</p>
-      <div class=row><button data-f=addCaja${ocupado}>Reintentar operación</button></div>`
+      <div class=row><button data-f=addCaja data-k="${esc(pendiente.p_id)}"${ocupado}>Reintentar operación</button></div>`
     : `<div class=fg>${campos}
       ${fl("Fecha", `<input id=c_f type=date min="${esc(reversa ? original.f : "1900-01-01")}" max="${hoy}" value="${hoy}">`)}
       ${fl("Monto (S/)", `<input id=c_m type=number min=0.01 step=0.01 max="${reversa ? saldo : 99999}">`)}
       </div><div class=row><button data-f=addCaja data-i="${esc(s)}" data-j="${esc(reversa ? original._id : "")}"${ocupado}>${reversa ? "Confirmar reversión" : "Registrar movimiento"}</button>
       ${reversa ? '<button class=g data-f=seleccionarReversionCaja>Cancelar</button>' : ""}</div>`;
-  return `<div class=card>${sede}${global ? "" : formulario}</div><div class=card>${periodo}<h3>${global ? "Saldo global" : "Saldo de " + esc(sn(s))}: ${money(b)}</h3>${tbl(
+  return `<div class=card>${sede}${global && !pendiente ? "" : formulario}</div><div class=card>${periodo}<h3>${global ? "Saldo global" : "Saldo de " + esc(sn(s))}: ${money(b)}</h3>${tbl(
     ["Fecha", ...(global ? ["Sede"] : []), "Tipo", "Concepto", "Detalle", "Trazabilidad", "Monto", "Acciones"],
     visibles.slice().reverse().map((x) => `<tr><td>${esc(x.f)}</td>${global ? `<td>${esc(sn(x.sede))}</td>` : ""}<td><span class="b ${x.t === "I" ? "ok" : "no"}">${x.t === "I" ? "Ingreso" : "Egreso"}</span></td><td>${esc(x.c)}</td><td>${esc(x.d)}</td><td>${esc(cajaAuditoria(x))}</td><td>${money(x.m)}</td><td>${
       !global && !pendiente && saldoReversibleCaja(x, reversiones) > 0
@@ -1104,12 +1114,15 @@ VW.caja = () => {
   )}<div class=row><button class=g data-f=cp data-i=caja>Copiar para Excel</button></div></div>`;
 };
 
-function cajaPay(sede, original, boton) {
+function cajaPay(sede, original, boton, idPendiente) {
   if (U?.rol !== "ADM" || PAYB) return;
   if (busy || PULLING) return toast("Espera a que termine la sincronización.");
-  let operacion = cajaPendiente();
-  const clave = claveCajaPendiente();
-  const reintento = !!operacion;
+  let operacion = cajaPendiente(idPendiente);
+  const reintento = !!idPendiente;
+  if (reintento !== !!operacion) {
+    R();
+    return toast(reintento ? "La operación pendiente ya no está disponible." : "Confirma primero la operación pendiente.");
+  }
   if (!operacion) {
     const fecha = v("c_f");
     const montoManual = monto(v("c_m"));
@@ -1127,18 +1140,26 @@ function cajaPay(sede, original, boton) {
       if (!S.sedes.some((x) => x.id === sede)) return toast("Sede inválida");
       Object.assign(operacion, { p_sede: sede, p_tipo: tipo, p_concepto: concepto, p_detalle: limpiar(v("c_d"), 120) });
     }
-    sessionStorage.setItem(clave, JSON.stringify(operacion));
   }
 
+  const prefijo = prefijoCajaPendiente();
+  const clave = prefijo + operacion.p_id;
+  try {
+    localStorage.setItem(clave, JSON.stringify(operacion));
+    const anterior = sessionStorage.getItem(claveCajaSesion());
+    if (anterior && JSON.parse(anterior).p_id === operacion.p_id) sessionStorage.removeItem(claveCajaSesion());
+  } catch {
+    return toast("No se pudo guardar la clave de la operación en este navegador.");
+  }
   PAYB = 1;
   busy++;
   if (boton) boton.disabled = true;
   // La confirmación y su snapshot preceden a los próximos lotes del ERP.
-  sv = sv.then(() => persistirCajaManual(operacion, clave, reintento, boton)).catch(console.error);
+  sv = sv.then(() => persistirCajaManual(operacion, clave, prefijo, reintento, boton)).catch(console.error);
   return sv;
 }
 
-async function persistirCajaManual(operacion, clave, reintento, boton) {
+async function persistirCajaManual(operacion, clave, prefijo, reintento, boton) {
   let asiento;
   let redibujar = false;
   try {
@@ -1149,7 +1170,7 @@ async function persistirCajaManual(operacion, clave, reintento, boton) {
     if (!respuesta.ok) {
       const error = await respuesta.json().catch(() => ({}));
       if (["23514", "23503", "22P02", "22008", "PT409"].includes(error.code)) {
-        sessionStorage.removeItem(clave);
+        localStorage.removeItem(clave);
         redibujar = reintento;
         toast(error.message || "Movimiento rechazado.");
         return;
@@ -1159,8 +1180,8 @@ async function persistirCajaManual(operacion, clave, reintento, boton) {
     const fila = await respuesta.json();
     if (fila?.id !== operacion.p_id) throw new Error("Confirmación de Caja inválida");
     asiento = fila;
-    sessionStorage.removeItem(clave);
-    if (claveCajaPendiente() === clave) {
+    localStorage.removeItem(clave);
+    if (prefijoCajaPendiente() === prefijo) {
       integrarMovimientoCaja(asiento);
       cajaOriginalId = "";
       AS.cs = asiento.sede_id;
@@ -1175,9 +1196,9 @@ async function persistirCajaManual(operacion, clave, reintento, boton) {
     busy--;
     PAYB = 0;
     if (boton) boton.disabled = false;
-    if (U && claveCajaPendiente() === clave && V === "caja" && redibujar) R();
+    if (U && prefijoCajaPendiente() === prefijo && V === "caja" && redibujar) R();
   }
-  if (U && claveCajaPendiente() === clave && V === "caja" && asiento?.tipo === "I" && !operacion.p_original) {
+  if (U && prefijoCajaPendiente() === prefijo && V === "caja" && asiento?.tipo === "I" && !operacion.p_original) {
     try {
       recibo({ c: CAJA.leerFila(asiento), fechaCaja: asiento.fecha });
     } catch (error) {

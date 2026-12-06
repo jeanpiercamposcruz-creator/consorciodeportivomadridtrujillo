@@ -21,6 +21,7 @@ mkdir -p "$stack/supabase/migrations"
 sed "s/^project_id = .*/project_id = \"$project\"/" "$root/qa/supabase-local/config.toml" > "$stack/supabase/config.toml"
 cp "$root/qa/supabase-local/baseline.sql" "$stack/supabase/migrations/20261125000000_local_baseline.sql"
 cp "$root"/supabase/migrations/*.sql "$stack/supabase/migrations/"
+cp "$root/qa/supabase-local/caja-legacy.sql" "$stack/supabase/migrations/20261206175959_fixture_caja_legacy.sql"
 cp "$root/qa/supabase-local/seed.sql" "$stack/supabase/seed.sql"
 
 # Docker Hub es accesible tanto en los runners como en el entorno Cloud.

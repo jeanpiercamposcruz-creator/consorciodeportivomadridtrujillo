@@ -187,6 +187,16 @@ test('Caja valida escrituras y serializa reintentos y reversos parciales bajo Po
   expect(datosFinales).toHaveLength(3);
   expect(datosFinales.every((x) => x.sede_id === sedeB)).toBe(true);
   expect(datosFinales.reduce((s, x) => s + (x.tipo === 'I' ? x.monto : -x.monto), 0)).toBe(0);
+
+  const operacionIgual = { ...datos, p_id: randomUUID(), p_detalle: detalle + '-intencional' };
+  const intencionales = await Promise.all([post(operacionIgual), post({ ...operacionIgual, p_id: randomUUID() }, headersSegundo)]);
+  for (const res of intencionales) expect(res.status(), await res.text()).toBe(200);
+  const [uno, dos] = await Promise.all(intencionales.map(r => r.json()));
+  expect(uno.id).not.toBe(dos.id);
+  const persistidos = await request.get(rest + 'caja_movimientos?detalle=eq.' + operacionIgual.p_detalle, { headers });
+  expect(persistidos.status()).toBe(200);
+  expect(await persistidos.json()).toEqual(expect.arrayContaining([uno, dos]));
+  expect(await persistidos.json()).toHaveLength(2);
 });
 
 test('Caja y sus RPC exigen un perfil ADM mediante Auth real', tag, async ({ request }) => {
@@ -210,7 +220,7 @@ test('Caja y sus RPC exigen un perfil ADM mediante Auth real', tag, async ({ req
   }
 });
 
-test('Conciliar Caja global, por sede y por mes con el ledger tras recargar', tag, async ({ page, request }) => {
+test('Conciliar y exportar Caja global y por sede con el ledger tras recargar', tag, async ({ page, context, request }) => {
   const headers = await autenticar(request);
   const asientos = [
     { p_sede: sedeA, p_fecha: '2024-01-31', p_tipo: 'I', p_monto: 20.35 },
@@ -268,4 +278,111 @@ test('Conciliar Caja global, por sede y por mes con el ledger tras recargar', ta
   await page.reload();
   await abrir();
   await comprobar();
+
+  await context.grantPermissions(['clipboard-read', 'clipboard-write']);
+  const cabecera = 'Fecha\tSede\tTipo\tConcepto\tDetalle\tMonto (S/)';
+  const exportar = async (sede: string, mes: string, esperadas: string[]) => {
+    await selectorSede.selectOption(sede ? { value: sede } : { label: 'Todas las sedes' });
+    await periodo.fill(mes);
+    await periodo.dispatchEvent('change');
+    await page.getByRole('button', { name: 'Copiar para Excel' }).click();
+    await expect(page.locator('#toast')).toContainText('Copiado');
+    const clipboard = await page.evaluate(async () => {
+      const [item] = await navigator.clipboard.read();
+      const texto = await (await item.getType('text/plain')).text();
+      const html = await (await item.getType('text/html')).text();
+      const tabla = new DOMParser().parseFromString(html, 'text/html');
+      return { texto, filas: Array.from(tabla.querySelectorAll('tr'), fila => fila.textContent) };
+    });
+    const [header, ...lineas] = clipboard.texto.trimEnd().split('\n');
+    expect(header).toBe(cabecera);
+    expect(lineas.sort()).toEqual(esperadas.toSorted());
+    expect(clipboard.filas).toHaveLength(esperadas.length + 1);
+    expect(clipboard.filas.slice(1).sort()).toEqual(esperadas.map(f => f.replaceAll('\t', '')).sort());
+  };
+  await exportar('', '2024-01', [
+    '2024-01-31\tSede sintética A\tIngreso\tOtros\tQA-CONCILIACION\t20.35',
+    '2024-01-31\tSede sintética B\tEgreso\tOtros\tQA-CONCILIACION\t5.2',
+  ]);
+  await exportar(sedeA, '2024-02', ['2024-02-01\tSede sintética A\tEgreso\tOtros\tQA-CONCILIACION\t23.45']);
+  await exportar('', '2024-03', []);
+});
+
+declare const S: { sedes: Array<{ id: string }> };
+declare function gerRow(sede: { id: string }, mes: string): {
+  ing: number; eg: number; al: number; pl: number; u: number;
+};
+declare function uMes(mes: string): { ing: number; u: number };
+
+test('Un egreso legado puede revertirse sin cambiar el histórico ni inflar los reportes', tag, async ({ page, request }) => {
+  const headers = await autenticar(request);
+  const sede = 'SED-LOCAL-LEGADO';
+  const idLegado = 'CAJA-LOCAL-LEGADO';
+  const ruta = rest + 'caja_movimientos?id=eq.' + idLegado;
+  const leerLegado = async () => {
+    const res = await request.get(ruta, { headers });
+    expect(res.status()).toBe(200);
+    return res.json();
+  };
+  const antes = await leerLegado();
+  expect(antes).toEqual([expect.objectContaining({
+    id: idLegado, origen: null, monto: 12.35, detalle: null, sede_id: sede,
+  })]);
+
+  const alta = async (data: Record<string, unknown>) => {
+    const res = await request.post(rpc, { headers, data: { p_id: randomUUID(), p_fecha: '2023-01-02', ...data } });
+    expect(res.status(), await res.text()).toBe(200);
+    return res.json();
+  };
+  await alta({ p_sede: sede, p_tipo: 'I', p_concepto: 'Otros', p_monto: 100 });
+  const planilla = await alta({ p_sede: sede, p_tipo: 'E', p_concepto: 'Planilla de entrenadores', p_monto: 8 });
+  await alta({ p_sede: sede, p_tipo: 'E', p_concepto: 'Compras', p_monto: 3 });
+  await alta({ p_original: planilla.id, p_monto: 8 });
+
+  const patch = await request.patch(ruta, { headers, data: { origen: 'manual' } });
+  expect(patch.status()).toBe(400);
+  expect((await patch.json()).code).toBe('23514');
+  const borrado = await request.delete(ruta, { headers });
+  expect(borrado.status()).toBe(400);
+  expect((await borrado.json()).code).toBe('23514');
+
+  await page.goto('/');
+  await page.locator('#lu').fill(process.env.ERP_USER!);
+  await page.locator('#lp').fill(process.env.ERP_PASSWORD!);
+  await page.getByRole('button', { name: 'Iniciar sesión' }).click();
+  const abrir = () => page.getByRole('button', { name: 'Caja Chica y Finanzas', exact: true }).first().click();
+  await abrir();
+  await page.locator('select[data-ch=asCs]').selectOption(sede);
+  const fila = page.getByRole('row').filter({ hasText: 'Pago de alquiler' });
+  await expect(fila).toContainText('12.35');
+  await fila.getByRole('button', { name: 'Revertir' }).click();
+  await page.locator('#c_f').fill('2023-02-01');
+  await page.locator('#c_m').fill('12.35');
+  await page.getByRole('button', { name: 'Confirmar reversión' }).click();
+  await expect(page.getByRole('row').filter({ hasText: 'Reversión del movimiento ' + idLegado })).toBeVisible();
+  await expect(fila.getByRole('button', { name: 'Revertir' })).toHaveCount(0);
+  expect(await leerLegado()).toEqual(antes);
+  const reversos = await request.get(rest + 'caja_movimientos?origen=eq.reversion-manual:' + idLegado, { headers });
+  expect(reversos.status()).toBe(200);
+  expect(await reversos.json()).toEqual([expect.objectContaining({
+    fecha: '2023-02-01', tipo: 'I', monto: 12.35, sede_id: sede, detalle: null,
+  })]);
+
+  const esperado = [
+    { sede: { ing: 100, eg: 3, pl: 8, al: 20, u: 69 }, global: { ing: 100, u: 69 } },
+    { sede: { ing: 0, eg: 0, pl: 0, al: 20, u: -20 }, global: { ing: 0, u: -20 } },
+  ];
+  const comprobarReportes = async () => {
+    const resultados = await page.evaluate(id => {
+      const sucursal = S.sedes.find(s => s.id === id)!;
+      return ['2023-01', '2023-02'].map(mes => ({
+        sede: gerRow(sucursal, mes), global: uMes(mes),
+      }));
+    }, sede);
+    expect(resultados).toMatchObject(esperado);
+  };
+  await comprobarReportes();
+  await page.reload();
+  await abrir();
+  await comprobarReportes();
 });
