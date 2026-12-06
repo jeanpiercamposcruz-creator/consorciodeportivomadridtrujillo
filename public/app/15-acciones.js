@@ -205,6 +205,10 @@ const ON_CHANGE = {
     AS.cs = el.value;
     R();
   },
+  cajaPeriodo: (el) => {
+    AS.cajaMes = el.value;
+    R();
+  },
   cajaTipo: (el) => {
     const select = $("#c_c");
     if (!select) return;

@@ -97,6 +97,14 @@ test('Caja ADM conserva ingreso y egreso en dos sedes tras doble clic, respuesta
   await sede.selectOption(sedeA);
   await expect(page.getByRole('row').filter({ hasText: detalle })).toHaveCount(1);
   await expect(page.getByRole('heading', { name: 'Saldo de Sede sintética A: S/ 12.50' })).toBeVisible();
+  const periodo = page.getByLabel('Mes del saldo');
+  await periodo.fill('2025-03');
+  await periodo.dispatchEvent('change');
+  await expect(page.getByRole('heading', { name: 'Saldo de Sede sintética A: S/ 0.00' })).toBeVisible();
+  await periodo.fill('2025-02');
+  await periodo.dispatchEvent('change');
+  await expect(page.getByRole('heading', { name: 'Saldo de Sede sintética A: S/ 12.50' })).toBeVisible();
+
   const filas = await request.get(rest + 'caja_movimientos?detalle=eq.' + detalle, { headers });
   expect(filas.status()).toBe(200);
   const datos = await filas.json();
@@ -122,6 +130,11 @@ test('Caja valida escrituras y serializa reintentos y reversos parciales bajo Po
     { p_sede: null }, { p_sede: 'SED-NO-EXISTE' },
   ]) {
     expect([400, 409]).toContain((await post({ ...datos, ...invalido })).status());
+  }
+  const restManual = { id: datos.p_id, fecha, sede_id: sedeB, tipo: 'I', concepto: 'Otros', detalle, monto: 10 };
+  for (const data of [restManual, { ...restManual, origen: 'manual', fecha: null }]) {
+    const res = await request.post(rest + 'caja_movimientos', { headers, data });
+    expect(res.status(), await res.text()).toBe(400);
   }
   const duplicados = await Promise.all([post(datos), post(datos, headersSegundo)]);
   for (const res of duplicados) {
@@ -177,5 +190,10 @@ test('Caja y sus RPC se limitan a ADM con Auth real', tag, async ({ request }) =
     expect([401, 403]).toContain(lote.status());
     const escritura = await request.post(rpc, { headers, data: { ...datos, p_id: randomUUID() } });
     expect([401, 403]).toContain(escritura.status());
+    const directo = await request.post(rest + 'caja_movimientos', {
+      headers,
+      data: { id: randomUUID(), fecha, sede_id: sedeB, tipo: 'I', concepto: 'Otros', monto: 10, origen: 'manual' },
+    });
+    expect([401, 403]).toContain(directo.status());
   }
 });
