@@ -1067,6 +1067,33 @@ test.describe('Pruebas funcionales del ERP Consorcio Deportivo', () => {
 
       if (contextoPagoActivo.url === 'http://127.0.0.1:54321') {
         const caja = contextoPagoActivo.url + '/rest/v1/caja_movimientos';
+        // Reproduce intentos de pago/reverso fuera del flujo de UI mientras el
+        // movimiento original sigue activo. La asistencia y Caja deben seguir
+        // enlazadas al único ingreso confirmado.
+        const ingresoDuplicadoId = randomUUID();
+        const ingresoDuplicado = await page.request.post(caja, {
+          headers: headersQA,
+          data: {
+            id: ingresoDuplicadoId, fecha: datos.fecha, sede_id: datos.sedeId, tipo: 'I',
+            concepto: 'Pago de campo', detalle: datos.alumnoId, monto: datos.fee,
+            origen: `campo|${datos.fecha}|${datos.alumnoId}|${datos.horarioId}|${ingresoDuplicadoId}`,
+          },
+        });
+        expect(ingresoDuplicado.status(), await ingresoDuplicado.text()).toBe(400);
+        expect(await page.request.get(caja + '?id=eq.' + ingresoDuplicadoId, { headers: headersQA }).then((r) => r.json())).toEqual([]);
+
+        const reversionParcialId = randomUUID();
+        const reversionParcial = await page.request.post(caja, {
+          headers: headersQA,
+          data: {
+            id: reversionParcialId, fecha: datos.fecha, sede_id: datos.sedeId, tipo: 'E',
+            concepto: 'Reversión de pago de campo', detalle: datos.alumnoId, monto: 1,
+            origen: 'reversion-campo:' + datos.cajaId,
+          },
+        });
+        expect(reversionParcial.status(), await reversionParcial.text()).toBe(400);
+        expect(await page.request.get(caja + '?id=eq.' + reversionParcialId, { headers: headersQA }).then((r) => r.json())).toEqual([]);
+
         for (const [sede, origen, mensaje] of [
           [datos.sedeId, null, 'debe identificar el ingreso original'],
           [datos.sedeId === 'SED-LOCAL-B' ? 'SED-LOCAL-A' : 'SED-LOCAL-B', 'reversion-campo:' + datos.cajaId, 'mismo alumno y sede'],
