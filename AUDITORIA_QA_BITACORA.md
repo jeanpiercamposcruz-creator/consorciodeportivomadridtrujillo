@@ -516,3 +516,11 @@ Los controles comunes de aceptación son Auth/RLS ADM en superficies internas, r
 - El run final de Supabase local `47708801004`, sobre `9d829b3`, terminó `success`: 108 migraciones, regresiones SQL de Matrículas/Caja/Asistencias aprobadas y Playwright `36/36`, incluido el caso específico de autorización de Asistencias y `erp_persistir_lote` para anon/REC/ENT.
 - Las lecturas posteriores con ADM confirmaron cero escrituras residuales de los seis intentos rechazados. No se usó Docker local, Supabase QA alojado ni producción.
 - Cierre técnico local de Asistencias completado. QA alojado/Auth/PostgREST y sus pruebas omitidas permanecen pendientes; el PR #4 sigue abierto hacia `auditoria/primera-revision` y no se fusiona ni se avanza a Ventas.
+
+## Cierre e integración PR #4 — 2026-12-06
+
+- Se amplió `qa/supabase-local/autorizacion-asistencias.spec.ts` para repetir con ADM los seis payloads enviados por `anon`, `REC` y `ENT`, usando seis fechas lunes aisladas para evitar colisiones del índice único. ADM aceptó las tres inserciones REST y los tres lotes `erp_persistir_lote`; la lectura ADM confirmó las seis filas y la limpieza posterior dejó cero residuos.
+- El run final de Integración Supabase local `47714077349` (job reintentado `146287349778` por un primer fallo transitorio de puerto `54322`) terminó `success`: 108 migraciones, regresiones SQL de Matrículas/Caja/Asistencias y Playwright `36/36`.
+- SQLSTATE verificados: `anon/asistencias=42501`, `anon/erp_persistir_lote=42501`, `REC/asistencias=23514`, `REC/erp_persistir_lote=42501`, `ENT/asistencias=23514`, `ENT/erp_persistir_lote=42501`. Los `23514` de REC/ENT corresponden al trigger invoker con RLS restringida; los RPC devuelven `42501` por autorización. El positivo ADM confirma que los payloads son válidos y que no se trata de rechazo de negocio.
+- Quality Checks `47714077348` sigue fallando únicamente en la suite autenticada contra Auth QA alojado por CORS/`Failed to fetch`; no se cuentan pruebas omitidas. No se usó QA alojado ni producción.
+- Bitácora actualizada antes de la fusión. Pendientes: certificación alojada/Auth/PostgREST y pruebas remotas omitidas. Siguiente módulo listo para planificación, pero no iniciado: Ventas de Indumentaria.
