@@ -2071,7 +2071,10 @@ test.describe('Pruebas funcionales del ERP Consorcio Deportivo', () => {
         { data: { costo_matricula: Number(contratoActual.costo_matricula) + 1 }, headers: headersFinancieros },
       );
       expect(alterarContratoConPagos.status(), 'No se debe alterar el contrato mientras existan pagos netos').toBe(400);
-      expect(await alterarContratoConPagos.text()).toContain('No se puede modificar el contrato mientras existan pagos netos');
+      expect(await alterarContratoConPagos.json()).toMatchObject({
+        code: '23514',
+        message: expect.stringMatching(/contrato.*(?:pagos netos|pagos en matrícula o cuotas)/),
+      });
 
       // El ledger de matrícula es append-only: no se puede reasignar ni alterar
       // el importe/tipo/concepto de un ingreso ya conciliado.
@@ -2121,7 +2124,10 @@ test.describe('Pruebas funcionales del ERP Consorcio Deportivo', () => {
         { data: { detalle: 'QA-ALUMNO-INEXISTENTE-PRUEBA' }, headers: headersFinancieros },
       );
       expect(reasignarMovimiento.status(), 'Caja debe impedir desvincular el ingreso de su alumno original').toBe(400);
-      expect(await reasignarMovimiento.text()).toContain('movimientos financieros de matrícula son inmutables');
+      expect(await reasignarMovimiento.json()).toMatchObject({
+        code: '23514',
+        message: expect.stringMatching(/movimientos.*son inmutables/i),
+      });
 
       const alterarImporteMovimiento = await page.request.patch(
         contextoFinanciero.url + '/rest/v1/caja_movimientos?id=eq.' + encodeURIComponent(movimientoId),
@@ -2681,12 +2687,14 @@ test.describe('Pruebas funcionales del ERP Consorcio Deportivo', () => {
       const rpcPath = '**/rest/v1/rpc/erp_persistir_lote';
       let intentos = 0;
       let rechazoReal = false;
+      let idRechazado: string | undefined;
       const bloquear = async (route: import('@playwright/test').Route) => {
         intentos++;
         if (local) {
           // Enviar el lote real con un horario incompatible para provocar rollback en PostgreSQL.
           const data = route.request().postDataJSON();
           const alumno = data.p_payload.find((tabla: { name: string }) => tabla.name === 'alumnos').insert[0];
+          idRechazado = alumno.id;
           alumno.horario_id = 'HOR-0002';
           const respuesta = await route.fetch({ postData: data, maxRetries: 0 });
           rechazoReal = respuesta.status() === 400 && (await respuesta.json()).code === '23514';
@@ -2705,7 +2713,18 @@ test.describe('Pruebas funcionales del ERP Consorcio Deportivo', () => {
         await expect(page.locator('#toast')).toContainText('No se pudo guardar');
         console.log('[QA-MATRICULA-RECHAZO] rechazo mostrado en UI');
         expect(intentos).toBe(1);
-        if (local) expect(rechazoReal).toBe(true);
+        if (local) {
+          expect(rechazoReal).toBe(true);
+          expect(idRechazado).toMatch(/^\d{6}$/);
+          for (const ruta of [
+            'cronograma_cuotas?alumno_id=eq.',
+            'caja_movimientos?detalle=eq.',
+          ]) {
+            const consulta = await page.request.get(contexto.url + '/rest/v1/' + ruta + idRechazado, { headers });
+            expect(consulta.status()).toBe(200);
+            expect(await consulta.json()).toEqual([]);
+          }
+        }
         await expect(page.locator('#toast')).not.toContainText('Matrícula guardada');
 
         const filas = await page.evaluate(async (dniPrueba) => {

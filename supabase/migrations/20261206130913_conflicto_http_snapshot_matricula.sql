@@ -20,7 +20,7 @@ DECLARE
   v_actual_finanzas jsonb;
   v_esperado_finanzas jsonb;
 BEGIN
-  IF coalesce(public.rol_actual(), '') NOT IN ('ADM', 'REC', 'ENT') THEN
+  IF public.rol_actual() IS DISTINCT FROM 'ADM' THEN
     RAISE EXCEPTION USING errcode = '42501',
       message = 'El rol no tiene permiso para persistir este lote ERP.';
   END IF;
