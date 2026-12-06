@@ -136,10 +136,27 @@ test('persiste matrícula, abonos en dos sedes y reversos auditables al recargar
     code: '40001',
     message: expect.stringContaining('modificada en otra sesión'),
   });
-  expect(obsoleto.ok()).toBe(false);
+  expect(obsoleto.status()).toBe(500);
   expect(await leer(cajaRuta)).toEqual(caja);
   expect(await leer('cronograma_cuotas?alumno_id=eq.' + id + '&order=numero_cuota')).toEqual(cuotas);
   expect(await leer('alumnos?id=eq.' + id + '&select=monto_pagado')).toEqual([{ monto_pagado: 60 }]);
+  const dniConcurrente = '90123457';
+  const crear = (codigo: string) => request.post(supabase + '/rest/v1/alumnos', {
+    headers,
+    data: {
+      id: codigo, nombres: 'Alumno', apellidos: 'Concurrente', dni: dniConcurrente,
+      sexo: 'M', fecha_nacimiento: (new Date().getFullYear() - 12) + '-06-15',
+      deporte_id: 'DEP-LOCAL', sede_id: 'SED-LOCAL-A', horario_id: 'HOR-LOCAL-A',
+      condicion: 'Ninguna', modalidad: 'Formativo', estado: 'Activo',
+      costo_matricula: 0, costo_mensualidad: 0, meses: 0, monto_pagado: 0,
+      fecha_registro: new Date().toISOString().slice(0, 10),
+    },
+  });
+  const altas = await Promise.all([crear('LOCAL-CON-A'), crear('LOCAL-CON-B')]);
+  expect(altas.map((r) => r.status()).sort()).toEqual([201, 409]);
+  const rechazada = altas.find((r) => r.status() === 409)!;
+  expect(await rechazada.json()).toMatchObject({ code: '23505' });
+  expect(await leer('alumnos?dni=eq.' + dniConcurrente + '&select=id')).toHaveLength(1);
   await page.reload();
   await abrirFicha();
   await expect(page.locator('#m_pag')).toHaveValue('60');

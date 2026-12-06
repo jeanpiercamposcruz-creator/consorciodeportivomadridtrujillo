@@ -6,7 +6,10 @@ const usuario = process.env.ERP_USER;
 const password = process.env.ERP_PASSWORD;
 const e2eConfigurado = Boolean(url && usuario && password);
 
-test.describe.serial('Pruebas funcionales del ERP Consorcio Deportivo', () => {
+test.describe('Pruebas funcionales del ERP Consorcio Deportivo', () => {
+  test.describe.configure({
+    mode: process.env.NEXT_PUBLIC_SUPABASE_URL === 'http://127.0.0.1:54321' ? 'default' : 'serial',
+  });
   // En CI sin credenciales de QA, omite las pruebas autenticadas de forma explícita.
   // Nunca se deben guardar credenciales dentro del repositorio.
   test.skip(
@@ -1584,7 +1587,7 @@ test.describe.serial('Pruebas funcionales del ERP Consorcio Deportivo', () => {
   });
 
 
-  test('Rechazar archivos adjuntos con formato no permitido o tamaño excesivo', async () => {
+  test('Rechazar archivos adjuntos con formato no permitido o tamaño excesivo', { tag: '@matriculas' }, async () => {
     await irDirectorio();
     await expect(page.getByRole('heading', { name: 'Directorio de Alumnos', exact: true })).toBeVisible();
     await page.getByRole('button', { name: /Nueva matrícula/i }).click();
@@ -2766,7 +2769,11 @@ test.describe.serial('Pruebas funcionales del ERP Consorcio Deportivo', () => {
         'Último HTTP: ' + ultimoEstado + '. Detalle: ' + ultimoDetalle +
         '. Error de transporte: ' + String(ultimoError));
     }
-    expect(respuesta.status(), 'Respuesta de la RPC de snapshot: ' + ultimoDetalle).toBe(409);
-    expect(ultimoDetalle).toMatch(/40001|desactualizada|snapshot/i);
+    // PostgREST traduce la clase SQL 40 (rollback) a HTTP 500.
+    expect(respuesta.status(), 'Respuesta de la RPC de snapshot: ' + ultimoDetalle).toBe(500);
+    expect(JSON.parse(ultimoDetalle)).toMatchObject({
+      code: '40001',
+      message: expect.stringContaining('desactualizada'),
+    });
   });
 });
