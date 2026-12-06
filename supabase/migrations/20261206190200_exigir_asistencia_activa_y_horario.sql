@@ -1,5 +1,5 @@
--- Las asistencias nuevas deben pertenecer a un alumno activo y horario activo.
--- El bloqueo compartido evita que estado/sede/categoría cambien durante el alta.
+-- Las asistencias nuevas deben coincidir con fecha, estado y horario vigente.
+-- Los bloqueos compartidos serializan el alta frente a cambios concurrentes.
 CREATE OR REPLACE FUNCTION public.fn_validar_integridad_asistencia()
 RETURNS trigger
 LANGUAGE plpgsql
@@ -8,6 +8,16 @@ AS $$
 DECLARE
   v_alumno record;
 BEGIN
+  -- Los cambios operativos de asistencias históricas no deben volver a
+  -- validar estados actuales ni reescribir el ledger asociado.
+  IF TG_OP = 'UPDATE'
+     AND NEW.tipo IS NOT DISTINCT FROM OLD.tipo
+     AND NEW.alumno_id IS NOT DISTINCT FROM OLD.alumno_id
+     AND NEW.personal_id IS NOT DISTINCT FROM OLD.personal_id
+     AND NEW.horario_id IS NOT DISTINCT FROM OLD.horario_id THEN
+    RETURN NEW;
+  END IF;
+
   IF NEW.tipo = 'A' THEN
     IF NEW.alumno_id IS NULL OR NEW.personal_id IS NOT NULL THEN
       RAISE EXCEPTION USING ERRCODE = '23514', MESSAGE = 'La asistencia de alumno requiere alumno_id y no admite personal_id.';
@@ -18,7 +28,8 @@ BEGIN
 
     SELECT a.estado AS alumno_estado, a.sede_id, a.deporte_id, a.fecha_nacimiento,
            h.estado AS horario_estado, h.sede_id AS horario_sede,
-           h.deporte_id AS horario_deporte, h.categoria AS horario_categoria
+           h.deporte_id AS horario_deporte, h.categoria AS horario_categoria,
+           h.dia_semana AS horario_dia
       INTO v_alumno
       FROM public.alumnos a
       JOIN public.horarios h ON h.id = NEW.horario_id
@@ -34,6 +45,9 @@ BEGIN
     IF v_alumno.horario_estado IS DISTINCT FROM 'Activo' THEN
       RAISE EXCEPTION USING ERRCODE = '23514', MESSAGE = 'La asistencia requiere un horario activo válido.';
     END IF;
+    IF v_alumno.horario_dia IS DISTINCT FROM extract(isodow FROM NEW.fecha)::int::text THEN
+      RAISE EXCEPTION USING ERRCODE = '23514', MESSAGE = 'La fecha de asistencia no coincide con el día del horario.';
+    END IF;
     IF v_alumno.sede_id IS DISTINCT FROM v_alumno.horario_sede
        OR v_alumno.deporte_id IS DISTINCT FROM v_alumno.horario_deporte
        OR v_alumno.fecha_nacimiento IS NULL
@@ -44,11 +58,19 @@ BEGIN
     IF NEW.personal_id IS NULL OR NEW.alumno_id IS NOT NULL THEN
       RAISE EXCEPTION USING ERRCODE = '23514', MESSAGE = 'La asistencia de personal requiere personal_id y no admite alumno_id.';
     END IF;
-    IF NEW.horario_id IS NULL OR NOT EXISTS (
-      SELECT 1 FROM public.horarios h JOIN public.horario_profesores hp ON hp.horario_id = h.id
-       WHERE h.id = NEW.horario_id AND h.estado = 'Activo' AND hp.personal_id = NEW.personal_id
-    ) THEN
+    IF NEW.horario_id IS NULL THEN
       RAISE EXCEPTION USING ERRCODE = '23514', MESSAGE = 'El personal debe estar asignado a un horario activo.';
+    END IF;
+    PERFORM 1
+      FROM public.horarios h
+      JOIN public.horario_profesores hp ON hp.horario_id = h.id
+      JOIN public.personal p ON p.id = hp.personal_id
+     WHERE h.id = NEW.horario_id AND h.estado = 'Activo'
+       AND hp.personal_id = NEW.personal_id AND p.activo = 1 AND p.rol = 'ENT'
+       AND h.dia_semana = extract(isodow FROM NEW.fecha)::int::text
+     FOR SHARE OF h, hp, p;
+    IF NOT FOUND THEN
+      RAISE EXCEPTION USING ERRCODE = '23514', MESSAGE = 'El personal activo debe estar asignado a un horario activo que coincida con la fecha.';
     END IF;
   ELSE
     RAISE EXCEPTION USING ERRCODE = '23514', MESSAGE = 'El tipo de asistencia debe ser A (alumno) o P (personal).';

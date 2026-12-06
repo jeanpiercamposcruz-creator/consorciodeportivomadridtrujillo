@@ -1227,11 +1227,18 @@ if (QA_PERSISTENCIA) {
         if (U?.rol !== "ADM") throw new Error("La prueba de asistencia requiere una sesión administradora QA.");
         await sv;
         if (!SAVE_OK) throw new Error("Hay una escritura previa pendiente o fallida; no se crea el alumno temporal.");
+        const diaActual = {
+          Monday: 1, Tuesday: 2, Wednesday: 3, Thursday: 4,
+          Friday: 5, Saturday: 6, Sunday: 7,
+        }[new Intl.DateTimeFormat("en-US", {
+          weekday: "long", timeZone: "America/Lima",
+        }).format(new Date())];
         const horario = S.hor.find((h) =>
           h.est !== "Inactivo" && h.sede && h.dep && Number.isInteger(Number(h.cat)) &&
+          String(h.dia) === String(diaActual) &&
           S.sedes.some((s) => s.id === h.sede) && S.deportes.some((d) => d.id === h.dep)
         );
-        if (!horario) throw new Error("No hay un horario activo válido para crear el alumno temporal QA.");
+        if (!horario) throw new Error("No hay un horario activo de hoy para crear el alumno temporal QA.");
         const fecha = today();
         const alumnoId = "QA-ATT-" + crypto.randomUUID();
         let dni = "";

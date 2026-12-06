@@ -8,7 +8,7 @@ assert.equal(url.hostname, '127.0.0.1');
 const pool = new Pool({ connectionString: url.href });
 const migration = (file) => readFileSync(new URL('../../supabase/migrations/' + file, import.meta.url), 'utf8');
 const base = '20261125144823_validar_integridad_asistencias.sql';
-const fix = '20261206190000_exigir_asistencia_activa_y_horario.sql';
+const fix = '20261206190200_exigir_asistencia_activa_y_horario.sql';
 const insert = (id, alumno, horario) => pool.query(
   'INSERT INTO asistencias (id, fecha, tipo, alumno_id, horario_id) VALUES ($1, CURRENT_DATE, $2, $3, $4)',
   [id, 'A', alumno, horario],
@@ -18,11 +18,18 @@ const rejects = (promise, message) => assert.rejects(promise, { code: '23514', m
 try {
   await pool.query(`
     CREATE TABLE alumnos (id text PRIMARY KEY, estado text, sede_id text, deporte_id text, fecha_nacimiento date);
-    CREATE TABLE horarios (id text PRIMARY KEY, sede_id text, deporte_id text, categoria int, estado text);
-    CREATE TABLE horario_profesores (horario_id text, personal_id text);
+    CREATE TABLE horarios (id text PRIMARY KEY, sede_id text, deporte_id text, categoria int, estado text, dia_semana text);
+    CREATE TABLE personal (id text PRIMARY KEY, rol text, activo smallint);
+    CREATE TABLE horario_profesores (id text PRIMARY KEY, horario_id text, personal_id text);
     CREATE TABLE asistencias (id text PRIMARY KEY, fecha date, tipo text, alumno_id text, personal_id text, horario_id text, asistio boolean, pago_campo boolean);
     INSERT INTO alumnos VALUES ('activo', 'Activo', 'sede-a', 'fut', '2014-06-01'), ('inactivo', 'Inactivo', 'sede-a', 'fut', '2014-06-01');
-    INSERT INTO horarios VALUES ('vigente', 'sede-a', 'fut', 2014, 'Activo'), ('pausado', 'sede-a', 'fut', 2014, 'Inactivo'), ('otra-sede', 'sede-b', 'fut', 2014, 'Activo');
+    INSERT INTO horarios VALUES
+      ('vigente', 'sede-a', 'fut', 2014, 'Activo', extract(isodow FROM CURRENT_DATE)::int::text),
+      ('pausado', 'sede-a', 'fut', 2014, 'Inactivo', '1'),
+      ('otra-sede', 'sede-b', 'fut', 2014, 'Activo', '1'),
+      ('otro-dia', 'sede-a', 'fut', 2014, 'Activo', CASE extract(isodow FROM CURRENT_DATE)::int WHEN 1 THEN '2' ELSE '1' END);
+    INSERT INTO personal VALUES ('ent-activo', 'ENT', 1), ('ent-inactivo', 'ENT', 0), ('no-entrenador', 'ADM', 1);
+    INSERT INTO horario_profesores VALUES ('asig-activa', 'vigente', 'ent-activo'), ('asig-inactiva', 'vigente', 'ent-inactivo'), ('asig-no-ent', 'vigente', 'no-entrenador');
   `);
   await pool.query(migration(base));
 
@@ -36,12 +43,22 @@ try {
   );
 
   await pool.query('TRUNCATE asistencias');
+  await insert('historico', 'activo', 'vigente');
   await pool.query(migration(fix));
+  await pool.query("UPDATE alumnos SET estado = 'Inactivo' WHERE id = 'activo'; UPDATE horarios SET estado = 'Inactivo' WHERE id = 'vigente';");
+  await pool.query("UPDATE asistencias SET asistio = false WHERE id = 'historico'");
+  await pool.query("UPDATE alumnos SET estado = 'Activo' WHERE id = 'activo'; UPDATE horarios SET estado = 'Activo' WHERE id = 'vigente';");
   await insert('valida', 'activo', 'vigente');
   await rejects(insert('inactivo-rechazado', 'inactivo', 'vigente'), 'No se puede tomar asistencia a un alumno inactivo.');
   await rejects(insert('sin-horario-rechazado', 'activo', null), 'La asistencia requiere un horario activo válido.');
   await rejects(insert('horario-inactivo-rechazado', 'activo', 'pausado'), 'La asistencia requiere un horario activo válido.');
   await rejects(insert('sede-rechazada', 'activo', 'otra-sede'), 'El horario de asistencia no corresponde a la sede, deporte y categoría del alumno.');
+  await rejects(insert('dia-rechazado', 'activo', 'otro-dia'), 'La fecha de asistencia no coincide con el día del horario.');
+
+  await pool.query("INSERT INTO asistencias (id, fecha, tipo, personal_id, horario_id) VALUES ('personal-valido', CURRENT_DATE, 'P', 'ent-activo', 'vigente')");
+  await rejects(pool.query("INSERT INTO asistencias (id, fecha, tipo, personal_id, horario_id) VALUES ('personal-inactivo', CURRENT_DATE, 'P', 'ent-inactivo', 'vigente')"), 'El personal activo debe estar asignado a un horario activo que coincida con la fecha.');
+  await rejects(pool.query("INSERT INTO asistencias (id, fecha, tipo, personal_id, horario_id) VALUES ('rol-invalido', CURRENT_DATE, 'P', 'no-entrenador', 'vigente')"), 'El personal activo debe estar asignado a un horario activo que coincida con la fecha.');
+  await rejects(pool.query("INSERT INTO asistencias (id, fecha, tipo, personal_id, horario_id) VALUES ('asignacion-ausente', CURRENT_DATE, 'P', 'ent-activo', 'pausado')"), 'El personal activo debe estar asignado a un horario activo que coincida con la fecha.');
 
   await pool.query('TRUNCATE asistencias');
   const results = await Promise.allSettled([
@@ -50,7 +67,7 @@ try {
   ]);
   assert.equal(results.filter((result) => result.status === 'fulfilled').length, 1);
   assert.equal(results.filter((result) => result.status === 'rejected' && result.reason.code === '23505').length, 1);
-  console.log('OK: reproducción previa, alumno/horario/sede y unicidad ante concurrencia.');
+  console.log('OK: alumno/horario/fecha/sede, personal/asignación, reproducciones previas y unicidad concurrente.');
 } finally {
   await pool.end();
 }
