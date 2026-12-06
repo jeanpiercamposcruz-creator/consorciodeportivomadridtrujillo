@@ -1226,6 +1226,7 @@ test.describe.serial('Pruebas funcionales del ERP Consorcio Deportivo', () => {
         await page.getByRole('button', { name: 'Registrar venta', exact: true }).click();
         await expect(page.locator('#toast')).toContainText('No se pudo guardar');
         expect(intentos).toBe(1);
+        if (local) expect(rechazoReal).toBe(true);
         await expect(page.locator('#toast')).not.toContainText('Venta registrada');
 
         const estado = await page.evaluate(async (idPrueba) => {
@@ -2638,23 +2639,36 @@ test.describe.serial('Pruebas funcionales del ERP Consorcio Deportivo', () => {
         return api.obtenerContextoRpcQA();
       });
       const headers = { apikey: contexto.apikey, Authorization: 'Bearer ' + contexto.accessToken };
-      const snapshotResponse = await page.request.post(contexto.url + '/rest/v1/rpc/erp_obtener_lote', {
-        data: {}, headers, timeout: 15000,
-      });
-      const snapshotBody = await snapshotResponse.text();
-      expect(snapshotResponse.status(), snapshotBody).toBe(200);
-      const snapshotAnterior = JSON.parse(snapshotBody);
-      restaurarSnapshot = async (route: import('@playwright/test').Route) => {
-        await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(snapshotAnterior) });
-      };
-      await page.route(pullPath, restaurarSnapshot);
-      pullStubActivo = true;
-      console.log('[QA-MATRICULA-RECHAZO] snapshot previo listo');
+      const local = contexto.url === 'http://127.0.0.1:54321';
+      if (!local) {
+        const snapshotResponse = await page.request.post(contexto.url + '/rest/v1/rpc/erp_obtener_lote', {
+          data: {}, headers, timeout: 15000,
+        });
+        const snapshotBody = await snapshotResponse.text();
+        expect(snapshotResponse.status(), snapshotBody).toBe(200);
+        const snapshotAnterior = JSON.parse(snapshotBody);
+        restaurarSnapshot = async (route: import('@playwright/test').Route) => {
+          await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(snapshotAnterior) });
+        };
+        await page.route(pullPath, restaurarSnapshot);
+        pullStubActivo = true;
+      }
 
       const rpcPath = '**/rest/v1/rpc/erp_persistir_lote';
       let intentos = 0;
+      let rechazoReal = false;
       const bloquear = async (route: import('@playwright/test').Route) => {
         intentos++;
+        if (local) {
+          // Enviar el lote real con un horario incompatible para provocar rollback en PostgreSQL.
+          const data = route.request().postDataJSON();
+          const alumno = data.p_payload.find((tabla: { name: string }) => tabla.name === 'alumnos').insert[0];
+          alumno.horario_id = 'HOR-0002';
+          const respuesta = await route.fetch({ postData: data, maxRetries: 0 });
+          rechazoReal = respuesta.status() === 400 && (await respuesta.json()).code === '23514';
+          await route.fulfill({ response: respuesta });
+          return;
+        }
         await route.fulfill({
           status: 500,
           contentType: 'application/json',

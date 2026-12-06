@@ -11,8 +11,9 @@ if (
 }
 
 export default defineConfig({
-  testDir: './qa/supabase-local',
-  testMatch: '**/*.spec.ts',
+  testDir: '.',
+  testMatch: ['**/qa/supabase-local/*.spec.ts', '**/tests/example.spec.ts', '**/tests/financial-math.spec.ts'],
+  grep: /@matriculas|@integracion-local/,
   workers: 1,
   retries: 0,
   forbidOnly: true,

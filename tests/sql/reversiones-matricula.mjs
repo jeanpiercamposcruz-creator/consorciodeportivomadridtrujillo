@@ -26,8 +26,10 @@ const rechaza = (promise, message, code = '23514') =>
 
 async function run() {
   await pool.query(`
-    CREATE ROLE anon;
-    CREATE ROLE authenticated;
+    DO $roles$ BEGIN
+      IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'anon') THEN CREATE ROLE anon; END IF;
+      IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'authenticated') THEN CREATE ROLE authenticated; END IF;
+    END $roles$;
     CREATE TABLE alumnos (id text, nombres text, apellidos text, dni text,
       horario_id text, estado text, fecha_nacimiento date, sede_id text, deporte_id text,
       costo_matricula numeric, costo_mensualidad numeric, meses integer, monto_pagado numeric, monto_pagar_hoy numeric);

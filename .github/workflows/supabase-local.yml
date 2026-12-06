@@ -3,12 +3,21 @@ name: Integración Supabase local
 on:
   workflow_dispatch:
   push:
-    branches: [auditoria/codex-matriculas]
+    branches: [auditoria/codex-matriculas, auditoria/primera-revision]
     paths:
       - '.github/workflows/supabase-local.yml'
       - 'qa/supabase-local/**'
       - 'playwright.local.config.ts'
       - 'supabase/migrations/**'
+      - 'public/app/**'
+      - 'app/**'
+      - 'proxy.ts'
+      - 'next.config.ts'
+      - 'package.json'
+      - 'package-lock.json'
+      - 'tests/example.spec.ts'
+      - 'tests/financial-math.spec.ts'
+      - 'tests/sql/**'
 
 permissions:
   contents: read

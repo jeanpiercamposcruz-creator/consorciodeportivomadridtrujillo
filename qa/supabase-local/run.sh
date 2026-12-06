@@ -61,6 +61,12 @@ INSERT INTO public.perfiles (user_id, rol) VALUES (:'adm'::uuid, 'ADM');
 SELECT count(*) AS migraciones_aplicadas FROM supabase_migrations.schema_migrations;
 SQL
 
+docker exec "supabase_db_$project" createdb -U postgres erp_reversiones_test
+npm install --prefix "$stack/sql-deps" --no-package-lock --ignore-scripts pg@8.16.3
+NODE_PATH="$stack/sql-deps/node_modules" \
+  ERP_SQL_TEST_URL=postgresql://postgres:postgres@127.0.0.1:54322/erp_reversiones_test \
+  node "$root/tests/sql/reversiones-matricula.mjs"
+
 cd "$root"
 npm run build
 node_modules/.bin/next start --hostname 127.0.0.1 --port 3102 > "$log" 2>&1 &

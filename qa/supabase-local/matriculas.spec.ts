@@ -4,7 +4,7 @@ import { expect, test } from '@playwright/test';
 const supabase = process.env.NEXT_PUBLIC_SUPABASE_URL!;
 const apikey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!;
 
-test('persiste matrícula, abonos en dos sedes y reversos auditables al recargar', async ({ page, request }) => {
+test('persiste matrícula, abonos en dos sedes y reversos auditables al recargar', { tag: '@integracion-local' }, async ({ page, request }) => {
   test.setTimeout(90000);
   const dni = '90123456';
   await page.goto('/');
