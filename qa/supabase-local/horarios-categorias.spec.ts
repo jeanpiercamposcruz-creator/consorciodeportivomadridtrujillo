@@ -10,6 +10,7 @@ test('Horarios: precondición de asistencia en Lima y calendario local', { tag: 
   const login = page.waitForResponse((r) => r.url() === supabase + '/auth/v1/token?grant_type=password' && r.request().method() === 'POST');
   await page.getByRole('button', { name: 'Iniciar sesión' }).click();
   expect((await login).status()).toBe(200);
+  await page.getByRole('button', { name: 'Horarios y Categorías', exact: true }).waitFor();
 
   const diagnostico = await page.evaluate(() => {
     const api = (window as unknown as { __ERP_QA_PERSISTENCIA__?: {
@@ -72,10 +73,14 @@ test('Horarios: modifica, desactiva y reactiva un horario manteniendo la asignac
     expect(await leer()).toMatchObject({ hora_inicio: '17:00', hora_fin: '18:00', dia_semana: original.dia_semana, estado: 'Activo' });
 
     const actualizada = page.locator('tr').filter({ hasText: 'ZZ-HOR-REPORTES' });
+    const desactivar = page.waitForResponse((r) => r.url() === supabase + '/rest/v1/rpc/erp_persistir_lote' && r.request().method() === 'POST');
     await actualizada.getByRole('button', { name: 'Desactivar' }).click();
+    expect((await desactivar).ok()).toBe(true);
     expect(await leer()).toMatchObject({ estado: 'Inactivo' });
     const inactiva = page.locator('tr').filter({ hasText: 'ZZ-HOR-REPORTES' });
+    const activar = page.waitForResponse((r) => r.url() === supabase + '/rest/v1/rpc/erp_persistir_lote' && r.request().method() === 'POST');
     await inactiva.getByRole('button', { name: 'Activar' }).click();
+    expect((await activar).ok()).toBe(true);
     expect(await leer()).toMatchObject({ estado: 'Activo' });
   } finally {
     const restore = await request.patch(supabase + '/rest/v1/horarios?id=eq.ZZ-HOR-REPORTES', {

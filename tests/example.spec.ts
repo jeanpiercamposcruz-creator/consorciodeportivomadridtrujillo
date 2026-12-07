@@ -1082,7 +1082,7 @@ test.describe('Pruebas funcionales del ERP Consorcio Deportivo', () => {
             if (lectura.ok()) expect(await lectura.json()).toEqual([]);
             else expect([401, 403]).toContain(lectura.status());
             const filaIntento = tabla === 'horarios'
-                ? { id: 'QA-ATT-RLS-' + randomUUID(), sede_id: datos.sedeId, deporte_id: datos.grupo.split('|')[0], categoria: Number(datos.grupo.split('|')[1]), hora_inicio: '16:00', hora_fin: '17:00', dia_semana: String(new Date(datos.fecha + 'T12:00:00-05:00').getDay() || 7), estado: 'Activo' }
+                ? { id: 'QA-ATT-RLS-' + randomUUID(), sede_id: datos.sedeId, deporte_id: datos.grupo.split('|')[0], categoria: Number(datos.grupo.split('|')[1]), hora_inicio: '23:00', hora_fin: '23:30', dia_semana: String((new Date(datos.fecha + 'T12:00:00-05:00').getDay() % 7) + 1), estado: 'Activo' }
                 : { id: randomUUID(), fecha: datos.fecha, sede_id: datos.sedeId, tipo: 'I', concepto: 'Otros', detalle: datos.alumnoId, monto: 1, origen: 'manual' };
             const escritura = await request.post(contextoPagoActivo.url + '/rest/v1/' + tabla, {
               headers: { ...headers, 'Content-Type': 'application/json', Prefer: 'return=minimal' },
