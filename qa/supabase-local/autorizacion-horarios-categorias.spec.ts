@@ -161,3 +161,70 @@ test('Horarios y Categorías: Auth real, RLS, REST, RPC y concurrencia de dos AD
     expect(await sedeFinal.json(), 'cero sedes residuales').toEqual([]);
   }
 });
+
+test('Horarios históricos: desactivar sin mutar otros campos por REST y RPC', { tag: '@autorizacion-horarios-categorias' }, async ({ request }) => {
+  const adm = await login(request, process.env.ERP_USER!);
+  const url = `${supabaseUrl}/rest/v1/horarios?id=eq.ZZ-HOR-EDITABLE`;
+  const read = async () => {
+    const response = await request.get(`${supabaseUrl}/rest/v1/horarios?id=eq.ZZ-HOR-EDITABLE&select=id,sede_id,deporte_id,categoria,hora_inicio,hora_fin,dia_semana,estado`, { headers: adm });
+    expect(response.status(), await response.text()).toBe(200);
+    const rows = await response.json();
+    expect(rows).toHaveLength(1);
+    return rows[0] as Record<string, string | number>;
+  };
+  const original = await read();
+  const changed = { ...original, estado: 'Inactivo', hora_fin: original.hora_fin === '23:59' ? '23:58' : '23:59' };
+  const expectReject = async (response: { status: () => number; json: () => Promise<unknown>; text: () => Promise<string> }, via: string) => {
+    expect([400, 409], `${via}: HTTP`).toContain(response.status());
+    expect(await errorCode(response), `${via}: se debe bloquear el cambio combinado`).toMatchObject({ code: '23514' });
+  };
+
+  try {
+    const rest = await request.patch(url, {
+      headers: { ...adm, 'Content-Type': 'application/json', Prefer: 'return=minimal' }, data: changed,
+    });
+    await expectReject(rest, 'REST');
+    expect(await read()).toEqual(original);
+
+    const rpc = await request.post(`${supabaseUrl}/rest/v1/rpc/erp_persistir_lote`, {
+      headers: { ...adm, 'Content-Type': 'application/json' },
+      data: { p_payload: [{ name: 'horarios', insert: [], update: [changed], delete: [] }] },
+    });
+    await expectReject(rpc, 'erp_persistir_lote');
+    expect(await read()).toEqual(original);
+
+    const deactivate = await request.patch(url, {
+      headers: { ...adm, 'Content-Type': 'application/json', Prefer: 'return=minimal' }, data: { estado: 'Inactivo' },
+    });
+    expect(deactivate.status(), await deactivate.text()).toBe(204);
+    expect(await read()).toMatchObject({ estado: 'Inactivo', hora_fin: original.hora_fin });
+    const reactivate = await request.post(`${supabaseUrl}/rest/v1/rpc/erp_persistir_lote`, {
+      headers: { ...adm, 'Content-Type': 'application/json' },
+      data: { p_payload: [{ name: 'horarios', insert: [], update: [{ ...original, estado: 'Activo' }], delete: [] }] },
+    });
+    expect(reactivate.status(), await reactivate.text()).toBe(204);
+    expect(await read()).toEqual(original);
+
+    const crossDisciplineId = `QA-HC-XDISC-${randomUUID()}`;
+    const crossDiscipline = await request.post(`${supabaseUrl}/rest/v1/rpc/erp_persistir_lote`, {
+      headers: { ...adm, 'Content-Type': 'application/json' },
+      data: { p_payload: [
+        { name: 'horarios', insert: [{
+          id: crossDisciplineId, sede_id: original.sede_id, deporte_id: 'DEP-VOL',
+          categoria: Number(new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Lima', year: 'numeric' }).format(new Date())) - 7,
+          hora_inicio: original.hora_inicio, hora_fin: original.hora_fin,
+          dia_semana: original.dia_semana, estado: 'Activo',
+        }], update: [], delete: [] },
+        { name: 'horario_profesores', insert: [{ id: `${crossDisciplineId}-coach`, horario_id: crossDisciplineId, personal_id: 'ZZ-PER-REPORTES' }], update: [], delete: [] },
+      ] },
+    });
+    await expectReject(crossDiscipline, 'solape al cambiar disciplina vía RPC');
+    const residual = await request.get(`${supabaseUrl}/rest/v1/horarios?id=eq.${encodeURIComponent(crossDisciplineId)}&select=id`, { headers: adm });
+    expect(await residual.json(), 'RPC revierte el horario al fallar la asignación del entrenador').toEqual([]);
+    console.log('Horario con entrenador asignado: REST y RPC rechazaron desactivar+cambiar hora (23514); desactivación pura preservó los campos.');
+  } finally {
+    await request.patch(url, {
+      headers: { ...adm, 'Content-Type': 'application/json', Prefer: 'return=minimal' }, data: original,
+    });
+  }
+});

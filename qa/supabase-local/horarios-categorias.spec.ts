@@ -103,3 +103,28 @@ test('Horarios: modifica, desactiva y reactiva un horario manteniendo la asignac
     expect(restore.ok()).toBe(true);
   }
 });
+
+test('Horarios: UI rechaza entrenador solapado al cambiar de disciplina igual que backend', { tag: '@horarios-categorias' }, async ({ page }) => {
+  await page.goto('/');
+  await page.locator('#lu').fill(process.env.ERP_USER!);
+  await page.locator('#lp').fill(process.env.ERP_PASSWORD!);
+  const login = page.waitForResponse((r) => r.url() === supabase + '/auth/v1/token?grant_type=password' && r.request().method() === 'POST');
+  await page.getByRole('button', { name: 'Iniciar sesión' }).click();
+  expect((await login).status()).toBe(200);
+  await page.getByText('Horarios y Categorías', { exact: true }).first().click();
+  await expect(page.getByRole('heading', { name: 'Horarios y Categorías', exact: true })).toBeVisible();
+
+  const year = Number(new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Lima', year: 'numeric' }).format(new Date()));
+  await page.locator('#h_s').selectOption('SED-LOCAL-LEGADO');
+  await page.locator('#h_d').selectOption('DEP-VOL');
+  await page.locator('#h_i').fill('23:40');
+  await page.locator('#h_f').fill('23:50');
+  await page.locator(`#h_c input[value="${year - 7}"]`).check();
+  await page.locator('#h_p input[value="ZZ-PER-REPORTES"]').check();
+  await page.locator('.h_dia[value="2"]').check();
+  const rpc = page.waitForRequest((r) => r.url() === supabase + '/rest/v1/rpc/erp_persistir_lote');
+  await page.locator('[data-f="addHor"]').click();
+  await expect(page.locator('#toast')).toContainText('ya dicta ZZ-HOR-EDITABLE');
+  expect(await Promise.race([rpc.then(() => true), page.waitForTimeout(150).then(() => false)])).toBe(false);
+  console.log('Frontend: el cambio a otra disciplina conserva el rechazo de solape del entrenador verificado en PostgreSQL/RPC.');
+});

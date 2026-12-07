@@ -107,6 +107,9 @@ ERP_SQL_TEST_URL=postgresql://postgres:postgres@127.0.0.1:54322/postgres \
 echo "SQL regresión: horarios-categorias"
 ERP_SQL_TEST_URL=postgresql://postgres:postgres@127.0.0.1:54322/postgres \
   NODE_PATH="$stack/sql-deps/node_modules" node "$root/tests/sql/horarios-categorias.mjs"
+echo "SQL concurrencia: horarios-ronda3a"
+ERP_SQL_TEST_URL=postgresql://postgres:postgres@127.0.0.1:54322/postgres \
+  NODE_PATH="$stack/sql-deps/node_modules" node "$root/tests/sql/horarios-ronda3a.mjs"
 
 cd "$root"
 echo "Build Next.js"
