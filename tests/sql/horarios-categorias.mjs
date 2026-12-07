@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
-import pg from 'pg';
+import { createRequire } from 'node:module';
 
-const { Client } = pg;
+const { Client } = createRequire(import.meta.url)('pg');
 const url = process.env.ERP_SQL_TEST_URL;
 if (!url) throw new Error('Falta ERP_SQL_TEST_URL para la regresión local aislada.');
 
