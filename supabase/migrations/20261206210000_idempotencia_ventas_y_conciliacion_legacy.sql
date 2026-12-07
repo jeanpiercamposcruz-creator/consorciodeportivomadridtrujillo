@@ -18,6 +18,7 @@ DECLARE
   v_rel regclass;
   v_ids text[];
   v_coincide boolean;
+  v_insertadas integer;
 BEGIN
   IF (SELECT public.rol_actual()) IS DISTINCT FROM 'ADM' THEN
     RAISE EXCEPTION USING ERRCODE = '42501', MESSAGE = 'Solo un administrador puede persistir el lote ERP.';
@@ -63,12 +64,15 @@ BEGIN
           'INSERT INTO public.%I SELECT * FROM jsonb_populate_recordset(NULL::public.%I, $1) ON CONFLICT (id) DO NOTHING',
           v_name, v_name
         ) USING jsonb_build_array(v_insert_item);
-        EXECUTE format(
-          'SELECT EXISTS (SELECT 1 FROM public.%I AS existing WHERE existing.id = $1 AND to_jsonb(existing) @> $2)',
-          v_name
-        ) INTO v_coincide USING v_insert_item->>'id', v_insert_item;
-        IF NOT v_coincide THEN
-          RAISE EXCEPTION USING ERRCODE = '23505', MESSAGE = format('La operación %s ya corresponde a otra fila.', v_insert_item->>'id');
+        GET DIAGNOSTICS v_insertadas = ROW_COUNT;
+        IF v_insertadas = 0 THEN
+          EXECUTE format(
+            'SELECT EXISTS (SELECT 1 FROM public.%I AS existing WHERE existing.id = $1 AND to_jsonb(existing) @> $2)',
+            v_name
+          ) INTO v_coincide USING v_insert_item->>'id', v_insert_item;
+          IF NOT v_coincide THEN
+            RAISE EXCEPTION USING ERRCODE = '23505', MESSAGE = format('La operación %s ya corresponde a otra fila.', v_insert_item->>'id');
+          END IF;
         END IF;
       END LOOP;
     ELSIF jsonb_array_length(v_insert) > 0 THEN
