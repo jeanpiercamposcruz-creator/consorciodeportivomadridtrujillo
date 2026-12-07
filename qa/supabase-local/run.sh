@@ -77,6 +77,7 @@ fi
 
 docker exec "supabase_db_$project" createdb -U postgres erp_reversiones_test
 npm install --prefix "$stack/sql-deps" --no-package-lock --ignore-scripts pg@8.16.3
+echo "SQL regresión: reversiones-matricula"
 NODE_PATH="$stack/sql-deps/node_modules" \
   ERP_SQL_TEST_URL=postgresql://postgres:postgres@127.0.0.1:54322/erp_reversiones_test \
   node "$root/tests/sql/reversiones-matricula.mjs"
@@ -85,21 +86,27 @@ docker exec "supabase_db_$project" psql -U postgres -d erp_reversiones_test -v O
 NODE_PATH="$stack/sql-deps/node_modules" \
   ERP_SQL_TEST_URL=postgresql://postgres:postgres@127.0.0.1:54322/erp_reversiones_test \
   node "$root/tests/sql/asistencias-integridad.mjs"
+echo "SQL regresión: asistencias-integridad"
 docker exec "supabase_db_$project" createdb -U postgres indumentaria_integridad_test
 NODE_PATH="$stack/sql-deps/node_modules" \
   ERP_SQL_TEST_URL=postgresql://postgres:postgres@127.0.0.1:54322/indumentaria_integridad_test \
   node "$root/tests/sql/indumentaria-integridad.mjs"
+echo "SQL regresión: indumentaria-integridad"
 docker exec "supabase_db_$project" createdb -U postgres indumentaria_ronda3a_test
+echo "SQL regresión: indumentaria-ronda3a"
 timeout --signal=TERM --kill-after=5s 120s env \
   NODE_PATH="$stack/sql-deps/node_modules" \
   ERP_SQL_TEST_URL=postgresql://postgres:postgres@127.0.0.1:54322/indumentaria_ronda3a_test \
   node "$root/tests/sql/indumentaria-ronda3a.mjs"
+echo "SQL regresión: sedes-alquileres"
 ERP_SQL_TEST_URL=postgresql://postgres:postgres@127.0.0.1:54322/postgres \
   NODE_PATH="$stack/sql-deps/node_modules" node "$root/tests/sql/sedes-alquileres.mjs"
+echo "SQL reproducción: sedes-ronda2"
 ERP_SQL_TEST_URL=postgresql://postgres:postgres@127.0.0.1:54322/postgres \
   NODE_PATH="$stack/sql-deps/node_modules" node "$root/tests/sql/sedes-ronda2-reproduccion.mjs"
 
 cd "$root"
+echo "Build Next.js"
 npm run build
 node_modules/.bin/next start --hostname 127.0.0.1 --port 3102 > "$log" 2>&1 &
 app_pid=$!
@@ -108,4 +115,5 @@ for intento in {1..40}; do
   sleep 1
 done
 curl -fsS "$ERP_URL" -o /dev/null || { cat "$log"; exit 1; }
+echo "Playwright: regresión completa"
 npx playwright test --config playwright.local.config.ts
