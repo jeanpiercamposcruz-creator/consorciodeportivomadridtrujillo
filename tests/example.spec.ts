@@ -1539,10 +1539,14 @@ test.describe('Pruebas funcionales del ERP Consorcio Deportivo', () => {
       await page.locator('#k_pr').fill('75');
       await page.locator('#k_c').fill('35');
       let escriturasKit = 0;
+      const kitsEnviados: string[][] = [];
       let liberarRespuesta!: () => void;
       const esperaRespuesta = new Promise<void>((resolve) => { liberarRespuesta = resolve; });
       await page.route('**/rest/v1/rpc/erp_persistir_lote', async (route) => {
         escriturasKit++;
+        const body = route.request().postDataJSON() as { p_payload?: Array<{ name: string; insert?: Array<{ id?: string }> }> };
+        kitsEnviados.push(body.p_payload?.filter((tabla) => tabla.name === 'kits_ventas')
+          .flatMap((tabla) => (tabla.insert || []).map((fila) => fila.id || '')) || []);
         if (escriturasKit === 1) {
           await esperaRespuesta;
           // Simula pérdida de transporte antes de que el cliente reciba la
@@ -1587,6 +1591,7 @@ test.describe('Pruebas funcionales del ERP Consorcio Deportivo', () => {
       await page.getByRole('button', { name: 'Registrar venta', exact: true }).click();
       await expect(page.locator('#toast')).toContainText('Venta registrada');
       expect(escriturasKit).toBe(2);
+      expect(kitsEnviados[1], 'El reintento debe conservar la clave de la primera venta: ' + JSON.stringify(kitsEnviados)).toEqual([id]);
       await page.unroute('**/rest/v1/rpc/erp_persistir_lote');
 
       let verificado = await page.evaluate(async (idPrueba) => {
