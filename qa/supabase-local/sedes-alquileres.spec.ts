@@ -115,6 +115,17 @@ test('Sedes normaliza estado, protege códigos, aplica vigencias y conserva refe
     const [activa] = await leer<{ estado: string }[]>('sedes?id=eq.' + encodeURIComponent(sedeId) + '&select=estado');
     expect(activa.estado).toBe('Activo');
 
+    const fechaActualInicio = date(-5);
+    const fechaActualFin = date(2);
+    await page.getByRole('tab', { name: 'Contratos de Alquiler' }).click();
+    await page.locator('#c_s').selectOption(sedeId);
+    await page.locator('#c_i').fill(fechaActualInicio);
+    await page.locator('#c_f').fill(fechaActualFin);
+    await page.locator('#c_m').fill('100');
+    escritura = page.waitForResponse((r) => r.url() === supabase + '/rest/v1/rpc/erp_persistir_lote' && r.request().method() === 'POST');
+    await page.getByRole('button', { name: 'Guardar contrato', exact: true }).click();
+    expect((await escritura).ok()).toBe(true);
+
     const fechaInicio = date(5);
     const fechaFin = date(25);
     const fechaInvalida = await request.post(supabase + '/rest/v1/contratos_alquiler', {
@@ -136,6 +147,11 @@ test('Sedes normaliza estado, protege códigos, aplica vigencias y conserva refe
 
     const [contrato] = await leer<{ id: string }[]>('contratos_alquiler?sede_id=eq.' + encodeURIComponent(sedeId) + '&select=id');
     contratoId = contrato.id;
+    const contratosVigentes = await leer<Array<{ fecha_inicio: string; vigente: boolean }>>('contratos_alquiler?sede_id=eq.' + encodeURIComponent(sedeId) + '&select=fecha_inicio,vigente&order=fecha_inicio.asc');
+    expect(contratosVigentes).toEqual([
+      { fecha_inicio: fechaActualInicio, vigente: true },
+      { fecha_inicio: fechaInicio, vigente: true },
+    ]);
     const solapado = await request.post(supabase + '/rest/v1/contratos_alquiler', {
       headers: { ...headers, Prefer: 'return=representation' },
       data: {

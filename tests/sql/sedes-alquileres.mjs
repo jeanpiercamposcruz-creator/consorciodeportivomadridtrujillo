@@ -11,6 +11,7 @@ if (!['localhost', '127.0.0.1'].includes(url.hostname) || url.port !== '54322') 
 const pool = new Pool({ connectionString: url.toString(), connectionTimeoutMillis: 10_000, statement_timeout: 20_000, lock_timeout: 10_000 });
 const migration = readFileSync(new URL('../../supabase/migrations/20261207120000_integridad_sedes_contratos_alquileres.sql', import.meta.url), 'utf8');
 const historicalMigration = readFileSync(new URL('../../supabase/migrations/20261207130000_integridad_historica_alquileres.sql', import.meta.url), 'utf8');
+const closureMigration = readFileSync(new URL('../../supabase/migrations/20261207140000_proteger_historial_contratos_alquiler.sql', import.meta.url), 'utf8');
 const id = () => 'QA-SED-' + randomUUID();
 const code = () => [...randomUUID().replaceAll('-', '').slice(0, 3)].map((x) => String.fromCharCode(65 + Number.parseInt(x, 16))).join('');
 const codigoLibre = async () => {
@@ -40,6 +41,7 @@ try {
   await pool.query('DELETE FROM public.sedes WHERE id = ANY($1::text[])', [legacyIds]);
   await pool.query(migration);
   await pool.query(historicalMigration);
+  await pool.query(closureMigration);
   await pool.query(`
     INSERT INTO public.sedes (id,nombre,estado)
     VALUES ('SED-LOCAL-LEGADO','Sede histórica sintética','Activo')
@@ -53,6 +55,25 @@ try {
   const codigoConcurrente = await codigoLibre();
   const inserted = [];
   const day = (await pool.query('SELECT current_date::text AS hoy')).rows[0].hoy;
+  const scheduledClient = await pool.connect();
+  const scheduledSede = id();
+  try {
+    await scheduledClient.query('BEGIN');
+    await scheduledClient.query('INSERT INTO public.sedes (id,nombre,codigo_corto,estado) VALUES ($1,$2,$3,\'Activo\')', [scheduledSede, 'Sede QA contrato futuro', await codigoLibre()]);
+    await scheduledClient.query(
+      `INSERT INTO public.contratos_alquiler (id,sede_id,fecha_inicio,fecha_fin,monto_mensual,vigente)
+       VALUES ($1,$3,$4::date - 5,$4::date + 2,100,true),($2,$3,$4::date + 10,$4::date + 20,120,true)`,
+      ['QA-CTR-CURRENT-' + randomUUID(), 'QA-CTR-FUTURE-' + randomUUID(), scheduledSede, day],
+    );
+    assert.equal((await scheduledClient.query('SELECT count(*) FROM public.contratos_alquiler WHERE sede_id=$1 AND vigente', [scheduledSede])).rows[0].count, '2');
+    await scheduledClient.query('ROLLBACK');
+  } catch (error) {
+    await scheduledClient.query('ROLLBACK').catch(() => {});
+    throw error;
+  } finally {
+    scheduledClient.release();
+  }
+  console.log('OK: un contrato futuro conserva vigente el contrato actual no solapado');
   try {
     await pool.query(
       'INSERT INTO public.sedes (id,nombre,codigo_corto,estado,costo_mensual) VALUES ($1,$2,$3,\'Activo\',20)',
@@ -202,6 +223,32 @@ try {
   assert.equal((await pool.query('SELECT count(*) FROM public.sedes WHERE id=$1', [rollbackSede])).rows[0].count, '0');
   assert.equal((await pool.query('SELECT count(*) FROM public.contratos_alquiler WHERE sede_id=$1', [rollbackSede])).rows[0].count, '0');
   console.log('OK: SQLSTATE 23P01 revierte sede y contrato parciales; cero residuos');
+
+  const historicalClient = await pool.connect();
+  const historicalSede = id();
+  const historicalContract = 'QA-CTR-HIST-' + randomUUID();
+  try {
+    await historicalClient.query('BEGIN');
+    await historicalClient.query('INSERT INTO public.sedes (id,nombre,codigo_corto,estado) VALUES ($1,$2,$3,\'Activo\')', [historicalSede, 'Sede QA contrato histórico', await codigoLibre()]);
+    await historicalClient.query(
+      `INSERT INTO public.contratos_alquiler(id,sede_id,fecha_inicio,fecha_fin,monto_mensual,vigente)
+       VALUES ($1,$2,$3::date - 30,$3::date - 10,80,false)`, [historicalContract, historicalSede, day],
+    );
+    await historicalClient.query('SAVEPOINT before_history_update');
+    await assert.rejects(historicalClient.query('UPDATE public.contratos_alquiler SET monto_mensual=90 WHERE id=$1', [historicalContract]), (e) => e.code === '23514');
+    await historicalClient.query('ROLLBACK TO SAVEPOINT before_history_update');
+    await historicalClient.query('SAVEPOINT before_history_delete');
+    await assert.rejects(historicalClient.query('DELETE FROM public.contratos_alquiler WHERE id=$1', [historicalContract]), (e) => e.code === '23514');
+    await historicalClient.query('ROLLBACK TO SAVEPOINT before_history_delete');
+    assert.equal((await historicalClient.query('SELECT monto_mensual FROM public.contratos_alquiler WHERE id=$1', [historicalContract])).rows[0].monto_mensual, '80.00');
+    await historicalClient.query('ROLLBACK');
+  } catch (error) {
+    await historicalClient.query('ROLLBACK').catch(() => {});
+    throw error;
+  } finally {
+    historicalClient.release();
+  }
+  console.log('OK: contratos históricos rechazan UPDATE y DELETE (SQLSTATE 23514), sin residuos');
 
   const refs = await pool.query(`
     SELECT conrelid::regclass::text AS tabla

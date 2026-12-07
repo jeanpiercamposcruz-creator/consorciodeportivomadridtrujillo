@@ -132,9 +132,10 @@ function vwCtr() {
     L.map((c) => {
       const venc = c.fin < hoy,
         programado = c.ini > hoy,
+        historico = c.fin < hoy,
         id = esc(c.id),
         estado = !c.vig ? "Finalizado" : venc ? "Vencido" : programado ? "Programado" : "Vigente";
-      return `<tr><td>${id}</td><td>${esc(sn(c.sede))}</td><td>${esc(c.ini)} al ${esc(c.fin)}</td><td>${money(c.monto)}</td><td>${urlOk(c.doc) ? `<a href="${esc(c.doc)}" target=_blank rel="noopener noreferrer">Ver contrato</a>` : "-"}</td><td><span class="b ${c.vig && !venc && !programado ? "ok" : "no"}">${estado}</span></td><td><button class="s g act" data-f=ctrEd data-i="${id}" title="Modificar" aria-label="Modificar">${iac("edit")}</button> <button class="s r act" data-f=delCtr data-i="${id}" title="Eliminar" aria-label="Eliminar">${iac("trash")}</button></td></tr>`;
+      return `<tr><td>${id}</td><td>${esc(sn(c.sede))}</td><td>${esc(c.ini)} al ${esc(c.fin)}</td><td>${money(c.monto)}</td><td>${urlOk(c.doc) ? `<a href="${esc(c.doc)}" target=_blank rel="noopener noreferrer">Ver contrato</a>` : "-"}</td><td><span class="b ${c.vig && !venc && !programado ? "ok" : "no"}">${estado}</span></td><td><button class="s g act" data-f=ctrEd data-i="${id}" title="${historico ? "Contrato histórico protegido" : "Modificar"}" aria-label="${historico ? "Contrato histórico protegido" : "Modificar"}" ${historico ? "disabled" : ""}>${iac("edit")}</button> <button class="s r act" data-f=delCtr data-i="${id}" title="${historico ? "Contrato histórico protegido" : "Eliminar"}" aria-label="${historico ? "Contrato histórico protegido" : "Eliminar"}" ${historico ? "disabled" : ""}>${iac("trash")}</button></td></tr>`;
     }),
   )}</div>`;
 }
@@ -158,23 +159,23 @@ function addCtr() {
       EC = null;
       return toast("El contrato ya no existe. Recarga e inténtalo de nuevo.");
     }
+    if (t.fin < today()) return toast("Los contratos históricos no se pueden modificar");
     Object.assign(t, d);
   } else {
     idc = nxl(S.contratos, "CTR-", 4);
     S.contratos.push({ id: idc, ...d });
   }
-  if (vig) {
-    S.contratos.forEach((c) => {
-      if (c.sede === sid && c.id !== idc) c.vig = false;
-    });
+  if (vig && ini <= today() && fin >= today()) {
     const s = S.sedes.find((x) => x.id === sid);
-    if (s && ini <= today() && fin >= today()) s.costo = m;
+    if (s) s.costo = m;
   }
   EC = null;
   save("Contrato guardado");
   R();
 }
 function delCtr(id) {
+  const contrato = S.contratos.find((c) => c.id === id);
+  if (contrato?.fin < today()) return toast("Los contratos históricos no se pueden eliminar");
   S.contratos = S.contratos.filter((c) => c.id !== id);
   save("Contrato eliminado");
   R();

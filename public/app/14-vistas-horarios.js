@@ -157,6 +157,8 @@ const NEW_FN = {
   sedTog: (i) => sedTog(i),
   addCtr: () => addCtr(),
   ctrEd: (i) => {
+    const contrato = S.contratos.find((c) => c.id === i);
+    if (contrato?.fin < today()) return toast("Los contratos históricos no se pueden modificar");
     EC = i;
     SEDT = "c";
     R();
