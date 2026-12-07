@@ -836,7 +836,20 @@ VW.kits = () => {
     }))}<div class=row><button class=g data-f=cp data-i=kits>Copiar para Excel</button>${U.rol === "ADM" ? `<button class=g data-f=toggleKS>${KS ? "Ocultar" : "Mostrar"} costos y utilidad</button>` : ""}</div>${adm ? `<p><b>Utilidad total de indumentaria: ${money(S.kits.filter((k) => k.est !== "Anulada").reduce((t, k) => t + k.pr - k.c, 0))}</b></p>` : ""}</div>`;
 };
 let KIT_SAVE_PENDING = false;
-const KIT_PENDING_STORAGE = "erp.pendingKitOperation.v1";
+const prefijoKitPendiente = () => `erp.kits.pendiente.${SB}.${UID}.`;
+function kitPendiente(signature) {
+  try {
+    const prefijo = prefijoKitPendiente();
+    for (const key of Object.keys(localStorage)) {
+      if (!key.startsWith(prefijo)) continue;
+      const operation = JSON.parse(localStorage.getItem(key) || "null");
+      if (operation?.signature === signature && typeof operation.id === "string") {
+        return { key, ...operation };
+      }
+    }
+  } catch (_) {}
+  return null;
+}
 function saveKit() {
   if (KIT_SAVE_PENDING) return;
   const a = S.alu.find((x) => x.id === v("k_a"));
@@ -895,6 +908,7 @@ function saveKit() {
   };
 
   let mensajeGuardadoKit = "";
+  let kitPendingStorageKey = "";
   if (editKey) {
     if (!existingEdit) {
       KE = null;
@@ -933,8 +947,7 @@ function saveKit() {
   } else {
     const signature = JSON.stringify({ aid: kit.aid, sede: kit.sede, p: kit.p, t: kit.t,
       n: kit.n, u: kit.u, f: kit.f, e: kit.e, pr: kit.pr, c: kit.c });
-    let pending = null;
-    try { pending = JSON.parse(localStorage.getItem(KIT_PENDING_STORAGE) || "null"); } catch (_) {}
+    const pending = kitPendiente(signature);
     const qaId = window.__ERP_QA_NEXT_KIT_ID__;
     const id = pending?.signature === signature && typeof pending.id === "string"
       ? pending.id
@@ -947,12 +960,12 @@ function saveKit() {
         : uid();
     const confirmada = pending?.signature === signature && S.kits.find((x) => String(x._id) === id);
     if (confirmada) {
-      try { localStorage.removeItem(KIT_PENDING_STORAGE); } catch (_) {}
+      try { localStorage.removeItem(pending.key); } catch (_) {}
       return toast("La venta pendiente ya quedó registrada.");
     }
-    if (pending?.signature !== signature) {
-      try { localStorage.setItem(KIT_PENDING_STORAGE, JSON.stringify({ id, signature })); } catch (_) {}
-    }
+    const storageKey = pending?.key || prefijoKitPendiente() + id;
+    kitPendingStorageKey = storageKey;
+    try { localStorage.setItem(storageKey, JSON.stringify({ id, signature })); } catch (_) {}
     S.kits.push({ _id: id, ...kit });
     S.caja.push({ f: kit.f || today(), sede: kit.sede, t: "I", c: "Indumentaria", d: kit.aid, m: kit.pr, k: "kit|" + id });
     mensajeGuardadoKit = "Venta registrada";
@@ -963,7 +976,7 @@ function saveKit() {
     KIT_SAVE_PENDING = false;
     const errorTransporteIncierto = /Failed to fetch|NetworkError|network|connection|AbortError|aborted|timed? out|ERR_/i.test(SAVE_ERROR);
     if (!editKey && (SAVE_OK || !errorTransporteIncierto)) {
-      try { localStorage.removeItem(KIT_PENDING_STORAGE); } catch (_) {}
+      if (kitPendingStorageKey) try { localStorage.removeItem(kitPendingStorageKey); } catch (_) {}
     }
   });
   KSEL = KNUM = KQ = "";

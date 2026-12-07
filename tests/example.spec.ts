@@ -1546,8 +1546,9 @@ test.describe('Pruebas funcionales del ERP Consorcio Deportivo', () => {
         kitsEnviados.push(body.p_payload?.filter((tabla) => tabla.name === 'kits_ventas')
           .flatMap((tabla) => (tabla.insert || []).map((fila) => fila.id || '')) || []);
         if (escriturasKit === 1) {
-          // Simula pérdida de transporte antes de que el cliente reciba la
-          // confirmación. El reintento después de recarga conserva el ID.
+          // El servidor confirma la transacción, pero el navegador pierde la
+          // respuesta antes de recibirla.
+          await route.fetch();
           await route.abort('connectionreset');
           return;
         }
@@ -1560,8 +1561,8 @@ test.describe('Pruebas funcionales del ERP Consorcio Deportivo', () => {
       await expect.poll(() => escriturasKit).toBe(1);
       await expect(page.locator('#toast')).toContainText('No se pudo guardar', { timeout: 15000 });
 
-      // La petición inicial no llegó a confirmarse. Al recargar y repetir el
-      // mismo formulario, el ID persistido se reutiliza y se escribe una vez.
+      // La transacción ya quedó confirmada en servidor. Tras recargar, la UI
+      // reconoce el ID persistido y recupera el estado sin duplicar la venta.
       await page.reload({ waitUntil: 'domcontentloaded' });
       const botonLogin = page.getByRole('button', { name: /Iniciar sesión/i });
       if (await botonLogin.isVisible({ timeout: 15000 }).catch(() => false)) {
@@ -1579,9 +1580,9 @@ test.describe('Pruebas funcionales del ERP Consorcio Deportivo', () => {
       await page.locator('#k_pr').fill('75');
       await page.locator('#k_c').fill('35');
       await page.getByRole('button', { name: 'Registrar venta', exact: true }).click();
-      await expect(page.locator('#toast')).toContainText('Venta registrada');
-      expect(escriturasKit).toBe(2);
-      expect(kitsEnviados[1], 'El reintento debe conservar la clave de la primera venta: ' + JSON.stringify(kitsEnviados)).toEqual([id]);
+      await expect(page.locator('#toast')).toContainText('venta pendiente ya quedó registrada');
+      expect(escriturasKit).toBe(1);
+      expect(kitsEnviados[0]).toEqual([id]);
       await page.unroute('**/rest/v1/rpc/erp_persistir_lote');
 
       let verificado = await page.evaluate(async (idPrueba) => {
