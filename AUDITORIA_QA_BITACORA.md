@@ -664,3 +664,15 @@ Los controles comunes de aceptación son Auth/RLS ADM en superficies internas, r
 - Quinto run `47873218624` pasó 40 casos, incluidos los balances globales previos y el escenario de Caja; el caso extendido de Sedes/Alquileres volvió a vencer a los 180 s. Se añaden hitos de ejecución a ese caso para aislar la espera en la próxima regresión completa. No cuenta como aprobación.
 - Sexto run `47874930608` pasó 40 casos; los hitos confirmaron login, RLS, persistencia, vigencia actual/futura y rechazo de solapamiento. La espera quedó después de ese control y antes de completar las referencias de sede; la solicitud REST de eliminación ahora tiene límite diagnóstico de 15 s y se registran hitos alrededor del control. No cuenta como aprobación.
 - Séptimo run `47876531258` pasó 40 casos; REST confirmó en segundos la protección referencial, y el timeout se localizó al buscar el fixture de sede estando aún en la pestaña de contratos. El test ahora vuelve a la pestaña Sedes antes de verificar su bloqueo UI; regresión completa pendiente.
+
+## Cierre de Matrículas en Supabase QA alojado — 2026-12-07
+
+- Las sondas de solo lectura de Auth health y del catálogo público de PostgREST devolvieron HTTP 200 en `yiredilknlwbzwvwlqyx`. La incidencia 521 queda registrada como antecedente del bloqueo de Matrículas. Esta comprobación confirma disponibilidad en el momento de la sonda.
+- El job `146740702179` del run `47851385714`, sobre `94f3b224` de `auditoria/primera-revision`, completó con 24/24 aprobadas la etapa de regresión focalizada de Matrículas. Se cotejaron por título los 23 casos previamente pendientes con los resultados aprobados. Los cambios de la rama entre el commit probado y el estado revisado eran solo de bitácora. No se inició otra ejecución.
+- Matrículas queda certificado en QA alojado para ese alcance focalizado. La conclusión global del run alojado fue `failure` por una prueba de Asistencia de Campo en la etapa general posterior. Esa etapa queda fuera de este cierre. No se modificaron código, protecciones, `main` ni producción.
+
+## Resultado final de controles de cierre PR #6 — 2026-12-07
+
+- Run Supabase local `47878204930`, commit `2f9687fa25fd21b9fe7a627a96c6a3fe1d4a97a7`: `success`; aplicó 115 migraciones, aprobó las regresiones SQL completas y Playwright `41 passed`. Se incluyen las 41 pruebas previas; no hubo omitidas. `ERP Quality Checks` `47878204936` quedó `skipped` por el aislamiento configurado para esta rama.
+- Se verificaron protección histórica por REST, lote RPC y UI; contrato actual permanece vigente al programar otro futuro; límites mensuales con cambio a mitad de febrero, enero y mes vacío sin prorrateo; Caja y Dashboard concilian sin doble contabilización; códigos duplicados históricos se reprodujeron antes del índice sin modificar datos históricos reales.
+- PR #6 continúa abierto hacia `auditoria/primera-revision`, no se fusionó y el sexto módulo no se inició. No se tocó `main`, producción, QA alojado ni datos reales. Docker local no se utilizó.
