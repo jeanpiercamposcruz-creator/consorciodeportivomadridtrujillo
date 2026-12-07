@@ -1,8 +1,8 @@
 INSERT INTO public.erp_meta (id, ver) VALUES (1, 0);
 INSERT INTO public.ajustes (id, valor) VALUES ('fee', '5'::jsonb);
-INSERT INTO public.sedes (id, nombre, estado) VALUES
-  ('SED-LOCAL-A', 'Sede sintética A', 'Activo'),
-  ('SED-LOCAL-B', 'Sede sintética B', 'Activo');
+INSERT INTO public.sedes (id, nombre, estado, codigo_corto) VALUES
+  ('SED-LOCAL-A', 'Sede sintética A', 'Activo', 'LCA'),
+  ('SED-LOCAL-B', 'Sede sintética B', 'Activo', 'LCB');
 INSERT INTO public.deportes (id, nombre) VALUES ('DEP-LOCAL', 'Fútbol');
 INSERT INTO public.horarios (id, sede_id, deporte_id, categoria, hora_inicio, hora_fin, dia_semana, estado) VALUES
   ('HOR-LOCAL-A', 'SED-LOCAL-A', 'DEP-LOCAL', extract(year FROM CURRENT_DATE)::int - 12, '16:00', '17:00', '1', 'Activo'),
@@ -14,9 +14,9 @@ VALUES ('HOR-LOCAL-HOY', 'SED-LOCAL-A', 'DEP-LOCAL', extract(year FROM CURRENT_D
         '17:00', '18:00', extract(isodow FROM ((now() AT TIME ZONE 'America/Lima')::date))::int::text, 'Activo');
 
 -- Catálogo sintético equivalente a los identificadores usados por la batería compartida.
-INSERT INTO public.sedes (id, nombre, estado) VALUES
-  ('SED-CSJ', 'Sede de integración', 'Activo'),
-  ('SED-EST', 'Otra sede de integración', 'Activo');
+INSERT INTO public.sedes (id, nombre, estado, codigo_corto) VALUES
+  ('SED-CSJ', 'Sede de integración', 'Activo', 'CSJ'),
+  ('SED-EST', 'Otra sede de integración', 'Activo', 'EST');
 INSERT INTO public.deportes (id, nombre) VALUES ('DEP-FUT', 'Fútbol de integración'), ('DEP-VOL', 'Vóley');
 INSERT INTO public.horarios
   (id, sede_id, deporte_id, categoria, hora_inicio, hora_fin, dia_semana, estado) VALUES
@@ -43,3 +43,23 @@ INSERT INTO public.horario_profesores (id, horario_id, personal_id)
 VALUES ('ZZ-ASIG-REPORTES', 'ZZ-HOR-REPORTES', 'ZZ-PER-REPORTES');
 INSERT INTO public.asistencias (id, fecha, tipo, personal_id, horario_id, asistio)
 VALUES ('ZZ-ASI-REPORTES', '2023-01-02', 'P', 'ZZ-PER-REPORTES', 'ZZ-HOR-REPORTES', true);
+
+-- Fixture financiero Ronda 2: el contrato vigente es S/ 120, la columna legacy
+-- de sede conserva S/ 10 y Caja registra el pago real una vez. El Dashboard
+-- Gerencial debe presentar S/ 120 de alquiler sin duplicarlo en otros egresos.
+INSERT INTO public.sedes (id,nombre,estado,codigo_corto,costo_mensual)
+VALUES ('SED-QA-R2-FIN','Sede QA conciliación Ronda 2','Activo','QAR',10);
+INSERT INTO public.contratos_alquiler (id,sede_id,fecha_inicio,fecha_fin,monto_mensual,vigente)
+SELECT 'QA-R2-CTR-FIN','SED-QA-R2-FIN',
+       date_trunc('month', (now() AT TIME ZONE 'America/Lima')::date)::date,
+       (date_trunc('month', (now() AT TIME ZONE 'America/Lima')::date) + interval '1 month - 1 day')::date,
+       120,true;
+INSERT INTO public.contratos_alquiler (id,sede_id,fecha_inicio,fecha_fin,monto_mensual,vigente)
+SELECT 'QA-R2-CTR-HIST','SED-QA-R2-FIN',
+       date_trunc('month', current_date - interval '2 months')::date,
+       (date_trunc('month', current_date - interval '1 month') - interval '1 day')::date,
+       80,false;
+INSERT INTO public.caja_movimientos (id,fecha,sede_id,tipo,concepto,detalle,monto,origen)
+VALUES ('00000000-0000-4000-8000-000000000002',
+        (now() AT TIME ZONE 'America/Lima')::date,'SED-QA-R2-FIN','E','Pago de alquiler',
+        'QA R2 conciliación',120,'manual');
