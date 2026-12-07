@@ -72,6 +72,55 @@ try {
   await assertRejected('-bad-day', '13:00', '14:00', { day: '8' }, '23514', 'día');
   await assertRejected('-bad-time', '18:00', '18:00', {}, '23514', 'posterior');
   await assertRejected('-bad-category', '13:00', '14:00', { category: anioLima - 20 }, '23514', 'categoría');
+  await insert('-min-age', '13:00', '14:00', { category: anioLima - 17, day: '5' });
+  await insert('-max-age', '13:00', '14:00', { category: anioLima - 5, day: '6' });
+  await assertRejected('-below-age', '13:00', '14:00', { category: anioLima - 18, day: '5' }, '23514', 'categoría');
+  await assertRejected('-above-age', '13:00', '14:00', { category: anioLima - 4, day: '6' }, '23514', 'categoría');
+  console.log('Horarios: los límites inclusivos de 5 y 17 años se aceptaron; las categorías de 4 y 18 años se rechazaron.');
+
+  // Simula una fila histórica de categoría anterior al rango vigente y una
+  // matrícula incompleta con fecha_nacimiento NULL, solo dentro de esta tx.
+  await client.query('SAVEPOINT legacy_category_fixture');
+  await client.query('DROP TRIGGER trg_validar_integridad_horario ON public.horarios');
+  await insert('-legacy-null-birth', '20:00', '21:00', { category: anioLima - 18, day: '7' });
+  await client.query(`CREATE TRIGGER trg_validar_integridad_horario
+    BEFORE INSERT OR UPDATE OF sede_id, deporte_id, categoria, hora_inicio, hora_fin, dia_semana, estado
+    ON public.horarios FOR EACH ROW EXECUTE FUNCTION public.fn_validar_integridad_horario()`);
+  await client.query('ALTER TABLE public.alumnos DISABLE TRIGGER USER');
+  try {
+    const dni = String(10000000 + Number.parseInt(id.slice(7, 14), 16) % 90000000);
+    await client.query(
+      `INSERT INTO public.alumnos
+        (id,nombres,apellidos,dni,fecha_nacimiento,deporte_id,sede_id,horario_id,condicion,modalidad,estado,
+         costo_matricula,costo_mensualidad,meses,monto_pagado,fecha_registro)
+       VALUES ($1,'Alumno','Legado nulo',$2,NULL,$3,$4,$5,'Ninguna','Formativo','Activo',0,0,0,0,$6)`,
+      [id + '-legacy-null-student', dni, shared.deporte, shared.sede, id + '-legacy-null-birth', fechaLima],
+    );
+  } finally {
+    await client.query('ALTER TABLE public.alumnos ENABLE TRIGGER USER');
+  }
+  await client.query('RELEASE SAVEPOINT legacy_category_fixture');
+  const categoryBefore = await client.query('SELECT categoria FROM public.horarios WHERE id=$1', [id + '-legacy-null-birth']);
+  await client.query('UPDATE public.horarios SET categoria=categoria WHERE id=$1', [id + '-legacy-null-birth']);
+  await client.query('SAVEPOINT legacy_category_edit');
+  let legacyEditError;
+  try {
+    await client.query('UPDATE public.horarios SET categoria=$2 WHERE id=$1', [id + '-legacy-null-birth', anioLima - 17]);
+  } catch (error) {
+    legacyEditError = error;
+    await client.query('ROLLBACK TO SAVEPOINT legacy_category_edit');
+  }
+  await client.query('RELEASE SAVEPOINT legacy_category_edit');
+  const legacyAfter = await client.query(
+    `SELECT h.categoria, a.fecha_nacimiento FROM public.horarios h
+       JOIN public.alumnos a ON a.horario_id=h.id WHERE h.id=$1`, [id + '-legacy-null-birth'],
+  );
+  if (categoryBefore.rows[0]?.categoria !== anioLima - 18 || legacyEditError?.code !== '23514' ||
+      !String(legacyEditError.message).includes('matrículas') || legacyAfter.rows[0]?.categoria !== anioLima - 18 ||
+      legacyAfter.rows[0]?.fecha_nacimiento !== null) {
+    throw new Error('La edición del horario reescribió categoría histórica o dato NULL de la matrícula.');
+  }
+  console.log('Horarios: categoría histórica fuera de rango y fecha_nacimiento NULL permanecen intactas; el cambio de categoría se bloqueó.');
   await assertRejected('-bad-discipline', '13:00', '14:00', { deporte: id + '-missing' }, '23503', 'deporte');
   await assertRejected('-bad-venue', '13:00', '14:00', { sede: id + '-missing' }, '23503', 'sede');
   await client.query('SAVEPOINT inactive_venue');

@@ -84,7 +84,7 @@ async function enviarPre() {
     pag: 0,
   });
   if (!e.length && !catOk(+d.nac.slice(0, 4)))
-    e.push(`Solo se aceptan nacidos entre ${Y - 17} y ${Y - 5}`);
+    e.push(`Solo se aceptan nacidos entre ${anioLimaActual() - 17} y ${anioLimaActual() - 5}`);
   if (!v("pp_dp") || !v("pp_sd")) e.push("Elige deporte y sede");
   if (!d.an) e.push("Escribe el nombre del apoderado");
   if (!["Presencial", "Virtual"].includes(v("pp_m"))) e.push("Elige Presencial o Virtual");

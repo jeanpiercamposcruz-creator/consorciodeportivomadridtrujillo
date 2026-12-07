@@ -42,6 +42,57 @@ test('Horarios: precondición de asistencia en Lima y calendario local', { tag: 
   expect(categorias).toEqual(Array.from({ length: 13 }, (_, i) => anioLima - 17 + i));
 });
 
+test('Horarios: recalcula categorías al cruzar el año civil de Lima sin guardar cambios', { tag: '@horarios-categorias' }, async ({ page }) => {
+  await page.addInitScript(() => {
+    const NativeDate = Date;
+    let simulatedNow: string | null = null;
+    class ControlledDate extends NativeDate {
+      constructor(...args: unknown[]) {
+        if (!args.length && simulatedNow) super(simulatedNow);
+        else if (!args.length) super();
+        else if (args.length === 1) super(args[0] as string);
+        else super(...args as [number, number, number?, number?, number?, number?, number?]);
+      }
+      static now() {
+        return simulatedNow ? new NativeDate(simulatedNow).getTime() : NativeDate.now();
+      }
+    }
+    Object.defineProperty(window, 'Date', { value: ControlledDate });
+    (window as unknown as { setQaNow: (value: string) => void }).setQaNow = (value) => { simulatedNow = value; };
+  });
+  await page.goto('/');
+  await page.locator('#lu').fill(process.env.ERP_USER!);
+  await page.locator('#lp').fill(process.env.ERP_PASSWORD!);
+  const login = page.waitForResponse((r) => r.url() === supabase + '/auth/v1/token?grant_type=password' && r.request().method() === 'POST');
+  await page.getByRole('button', { name: 'Iniciar sesión' }).click();
+  expect((await login).status()).toBe(200);
+  await page.getByRole('button', { name: 'Horarios y Categorías', exact: true }).waitFor();
+  await page.getByText('Horarios y Categorías', { exact: true }).first().click();
+  await expect(page.getByRole('heading', { name: 'Horarios y Categorías', exact: true })).toBeVisible();
+
+  const anioInicial = Number(new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Lima', year: 'numeric' }).format(new Date()));
+  const categoriasDe = async (anio: number) => {
+    await expect(page.locator('#h_c')).toContainText(`CAT-${anio - 17} (${17} años)`);
+    await expect(page.locator('#h_c')).toContainText(`CAT-${anio - 5} (${5} años)`);
+    expect(await page.locator('#h_c input[type="checkbox"]').evaluateAll((inputs) => inputs.map((input) => Number((input as HTMLInputElement).value))))
+      .toEqual(Array.from({ length: 13 }, (_, i) => anio - 17 + i));
+  };
+  await categoriasDe(anioInicial);
+
+  const cambiarModulo = async () => {
+    await page.getByRole('button', { name: 'Sedes y Alquileres', exact: true }).click();
+    await expect(page.getByRole('heading', { name: 'Sedes y Alquileres', exact: true })).toBeVisible();
+    await page.getByRole('button', { name: 'Horarios y Categorías', exact: true }).click();
+    await expect(page.getByRole('heading', { name: 'Horarios y Categorías', exact: true })).toBeVisible();
+  };
+  await page.evaluate((value) => (window as unknown as { setQaNow: (v: string) => void }).setQaNow(value), `${anioInicial}-12-31T23:30:00-05:00`);
+  await cambiarModulo();
+  await categoriasDe(anioInicial);
+  await page.evaluate((value) => (window as unknown as { setQaNow: (v: string) => void }).setQaNow(value), `${anioInicial + 1}-01-01T00:30:00-05:00`);
+  await cambiarModulo();
+  await categoriasDe(anioInicial + 1);
+});
+
 test('Horarios: modifica, desactiva y reactiva un horario manteniendo la asignación', { tag: '@horarios-categorias' }, async ({ page, request }) => {
   test.setTimeout(90_000);
   await page.goto('/');
