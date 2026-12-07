@@ -262,10 +262,10 @@ function perPay() {
     tf += +p.sf || 0;
     return `<tr><td>${esc(p.id)}</td><td>${esc(p.nom)}</td><td>${esc(p.rol)}</td><td>${money(p.precio)}</td><td>${h.toFixed(1)}</td><td>${money(pg)}</td><td>${money(p.sf)}</td></tr>`;
   });
-  return `<div class=card><h3>Pagos y liquidaciones de la semana</h3>${tbl(
-    ["Código", "Nombres", "Rol", "S/ hora", "Horas semana", "Pago semana (horas)", "Sueldo fijo (mensual)"],
+  return `<div class=card><h3>Estimación semanal de planilla</h3>${tbl(
+    ["Código", "Nombres", "Rol", "S/ hora", "Horas asistidas", "Estimado por horas", "Sueldo fijo (referencia mensual)"],
     rows,
-  )}<p><b>Total pago por horas de la semana: ${money(tp)} · Sueldos fijos mensuales: ${money(tf)}</b></p><p class=mu>El Dashboard Gerencial sigue calculando la planilla como horas asistidas × tarifa; el sueldo fijo se muestra aquí como referencia.</p></div>`;
+  )}<p><b>Total estimado por horas: ${money(tp)} · Sueldos fijos mensuales de referencia: ${money(tf)}</b></p><p class=mu>El estimado usa asistencias aprobadas desde el lunes hasta hoy y la tarifa actual de cada persona. No emite ni registra pagos. El sueldo fijo se muestra como referencia mensual.</p></div>`;
 }
 const togP = (id) => {
   const p = S.personal.find((x) => x.id === id);

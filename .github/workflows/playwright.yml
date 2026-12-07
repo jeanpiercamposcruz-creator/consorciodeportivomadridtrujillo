@@ -27,7 +27,7 @@ jobs:
   quality:
     # Sedes y Horarios se validan con Supabase efímero en supabase-local;
     # no conectar estas ramas de auditoría a la instancia QA compartida.
-    if: github.ref != 'refs/heads/auditoria/codex-sedes-alquileres' && github.ref != 'refs/heads/auditoria/codex-horarios-categorias'
+    if: github.ref != 'refs/heads/auditoria/codex-sedes-alquileres' && github.ref != 'refs/heads/auditoria/codex-horarios-categorias' && github.ref != 'refs/heads/auditoria/codex-personal-planillas'
     timeout-minutes: 60
     runs-on: ubuntu-latest
     # La aplicación local se compila exclusivamente contra el proyecto Supabase QA.
