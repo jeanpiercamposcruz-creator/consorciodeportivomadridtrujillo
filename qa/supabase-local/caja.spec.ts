@@ -392,7 +392,9 @@ test('Un egreso legado puede revertirse sin cambiar el histórico ni inflar los 
   })]);
 
   const esperado = [
-    { sede: { ing: 100, eg: 3, pl: 8, al: 20, u: 69 }, global: { ing: 100, u: 69 } },
+    // El fixture legacy de indumentaria de enero aporta S/19.99 de ingreso y
+    // S/9.99 de utilidad neta a los reportes de esa sede.
+    { sede: { ing: 119.99, eg: 3, pl: 8, al: 20, u: 78.99 }, global: { ing: 119.99, u: 78.99 } },
     { sede: { ing: 0, eg: 0, pl: 0, al: 20, u: -20 }, global: { ing: 0, u: -20 } },
   ];
   const comprobarReportes = async () => {

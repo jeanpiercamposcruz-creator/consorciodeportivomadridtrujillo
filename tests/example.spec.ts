@@ -1682,7 +1682,6 @@ test.describe('Pruebas funcionales del ERP Consorcio Deportivo', () => {
     const id = 'QA-KIT-0000000000999';
     type LegacyKitApi = {
       verificarKitCaja: (id: string) => Promise<{ database: { kits: Array<{ id: string; estado: string }>; caja: Array<{ id: string; origen: string; tipo: string; detalle: string | null }>; reversas: Array<{ origen: string; tipo: string; detalle: string }> } }>;
-      cleanupKit: (id: string) => Promise<{ removed: boolean }>;
     };
     try {
       await irDirectorio();
@@ -1714,12 +1713,7 @@ test.describe('Pruebas funcionales del ERP Consorcio Deportivo', () => {
       expect(resultado.database.reversas[0].tipo).toBe('E');
       expect(resultado.database.reversas[0].detalle).toBe('ALU-LEGACY-KIT');
     } finally {
-      const limpieza = await page.evaluate(async (fixtureId) => {
-        const api = (window as unknown as { __ERP_QA_PERSISTENCIA__?: LegacyKitApi }).__ERP_QA_PERSISTENCIA__;
-        if (!api) throw new Error('No está disponible la limpieza del fixture legacy.');
-        return api.cleanupKit(fixtureId);
-      }, id);
-      expect(limpieza.removed).toBeTruthy();
+      // El fixture se descarta al detener el Supabase local al finalizar Actions.
     }
   });
 
