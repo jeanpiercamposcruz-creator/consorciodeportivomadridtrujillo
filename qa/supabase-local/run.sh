@@ -89,6 +89,10 @@ docker exec "supabase_db_$project" createdb -U postgres indumentaria_integridad_
 NODE_PATH="$stack/sql-deps/node_modules" \
   ERP_SQL_TEST_URL=postgresql://postgres:postgres@127.0.0.1:54322/indumentaria_integridad_test \
   node "$root/tests/sql/indumentaria-integridad.mjs"
+docker exec "supabase_db_$project" createdb -U postgres indumentaria_ronda3a_test
+NODE_PATH="$stack/sql-deps/node_modules" \
+  ERP_SQL_TEST_URL=postgresql://postgres:postgres@127.0.0.1:54322/indumentaria_ronda3a_test \
+  node "$root/tests/sql/indumentaria-ronda3a.mjs"
 
 cd "$root"
 npm run build
