@@ -669,6 +669,7 @@ function save(mensajeExito = "") {
       }
     })
     .catch((e) => console.error("cola de guardado", e)); // la cadena nunca queda rechazada
+  return sv;
 }
 
 

@@ -46,6 +46,8 @@ try {
   `);
   await pool.query(migration('20261206200000_endurecer_ventas_indumentaria.sql'));
   await pool.query(migration('20261206210000_idempotencia_ventas_y_conciliacion_legacy.sql'));
+  await pool.query(migration('20261207080000_restaurar_snapshot_en_lote_erp.sql'));
+  await pool.query(migration('20261207090000_identificar_legacy_kit_y_preservar_upsert.sql'));
 
   const kitId = 'r3a-kit';
   const payload = [
@@ -77,9 +79,42 @@ try {
     assert.equal((await pool.query("SELECT count(*) FROM caja_movimientos WHERE origen = 'reversion-kit|r3a-kit'")).rows[0].count, '1');
     assert.equal((await pool.query("SELECT estado FROM kits_ventas WHERE id = 'r3a-kit'")).rows[0].estado, 'Anulada');
 
-    await a.query("UPDATE kits_ventas SET estado = 'Anulada' WHERE id = 'legacy-kit'");
+    const legacyRow = (await pool.query("SELECT to_jsonb(k) AS row FROM kits_ventas k WHERE id = 'legacy-kit'")).rows[0].row;
+    legacyRow.estado = 'Anulada';
+    await a.query('SELECT public.erp_persistir_lote($1::jsonb)', [JSON.stringify([
+      { name: 'kits_ventas', insert: [], update: [legacyRow], delete: [] },
+    ])]);
     assert.equal((await pool.query("SELECT count(*) FROM caja_movimientos WHERE origen = 'reversion-kit|legacy-kit'")).rows[0].count, '1');
-    console.log('OK: dos ADM, número vacío, reintento idempotente, doble anulación única, conciliación y legacy');
+
+    const strictId = 'r3a-new-no-number';
+    await a.query('SELECT public.erp_persistir_lote($1::jsonb)', [JSON.stringify([
+      { name: 'kits_ventas', insert: [venta(strictId)], update: [], delete: [] },
+      { name: 'caja_movimientos', insert: [caja('r3a-new-income', strictId, { detalle: null })], update: [], delete: [] },
+    ])]);
+    const strictRow = (await pool.query('SELECT to_jsonb(k) AS row FROM kits_ventas k WHERE id = $1', [strictId])).rows[0].row;
+    strictRow.estado = 'Anulada';
+    await assert.rejects(
+      a.query('SELECT public.erp_persistir_lote($1::jsonb)', [JSON.stringify([
+        { name: 'kits_ventas', insert: [], update: [strictRow], delete: [] },
+      ])]),
+      /No se puede anular la venta/,
+      'Venta nueva sin número debe mantener conciliación estricta'
+    );
+
+    const functionDef = (await pool.query("SELECT pg_get_functiondef('public.erp_persistir_lote(jsonb)'::regprocedure) AS def")).rows[0].def;
+    for (const guard of ['rol_actual()', '22023', 'PT409', '__expected_finanzas', 'ORDER BY ordinality DESC', 'kits_ventas']) {
+      assert.ok(functionDef.includes(guard), `erp_persistir_lote debe conservar guarda ${guard}`);
+    }
+    const idempotencyDef = migration('20261206210000_idempotencia_ventas_y_conciliacion_legacy.sql');
+    const snapshotDef = migration('20261207080000_restaurar_snapshot_en_lote_erp.sql');
+    assert.match(idempotencyDef, /ON CONFLICT \(id\) DO NOTHING/);
+    assert.match(idempotencyDef, /ORDER BY ordinality DESC/);
+    assert.match(snapshotDef, /__expected_finanzas/);
+    assert.match(snapshotDef, /ERRCODE = 'PT409'/);
+    assert.match(snapshotDef, /ON CONFLICT \(id\) DO NOTHING/);
+    assert.match(snapshotDef, /ORDER BY ordinality DESC/);
+    assert.match(functionDef, /__expected_finanzas/);
+    console.log('OK: idempotencia, anulación legacy por RPC, nueva venta sin número estricta, snapshot y guardas ERP');
   } finally {
     a.release();
     b.release();

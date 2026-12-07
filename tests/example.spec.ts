@@ -1538,8 +1538,53 @@ test.describe('Pruebas funcionales del ERP Consorcio Deportivo', () => {
       await expect(page.locator('#k_a')).toHaveValue(codigoAlumno);
       await page.locator('#k_pr').fill('75');
       await page.locator('#k_c').fill('35');
+      let escriturasKit = 0;
+      await page.route('**/rest/v1/rpc/erp_persistir_lote', async (route) => {
+        const body = route.request().postDataJSON() as { p_payload?: Array<{ name: string; insert?: Array<{ id?: string }> }> };
+        const insertaLaVenta = body.p_payload?.some((tabla) => tabla.name === 'kits_ventas' &&
+          tabla.insert?.some((fila) => fila.id === id));
+        if (insertaLaVenta) {
+          escriturasKit++;
+          const response = await route.fetch();
+          if (escriturasKit === 1) {
+            // Simula que el servidor confirmó la transacción pero la respuesta
+            // se perdió en la red. La clave pendiente debe sobrevivir a reload.
+            await route.abort('connectionreset');
+            return;
+          }
+          await route.fulfill({ response });
+          return;
+        }
+        await route.continue();
+      });
+      await page.getByRole('button', { name: 'Registrar venta', exact: true }).evaluate((button) => {
+        (button as HTMLButtonElement).click();
+        (button as HTMLButtonElement).click();
+      });
+      await expect.poll(() => escriturasKit).toBe(1);
+      await expect(page.locator('#toast')).toContainText('No se pudo guardar', { timeout: 15000 });
+
+      // El servidor guardó la venta pese al fallo de transporte. Al recargar y
+      // repetir la misma operación, el ID persistido permite reconocerla.
+      await page.reload({ waitUntil: 'domcontentloaded' });
+      const botonLogin = page.getByRole('button', { name: /Iniciar sesión/i });
+      if (await botonLogin.isVisible({ timeout: 15000 }).catch(() => false)) {
+        await page.locator('#lu').fill(usuario!);
+        await page.locator('#lp').fill(password!);
+        await botonLogin.click();
+      }
+      await expect(page.getByText('Alumnos activos')).toBeVisible({ timeout: 30000 });
+      await irDirectorio();
+      await page.getByText('Ventas de Indumentaria', { exact: true }).first().click();
+      await expect(page.getByRole('heading', { name: 'Nueva venta', exact: true })).toBeVisible();
+      await page.locator('#k_q').fill(codigoAlumno);
+      await expect(page.locator('#k_res button').first()).toBeVisible();
+      await page.locator('#k_res button').first().click();
+      await page.locator('#k_pr').fill('75');
+      await page.locator('#k_c').fill('35');
       await page.getByRole('button', { name: 'Registrar venta', exact: true }).click();
-      await expect(page.locator('#toast')).toContainText('Venta registrada');
+      await expect(page.locator('#toast')).toContainText('La venta pendiente ya quedó registrada');
+      await page.unroute('**/rest/v1/rpc/erp_persistir_lote');
 
       let verificado = await page.evaluate(async (idPrueba) => {
         const api = (window as unknown as { __ERP_QA_PERSISTENCIA__?: HerramientaKit }).__ERP_QA_PERSISTENCIA__;
