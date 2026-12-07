@@ -13,6 +13,15 @@ DECLARE
   v_estado_sede text;
   v_clave text;
 BEGIN
+  -- PostgreSQL ejecuta los triggers BEFORE antes de evaluar WITH CHECK RLS.
+  -- Mantener el resultado de la política ADM y evitar filtrar validaciones a
+  -- anon/autenticados no administradores mediante errores de dominio.
+  IF current_user IN ('anon', 'authenticated')
+     AND (current_user <> 'authenticated' OR public.rol_actual() IS DISTINCT FROM 'ADM') THEN
+    RAISE EXCEPTION USING ERRCODE = '42501',
+      MESSAGE = 'Solo un administrador puede modificar horarios.';
+  END IF;
+
   IF TG_OP = 'UPDATE'
      AND NEW.sede_id IS NOT DISTINCT FROM OLD.sede_id
      AND NEW.deporte_id IS NOT DISTINCT FROM OLD.deporte_id
