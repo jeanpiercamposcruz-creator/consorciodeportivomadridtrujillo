@@ -30,6 +30,10 @@ test('Finanzas y Dashboard Gerencial concilian alquiler contractual sin duplicar
   expect(contrato.vigente).toBe(true);
 
   await page.getByRole('button', { name: 'Sedes y Alquileres', exact: true }).click();
+  await page.getByRole('tab', { name: 'Contratos de Alquiler' }).click();
+  const filaContrato = page.locator('table').last().locator('tr').filter({ hasText: 'QA-R2-CTR-FIN' });
+  await expect(filaContrato).toContainText('Vigente');
+  await page.getByRole('tab', { name: 'Sedes' }).click();
   const filaSede = page.locator('#sed_t tr').filter({ hasText: sede.id });
   await expect(filaSede).toBeVisible();
   expect(amount((await filaSede.locator('td').nth(5).innerText()).trim())).toBe(120);

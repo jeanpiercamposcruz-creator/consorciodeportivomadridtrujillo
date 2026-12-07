@@ -33,52 +33,59 @@ test('Sedes y alquileres exigen ADM en Auth, RLS, REST y RPC', { tag: '@autoriza
     { nombre: 'ENT', headers: await login(request, 'ent@integracion.invalid') },
   ];
   const adm = await login(request, process.env.ERP_USER!);
-  const creados: Array<{ sede: string; contrato: string; sedeRow: Record<string, unknown>; contratoRow: Record<string, unknown>; lote: unknown[] }> = [];
-
-  try {
-    for (const rol of roles) {
+  const creados: Array<{ canal: 'REST' | 'RPC'; sede: string; contrato: string; sedeRow: Record<string, unknown>; contratoRow: Record<string, unknown>; lote: unknown[] }> = [];
+  const crearPayload = (nombre: string, canal: 'REST' | 'RPC') => {
     const code = randomCode();
     const sede = 'QA-RLS-SED-' + randomUUID();
     const contrato = 'QA-RLS-CTR-' + randomUUID();
-    const sedeRow = { id: sede, nombre: 'Control RLS ' + rol.nombre, codigo_corto: code, estado: 'Activo', costo_mensual: 10 };
+    const sedeRow = { id: sede, nombre: `Control RLS ${nombre} ${canal}`, codigo_corto: code, estado: 'Activo', costo_mensual: 10 };
     const contratoRow = {
       id: contrato, sede_id: sede, fecha_inicio: '2099-01-01', fecha_fin: '2099-12-31',
       monto_mensual: 120, vigente: false,
     };
-    const lote = [
-      { name: 'sedes', insert: [sedeRow], update: [], delete: [] },
-      { name: 'contratos_alquiler', insert: [contratoRow], update: [], delete: [] },
-    ];
-    creados.push({ sede, contrato, sedeRow, contratoRow, lote });
+    return {
+      canal, sede, contrato, sedeRow, contratoRow,
+      lote: [
+        { name: 'sedes', insert: [sedeRow], update: [], delete: [] },
+        { name: 'contratos_alquiler', insert: [contratoRow], update: [], delete: [] },
+      ],
+    };
+  };
 
-    const seatRest = await request.post(`${supabaseUrl}/rest/v1/sedes`, {
-      headers: { ...rol.headers, 'Content-Type': 'application/json', Prefer: 'return=minimal' }, data: sedeRow,
-    });
-    expect([400, 401, 403], `${rol.nombre}: POST sedes`).toContain(seatRest.status());
-    expect(await sqlstate(seatRest), `${rol.nombre}: POST sedes SQLSTATE`).toBe('42501');
+  try {
+    for (const rol of roles) {
+      const directo = crearPayload(rol.nombre, 'REST');
+      const rpcPayload = crearPayload(rol.nombre, 'RPC');
+      creados.push(directo, rpcPayload);
 
-    const contractRest = await request.post(`${supabaseUrl}/rest/v1/contratos_alquiler`, {
-      headers: { ...rol.headers, 'Content-Type': 'application/json', Prefer: 'return=minimal' }, data: contratoRow,
-    });
-    expect([400, 401, 403], `${rol.nombre}: POST contratos_alquiler`).toContain(contractRest.status());
-    expect(await sqlstate(contractRest), `${rol.nombre}: POST contratos SQLSTATE`).toBe('42501');
+      const seatRest = await request.post(`${supabaseUrl}/rest/v1/sedes`, {
+        headers: { ...rol.headers, 'Content-Type': 'application/json', Prefer: 'return=minimal' }, data: directo.sedeRow,
+      });
+      expect([400, 401, 403], `${rol.nombre}: POST sedes`).toContain(seatRest.status());
+      expect(await sqlstate(seatRest), `${rol.nombre}: POST sedes SQLSTATE`).toBe('42501');
 
-    const rpc = await request.post(`${supabaseUrl}/rest/v1/rpc/erp_persistir_lote`, {
-      headers: { ...rol.headers, 'Content-Type': 'application/json', Prefer: 'return=minimal' },
-      data: { p_payload: lote },
-    });
-    expect([400, 401, 403], `${rol.nombre}: erp_persistir_lote`).toContain(rpc.status());
-    expect(await sqlstate(rpc), `${rol.nombre}: RPC SQLSTATE`).toBe('42501');
+      const contractRest = await request.post(`${supabaseUrl}/rest/v1/contratos_alquiler`, {
+        headers: { ...rol.headers, 'Content-Type': 'application/json', Prefer: 'return=minimal' }, data: directo.contratoRow,
+      });
+      expect([400, 401, 403], `${rol.nombre}: POST contratos_alquiler`).toContain(contractRest.status());
+      expect(await sqlstate(contractRest), `${rol.nombre}: POST contratos SQLSTATE`).toBe('42501');
 
-    const lectura = await request.post(`${supabaseUrl}/rest/v1/rpc/erp_obtener_lote`, {
-      headers: { ...rol.headers, 'Content-Type': 'application/json' }, data: {},
-    });
-    expect([400, 401, 403], `${rol.nombre}: erp_obtener_lote`).toContain(lectura.status());
-    expect(await sqlstate(lectura), `${rol.nombre}: lectura RPC SQLSTATE`).toBe('42501');
-    console.log(`${rol.nombre}: REST sedes=42501 contratos=42501; RPC persistir=42501 obtener=42501`);
+      const rpc = await request.post(`${supabaseUrl}/rest/v1/rpc/erp_persistir_lote`, {
+        headers: { ...rol.headers, 'Content-Type': 'application/json', Prefer: 'return=minimal' },
+        data: { p_payload: rpcPayload.lote },
+      });
+      expect([400, 401, 403], `${rol.nombre}: erp_persistir_lote`).toContain(rpc.status());
+      expect(await sqlstate(rpc), `${rol.nombre}: RPC SQLSTATE`).toBe('42501');
+
+      const lectura = await request.post(`${supabaseUrl}/rest/v1/rpc/erp_obtener_lote`, {
+        headers: { ...rol.headers, 'Content-Type': 'application/json' }, data: {},
+      });
+      expect([400, 401, 403], `${rol.nombre}: erp_obtener_lote`).toContain(lectura.status());
+      expect(await sqlstate(lectura), `${rol.nombre}: lectura RPC SQLSTATE`).toBe('42501');
+      console.log(`${rol.nombre}: REST sedes=42501 contratos=42501; RPC persistir=42501 obtener=42501`);
     }
     // Los mismos datos que rechazaron anon/REC/ENT deben ser válidos para ADM.
-    for (const item of creados) {
+    for (const item of creados.filter((x) => x.canal === 'REST')) {
       const seatRest = await request.post(`${supabaseUrl}/rest/v1/sedes`, {
         headers: { ...adm, 'Content-Type': 'application/json', Prefer: 'return=minimal' }, data: item.sedeRow,
       });
@@ -87,6 +94,8 @@ test('Sedes y alquileres exigen ADM en Auth, RLS, REST y RPC', { tag: '@autoriza
         headers: { ...adm, 'Content-Type': 'application/json', Prefer: 'return=minimal' }, data: item.contratoRow,
       });
       expect(contractRest.status(), await contractRest.text()).toBe(201);
+    }
+    for (const item of creados.filter((x) => x.canal === 'RPC')) {
       const rpc = await request.post(`${supabaseUrl}/rest/v1/rpc/erp_persistir_lote`, {
         headers: { ...adm, 'Content-Type': 'application/json', Prefer: 'return=minimal' },
         data: { p_payload: item.lote },
