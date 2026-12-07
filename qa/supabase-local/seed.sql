@@ -56,11 +56,6 @@ SELECT 'QA-R2-CTR-FIN','SED-QA-R2-FIN',
        120,true;
 INSERT INTO public.contratos_alquiler (id,sede_id,fecha_inicio,fecha_fin,monto_mensual,vigente)
 VALUES ('QA-R2-CTR-HIST','SED-QA-R2-FIN','2023-01-01','2023-12-31',80,false);
-INSERT INTO public.sedes (id,nombre,estado,codigo_corto,costo_mensual)
-VALUES ('SED-QA-R2-BOUND','Sede QA límites alquiler Ronda 2','Activo','QAB',10);
-INSERT INTO public.contratos_alquiler (id,sede_id,fecha_inicio,fecha_fin,monto_mensual,vigente)
-VALUES ('QA-R2-BOUND-JAN','SED-QA-R2-BOUND','2025-01-01','2025-02-14',100,false),
-       ('QA-R2-BOUND-FEB','SED-QA-R2-BOUND','2025-02-15','2025-02-28',120,false);
 INSERT INTO public.caja_movimientos (id,fecha,sede_id,tipo,concepto,detalle,monto,origen)
 VALUES ('00000000-0000-4000-8000-000000000002',
         (now() AT TIME ZONE 'America/Lima')::date,'SED-QA-R2-FIN','E','Pago de alquiler',

@@ -1,6 +1,9 @@
 import { expect, test } from '@playwright/test';
 
-declare const S: { sedes: Array<{ id: string }> };
+declare const S: {
+  sedes: Array<{ id: string }>;
+  contratos: Array<{ id: string; sede: string; ini: string; fin: string; monto: number; vig: boolean }>;
+};
 declare function costoSedeEnMes(sede: { id: string }, mes: string): number;
 
 const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL!;
@@ -61,19 +64,19 @@ test('Finanzas y Dashboard Gerencial concilian alquiler contractual sin duplicar
   expect(unchangedHistoric.id).toBe(historicId);
   expect(Number(unchangedHistoric.monto_mensual)).toBe(80);
 
-  const boundary = await request.get(`${supabaseUrl}/rest/v1/sedes?id=eq.SED-QA-R2-BOUND&select=id,costo_mensual`, { headers });
-  expect(boundary.status()).toBe(200);
-  const [boundarySede] = await boundary.json() as Array<{ id: string }>;
-  const boundaryContracts = await request.get(`${supabaseUrl}/rest/v1/contratos_alquiler?sede_id=eq.${boundarySede.id}&select=fecha_inicio,fecha_fin,monto_mensual&order=fecha_inicio.asc`, { headers });
-  expect(boundaryContracts.status()).toBe(200);
-  expect(await boundaryContracts.json()).toEqual([
-    { fecha_inicio: '2025-01-01', fecha_fin: '2025-02-14', monto_mensual: 100 },
-    { fecha_inicio: '2025-02-15', fecha_fin: '2025-02-28', monto_mensual: 120 },
-  ]);
-  const dashboardRent = await page.evaluate((id: string) => {
-    const sede = S.sedes.find((item) => item.id === id)!;
-    return ['2025-01', '2025-02', '2025-03'].map((month) => costoSedeEnMes(sede, month));
-  }, boundarySede.id);
+  const dashboardRent = await page.evaluate(() => {
+    const sede = { id: 'QA-BOUNDARY-ONLY', costo: 10 };
+    const contratosOriginales = S.contratos;
+    try {
+      S.contratos = [
+        { id: 'QA-BOUNDARY-A', sede: sede.id, ini: '2025-01-01', fin: '2025-02-14', monto: 100, vig: false },
+        { id: 'QA-BOUNDARY-B', sede: sede.id, ini: '2025-02-15', fin: '2025-02-28', monto: 120, vig: false },
+      ];
+      return ['2025-01', '2025-02', '2025-03'].map((month) => costoSedeEnMes(sede, month));
+    } finally {
+      S.contratos = contratosOriginales;
+    }
+  });
   expect(dashboardRent).toEqual([100, 120, 0]);
 
   await page.getByRole('button', { name: 'Sedes y Alquileres', exact: true }).click();

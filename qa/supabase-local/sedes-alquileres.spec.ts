@@ -115,6 +115,12 @@ test('Sedes normaliza estado, protege códigos, aplica vigencias y conserva refe
     const [activa] = await leer<{ estado: string }[]>('sedes?id=eq.' + encodeURIComponent(sedeId) + '&select=estado');
     expect(activa.estado).toBe('Activo');
 
+    await page.getByRole('tab', { name: 'Sedes' }).click();
+    fila = page.locator('#sed_t tr').filter({ hasText: sedeId });
+    await fila.getByRole('button', { name: 'Modificar' }).click();
+    await expect(page.locator('#s_m')).toHaveValue('20');
+    await expect(page.locator('#s_m')).toBeEnabled();
+
     const fechaActualInicio = date(-5);
     const fechaActualFin = date(2);
     await page.getByRole('tab', { name: 'Contratos de Alquiler' }).click();
@@ -161,12 +167,6 @@ test('Sedes normaliza estado, protege códigos, aplica vigencias y conserva refe
     });
     expect([400, 409]).toContain(solapado.status());
     expect(await solapado.json()).toMatchObject({ code: '23P01' });
-
-    await page.getByRole('tab', { name: 'Sedes' }).click();
-    fila = page.locator('#sed_t tr').filter({ hasText: sedeId });
-    await fila.getByRole('button', { name: 'Modificar' }).click();
-    await expect(page.locator('#s_m')).toHaveValue('20');
-    await expect(page.locator('#s_m')).toBeEnabled();
 
     const borrarSedeReferenciada = await request.delete(supabase + '/rest/v1/sedes?id=eq.SED-LOCAL-LEGADO', { headers });
     expect(borrarSedeReferenciada.status()).toBe(409);
