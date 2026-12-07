@@ -55,7 +55,10 @@ SELECT 'QA-R2-CTR-FIN','SED-QA-R2-FIN',
        (date_trunc('month', (now() AT TIME ZONE 'America/Lima')::date) + interval '1 month - 1 day')::date,
        120,true;
 INSERT INTO public.contratos_alquiler (id,sede_id,fecha_inicio,fecha_fin,monto_mensual,vigente)
-VALUES ('QA-R2-CTR-HIST','SED-QA-R2-FIN','2023-01-01','2023-12-31',80,false);
+SELECT 'QA-R2-CTR-HIST','SED-QA-R2-FIN',
+       date_trunc('month', current_date - interval '2 months')::date,
+       (date_trunc('month', current_date - interval '1 month') - interval '1 day')::date,
+       80,false;
 INSERT INTO public.caja_movimientos (id,fecha,sede_id,tipo,concepto,detalle,monto,origen)
 VALUES ('00000000-0000-4000-8000-000000000002',
         (now() AT TIME ZONE 'America/Lima')::date,'SED-QA-R2-FIN','E','Pago de alquiler',

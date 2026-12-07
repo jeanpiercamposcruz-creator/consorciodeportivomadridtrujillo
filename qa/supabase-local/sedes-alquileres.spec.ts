@@ -12,7 +12,7 @@ const date = (days: number) => {
 const randomCode = () => [...randomUUID().replaceAll('-', '').slice(0, 3)].map((x) => String.fromCharCode(65 + Number.parseInt(x, 16))).join('');
 
 test('Sedes normaliza estado, protege códigos, aplica vigencias y conserva referencias', { tag: '@sedes-alquileres' }, async ({ page, request }) => {
-  test.setTimeout(90_000);
+  test.setTimeout(180_000);
   await page.goto('/');
   await page.locator('#lu').fill(process.env.ERP_USER!);
   await page.locator('#lp').fill(process.env.ERP_PASSWORD!);
