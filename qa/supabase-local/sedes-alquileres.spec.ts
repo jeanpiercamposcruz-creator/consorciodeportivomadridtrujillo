@@ -20,6 +20,7 @@ test('Sedes normaliza estado, protege códigos, aplica vigencias y conserva refe
   await page.getByRole('button', { name: 'Iniciar sesión' }).click();
   const auth = await login;
   expect(auth.status()).toBe(200);
+  console.log('Sedes/alquileres: autenticación ADM confirmada');
   const { access_token } = await auth.json();
   const headers = { apikey, Authorization: 'Bearer ' + access_token };
   const leer = async <T>(ruta: string): Promise<T> => {
@@ -78,6 +79,7 @@ test('Sedes normaliza estado, protege códigos, aplica vigencias y conserva refe
     expect(await concurrentes.find((response) => !response.ok())!.json()).toMatchObject({ code: '23505' });
     expect(await leer('sedes?codigo_corto=eq.' + codigoConcurrente + '&select=id')).toHaveLength(1);
     await request.delete(supabase + '/rest/v1/sedes?codigo_corto=eq.' + codigoConcurrente, { headers });
+    console.log('Sedes/alquileres: RLS y concurrencia ADM confirmadas');
 
     await page.getByRole('button', { name: 'Sedes y Alquileres', exact: true }).click();
     await expect(page.getByRole('heading', { name: 'Datos de la sede' })).toBeVisible();
@@ -87,6 +89,7 @@ test('Sedes normaliza estado, protege códigos, aplica vigencias y conserva refe
     let escritura = page.waitForResponse((r) => r.url() === supabase + '/rest/v1/rpc/erp_persistir_lote' && r.request().method() === 'POST');
     await page.getByRole('button', { name: 'Guardar sede', exact: true }).click();
     expect((await escritura).ok()).toBe(true);
+    console.log('Sedes/alquileres: sede sintética guardada');
 
     let fila = page.locator('#sed_t tr').filter({ hasText: sedeId });
     await expect(fila).toContainText('Activa');
@@ -120,6 +123,7 @@ test('Sedes normaliza estado, protege códigos, aplica vigencias y conserva refe
     await fila.getByRole('button', { name: 'Modificar' }).click();
     await expect(page.locator('#s_m')).toHaveValue('20');
     await expect(page.locator('#s_m')).toBeEnabled();
+    console.log('Sedes/alquileres: costo legacy revisado antes del contrato');
 
     const fechaActualInicio = date(-5);
     const fechaActualFin = date(2);
@@ -131,6 +135,7 @@ test('Sedes normaliza estado, protege códigos, aplica vigencias y conserva refe
     escritura = page.waitForResponse((r) => r.url() === supabase + '/rest/v1/rpc/erp_persistir_lote' && r.request().method() === 'POST');
     await page.getByRole('button', { name: 'Guardar contrato', exact: true }).click();
     expect((await escritura).ok()).toBe(true);
+    console.log('Sedes/alquileres: contrato actual guardado');
 
     const fechaInicio = date(5);
     const fechaFin = date(25);
@@ -149,6 +154,7 @@ test('Sedes normaliza estado, protege códigos, aplica vigencias y conserva refe
     escritura = page.waitForResponse((r) => r.url() === supabase + '/rest/v1/rpc/erp_persistir_lote' && r.request().method() === 'POST');
     await page.getByRole('button', { name: 'Guardar contrato', exact: true }).click();
     expect((await escritura).ok()).toBe(true);
+    console.log('Sedes/alquileres: contrato futuro programado');
     await expect(page.locator('tr').filter({ hasText: 'Programado' }).last()).toContainText('Programado');
 
     const [contrato] = await leer<{ id: string }[]>('contratos_alquiler?sede_id=eq.' + encodeURIComponent(sedeId) + '&select=id');
@@ -158,6 +164,7 @@ test('Sedes normaliza estado, protege códigos, aplica vigencias y conserva refe
       { fecha_inicio: fechaActualInicio, vigente: true },
       { fecha_inicio: fechaInicio, vigente: true },
     ]);
+    console.log('Sedes/alquileres: REST confirma vigencia actual y futura');
     const solapado = await request.post(supabase + '/rest/v1/contratos_alquiler', {
       headers: { ...headers, Prefer: 'return=representation' },
       data: {
@@ -167,6 +174,7 @@ test('Sedes normaliza estado, protege códigos, aplica vigencias y conserva refe
     });
     expect([400, 409]).toContain(solapado.status());
     expect(await solapado.json()).toMatchObject({ code: '23P01' });
+    console.log('Sedes/alquileres: rechazo de solapamiento confirmado');
 
     const borrarSedeReferenciada = await request.delete(supabase + '/rest/v1/sedes?id=eq.SED-LOCAL-LEGADO', { headers });
     expect(borrarSedeReferenciada.status()).toBe(409);
