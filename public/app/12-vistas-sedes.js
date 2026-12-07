@@ -73,7 +73,7 @@ function addSede() {
     tipo: ["Mensual", "Por hora", "Anual"].includes(v("s_k")) ? v("s_k") : "Mensual",
     costo: monto(v("s_m") || 0),
     cc,
-    est,
+    est: est === "Activa" ? "Activo" : "Inactivo",
   };
   if (d.costo === null) return toast("Costo inválido");
   const editandoSede = Boolean(ES);
@@ -99,7 +99,7 @@ function addSede() {
 const sedTog = (id) => {
   const s = S.sedes.find((x) => x.id === id);
   if (!s) return;
-  s.est = sedEst(s) === "Activa" ? "Inactiva" : "Activa";
+  s.est = sedEst(s) === "Activa" ? "Inactivo" : "Activo";
   save(s.est === "Activa" ? "Sede activada" : "Sede desactivada");
   R();
 };
@@ -107,6 +107,7 @@ function delSede(id) {
   if (
     S.hor.some((h) => h.sede === id) ||
     S.alu.some((a) => a.sede === id) ||
+    S.preregistros?.some((p) => p.sede === id) ||
     S.caja.some((x) => x.sede === id) ||
     S.kits.some((x) => x.sede === id) ||
     S.contratos.some((x) => x.sede === id) ||
@@ -126,12 +127,14 @@ function vwCtr() {
     L = [...S.contratos].sort(
       (a, b) => a.sede.localeCompare(b.sede) || String(b.ini).localeCompare(String(a.ini)),
     );
-  return `<div class=card><h3>${EC ? "Modificar " + esc(EC) : "Nuevo contrato de alquiler"}</h3><div class=fg>${fl("Sede *", "<select id=c_s>" + o(S.sedes.map((s) => [s.id, s.nombre]), sid) + "</select>")}${fl("Inicio *", `<input id=c_i type=date value="${esc(e.ini || "")}">`)}${fl("Fin *", `<input id=c_f type=date value="${esc(e.fin || "")}">`)}${fl("Monto mensual (S/) *", `<input id=c_m type=number min=0 value="${esc(e.monto ?? "")}">`)}${fl("Enlace del contrato (opcional)", `<input id=c_u placeholder="https://..." value="${esc(e.doc || "")}">`)}<label class=chk><input type=checkbox id=c_v ${EC ? (e.vig ? "checked" : "") : "checked"}><span>Contrato vigente (define el costo de alquiler de la sede)</span></label></div><div class=row><button data-f=addCtr>${EC ? "Guardar cambios" : "Guardar contrato"}</button>${EC ? "<button class=g data-f=cancelCtr>Cancelar</button>" : ""}</div></div><div class=card>${tbl(
+  return `<div class=card><h3>${EC ? "Modificar " + esc(EC) : "Nuevo contrato de alquiler"}</h3><div class=fg>${fl("Sede *", "<select id=c_s>" + o(S.sedes.map((s) => [s.id, s.nombre]), sid) + "</select>")}${fl("Inicio *", `<input id=c_i type=date value="${esc(e.ini || "")}">`)}${fl("Fin *", `<input id=c_f type=date value="${esc(e.fin || "")}">`)}${fl("Monto mensual (S/) *", `<input id=c_m type=number min=0 value="${esc(e.monto ?? "")}">`)}${fl("Enlace del contrato (opcional)", `<input id=c_u placeholder="https://..." value="${esc(e.doc || "")}">`)}<label class=chk><input type=checkbox id=c_v ${EC ? (e.vig ? "checked" : "") : "checked"}><span>Contrato vigente (aplica como costo durante su rango de fechas)</span></label></div><div class=row><button data-f=addCtr>${EC ? "Guardar cambios" : "Guardar contrato"}</button>${EC ? "<button class=g data-f=cancelCtr>Cancelar</button>" : ""}</div></div><div class=card>${tbl(
     ["Código", "Sede", "Vigencia", "Monto / mes", "Documento", "Estado", ""],
     L.map((c) => {
       const venc = c.fin < hoy,
-        id = esc(c.id);
-      return `<tr><td>${id}</td><td>${esc(sn(c.sede))}</td><td>${esc(c.ini)} al ${esc(c.fin)}</td><td>${money(c.monto)}</td><td>${urlOk(c.doc) ? `<a href="${esc(c.doc)}" target=_blank rel="noopener noreferrer">Ver contrato</a>` : "-"}</td><td><span class="b ${c.vig && !venc ? "ok" : "no"}">${c.vig ? (venc ? "Vencido" : "Vigente") : "Finalizado"}</span></td><td><button class="s g act" data-f=ctrEd data-i="${id}" title="Modificar" aria-label="Modificar">${iac("edit")}</button> <button class="s r act" data-f=delCtr data-i="${id}" title="Eliminar" aria-label="Eliminar">${iac("trash")}</button></td></tr>`;
+        programado = c.ini > hoy,
+        id = esc(c.id),
+        estado = !c.vig ? "Finalizado" : venc ? "Vencido" : programado ? "Programado" : "Vigente";
+      return `<tr><td>${id}</td><td>${esc(sn(c.sede))}</td><td>${esc(c.ini)} al ${esc(c.fin)}</td><td>${money(c.monto)}</td><td>${urlOk(c.doc) ? `<a href="${esc(c.doc)}" target=_blank rel="noopener noreferrer">Ver contrato</a>` : "-"}</td><td><span class="b ${c.vig && !venc && !programado ? "ok" : "no"}">${estado}</span></td><td><button class="s g act" data-f=ctrEd data-i="${id}" title="Modificar" aria-label="Modificar">${iac("edit")}</button> <button class="s r act" data-f=delCtr data-i="${id}" title="Eliminar" aria-label="Eliminar">${iac("trash")}</button></td></tr>`;
     }),
   )}</div>`;
 }
@@ -165,7 +168,7 @@ function addCtr() {
       if (c.sede === sid && c.id !== idc) c.vig = false;
     });
     const s = S.sedes.find((x) => x.id === sid);
-    if (s) s.costo = m;
+    if (s && ini <= today() && fin >= today()) s.costo = m;
   }
   EC = null;
   save("Contrato guardado");

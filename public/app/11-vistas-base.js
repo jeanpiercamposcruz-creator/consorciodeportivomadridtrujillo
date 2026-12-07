@@ -22,8 +22,9 @@ const nxl = (L, p, n) =>
 const urlOk = (u) => /^https?:\/\/[^\s"'<>`]{1,500}$/i.test(u || "");
 const tabs = (cur, L, f) =>
   `<div class=tabs role=tablist>${L.map(([k, t]) => `<button type=button role=tab aria-selected=${k === cur} class="tab${k === cur ? " on" : ""}" data-f=${f} data-i=${k}>${t}</button>`).join("")}</div>`;
-const sedEst = (s) => s.est || "Activa";
-const ctrVig = (sid) => S.contratos.find((c) => c.sede === sid && c.vig);
+const sedEst = (s) =>
+  ["Activo", "Activa"].includes(s.est) ? "Activa" : ["Inactivo", "Inactiva"].includes(s.est) ? "Inactiva" : "Activa";
+const ctrVig = (sid) => S.contratos.find((c) => c.sede === sid && c.vig && c.ini <= today() && c.fin >= today());
 const costoSede = (s) => {
   const c = ctrVig(s.id);
   return c ? +c.monto : +s.costo || 0;

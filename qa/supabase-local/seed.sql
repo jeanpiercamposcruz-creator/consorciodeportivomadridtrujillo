@@ -1,8 +1,8 @@
 INSERT INTO public.erp_meta (id, ver) VALUES (1, 0);
 INSERT INTO public.ajustes (id, valor) VALUES ('fee', '5'::jsonb);
-INSERT INTO public.sedes (id, nombre, estado) VALUES
-  ('SED-LOCAL-A', 'Sede sintética A', 'Activo'),
-  ('SED-LOCAL-B', 'Sede sintética B', 'Activo');
+INSERT INTO public.sedes (id, nombre, estado, codigo_corto) VALUES
+  ('SED-LOCAL-A', 'Sede sintética A', 'Activo', 'LCA'),
+  ('SED-LOCAL-B', 'Sede sintética B', 'Activo', 'LCB');
 INSERT INTO public.deportes (id, nombre) VALUES ('DEP-LOCAL', 'Fútbol');
 INSERT INTO public.horarios (id, sede_id, deporte_id, categoria, hora_inicio, hora_fin, dia_semana, estado) VALUES
   ('HOR-LOCAL-A', 'SED-LOCAL-A', 'DEP-LOCAL', extract(year FROM CURRENT_DATE)::int - 12, '16:00', '17:00', '1', 'Activo'),
@@ -14,9 +14,9 @@ VALUES ('HOR-LOCAL-HOY', 'SED-LOCAL-A', 'DEP-LOCAL', extract(year FROM CURRENT_D
         '17:00', '18:00', extract(isodow FROM ((now() AT TIME ZONE 'America/Lima')::date))::int::text, 'Activo');
 
 -- Catálogo sintético equivalente a los identificadores usados por la batería compartida.
-INSERT INTO public.sedes (id, nombre, estado) VALUES
-  ('SED-CSJ', 'Sede de integración', 'Activo'),
-  ('SED-EST', 'Otra sede de integración', 'Activo');
+INSERT INTO public.sedes (id, nombre, estado, codigo_corto) VALUES
+  ('SED-CSJ', 'Sede de integración', 'Activo', 'CSJ'),
+  ('SED-EST', 'Otra sede de integración', 'Activo', 'EST');
 INSERT INTO public.deportes (id, nombre) VALUES ('DEP-FUT', 'Fútbol de integración'), ('DEP-VOL', 'Vóley');
 INSERT INTO public.horarios
   (id, sede_id, deporte_id, categoria, hora_inicio, hora_fin, dia_semana, estado) VALUES
