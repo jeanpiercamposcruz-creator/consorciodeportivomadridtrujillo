@@ -1678,6 +1678,51 @@ test.describe('Pruebas funcionales del ERP Consorcio Deportivo', () => {
     }
   });
 
+  test('Anular venta legacy de indumentaria desde UI mediante el RPC ERP', { tag: '@vinculos-caja' }, async () => {
+    const id = 'QA-KIT-0000000000999';
+    type LegacyKitApi = {
+      verificarKitCaja: (id: string) => Promise<{ database: { kits: Array<{ id: string; estado: string }>; caja: Array<{ id: string; origen: string; tipo: string; detalle: string | null }>; reversas: Array<{ origen: string; tipo: string; detalle: string }> } }>;
+      cleanupKit: (id: string) => Promise<{ removed: boolean }>;
+    };
+    try {
+      await irDirectorio();
+      await page.getByText('Ventas de Indumentaria', { exact: true }).first().click();
+      const anular = page.locator('button[data-f="delKit"][data-i="' + id + '"]');
+      await expect(anular).toBeVisible();
+      const responseRpc = page.waitForResponse((response) =>
+        response.url().includes('/rest/v1/rpc/erp_persistir_lote') && response.request().method() === 'POST'
+      );
+      page.once('dialog', (dialog) => dialog.accept());
+      await anular.click();
+      const rpc = await responseRpc;
+      expect(rpc.ok()).toBeTruthy();
+      const payload = rpc.request().postDataJSON() as { p_payload?: Array<{ name: string; update?: Array<{ id?: string; estado?: string }> }> };
+      expect(payload.p_payload?.some((table) => table.name === 'kits_ventas' &&
+        table.update?.some((row) => row.id === id && row.estado === 'Anulada'))).toBeTruthy();
+      await expect(page.locator('#toast')).toContainText('Venta anulada y reversión registrada en Caja');
+      const resultado = await page.evaluate(async (fixtureId) => {
+        const api = (window as unknown as { __ERP_QA_PERSISTENCIA__?: LegacyKitApi }).__ERP_QA_PERSISTENCIA__;
+        if (!api) throw new Error('No está disponible la verificación del fixture legacy.');
+        return api.verificarKitCaja(fixtureId);
+      }, id);
+      expect(resultado.database.kits).toHaveLength(1);
+      expect(resultado.database.kits[0].estado).toBe('Anulada');
+      expect(resultado.database.caja).toHaveLength(1);
+      expect(resultado.database.caja[0].tipo).toBe('I');
+      expect(resultado.database.caja[0].detalle).toBeNull();
+      expect(resultado.database.reversas).toHaveLength(1);
+      expect(resultado.database.reversas[0].tipo).toBe('E');
+      expect(resultado.database.reversas[0].detalle).toBe('ALU-LEGACY-KIT');
+    } finally {
+      const limpieza = await page.evaluate(async (fixtureId) => {
+        const api = (window as unknown as { __ERP_QA_PERSISTENCIA__?: LegacyKitApi }).__ERP_QA_PERSISTENCIA__;
+        if (!api) throw new Error('No está disponible la limpieza del fixture legacy.');
+        return api.cleanupKit(fixtureId);
+      }, id);
+      expect(limpieza.removed).toBeTruthy();
+    }
+  });
+
 
   test('Bloquear dos ventas simultáneas del mismo número de camiseta en categorías competitivas próximas', async () => {
     type HerramientaCamiseta = {
