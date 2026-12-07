@@ -51,7 +51,13 @@ BEGIN
       CONTINUE;
     END IF;
 
-    IF v_name IN ('kits_ventas', 'caja_movimientos') THEN
+    IF v_name = 'kits_ventas'
+       OR (v_name = 'caja_movimientos'
+           AND jsonb_array_length(v_insert) > 0
+           AND NOT EXISTS (
+             SELECT 1 FROM jsonb_array_elements(v_insert) AS candidate
+             WHERE coalesce(candidate->>'origen', '') NOT LIKE 'kit|%'
+           )) THEN
       FOR v_insert_item IN SELECT value FROM jsonb_array_elements(v_insert) LOOP
         EXECUTE format(
           'INSERT INTO public.%I SELECT * FROM jsonb_populate_recordset(NULL::public.%I, $1) ON CONFLICT (id) DO NOTHING',
