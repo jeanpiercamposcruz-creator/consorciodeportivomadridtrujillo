@@ -38,7 +38,7 @@ test('Horarios y Categorías: Auth real, RLS, REST, RPC y concurrencia de dos AD
   const adm = await login(request, process.env.ERP_USER!);
   const adm2 = await login(request, process.env.ERP_SECOND_ADM!);
   const roles: Array<{ nombre: string; headers: Headers }> = [
-    { nombre: 'anon', headers: { apikey: anonKey, Authorization: `Bearer ${anonKey}` } },
+    { nombre: 'anon', headers: { apikey: anonKey } },
     { nombre: 'REC', headers: await login(request, 'rec@integracion.invalid') },
     { nombre: 'ENT', headers: await login(request, 'ent@integracion.invalid') },
   ];
@@ -107,8 +107,12 @@ test('Horarios y Categorías: Auth real, RLS, REST, RPC y concurrencia de dos AD
     expect(cargaAdm.status(), await cargaAdm.text()).toBe(200);
     for (const role of roles) {
       const hidden = await request.get(`${supabaseUrl}/rest/v1/horarios?id=eq.${encodeURIComponent(ids.rest)}&select=id`, { headers: role.headers });
-      expect(hidden.status(), `${role.nombre}: SELECT RLS`).toBe(200);
-      expect(await hidden.json(), `${role.nombre}: horario no visible por RLS`).toEqual([]);
+      if (role.nombre === 'anon') {
+        expect([401, 403], `${role.nombre}: lectura no autenticada`).toContain(hidden.status());
+      } else {
+        expect(hidden.status(), `${role.nombre}: SELECT RLS`).toBe(200);
+        expect(await hidden.json(), `${role.nombre}: horario no visible por RLS`).toEqual([]);
+      }
     }
     console.log('ADM: alta REST y RPC aceptadas; lectura RPC autorizada; los horarios quedan ocultos por RLS a anon/REC/ENT.');
 

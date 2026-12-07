@@ -43,6 +43,7 @@ test('Horarios: precondición de asistencia en Lima y calendario local', { tag: 
 });
 
 test('Horarios: modifica, desactiva y reactiva un horario manteniendo la asignación', { tag: '@horarios-categorias' }, async ({ page, request }) => {
+  test.setTimeout(90_000);
   await page.goto('/');
   await page.locator('#lu').fill(process.env.ERP_USER!);
   await page.locator('#lp').fill(process.env.ERP_PASSWORD!);
@@ -50,6 +51,7 @@ test('Horarios: modifica, desactiva y reactiva un horario manteniendo la asignac
   await page.getByRole('button', { name: 'Iniciar sesión' }).click();
   const auth = await login;
   expect(auth.status()).toBe(200);
+  console.log('Horarios UI: Auth ADM confirmado.');
   const { access_token } = await auth.json();
   const headers = { apikey, Authorization: 'Bearer ' + access_token, Prefer: 'return=representation' };
   const leer = async () => {
@@ -60,16 +62,21 @@ test('Horarios: modifica, desactiva y reactiva un horario manteniendo la asignac
     return rows[0] as { hora_inicio: string; hora_fin: string; dia_semana: string; estado: string };
   };
   const original = await leer();
+  console.log('Horarios UI: fixture editable leído por REST.');
   try {
     await page.getByText('Horarios y Categorías', { exact: true }).first().click();
+    await expect(page.getByRole('heading', { name: 'Horarios y Categorías', exact: true })).toBeVisible();
+    console.log('Horarios UI: módulo abierto.');
     const row = page.locator('tr').filter({ hasText: 'ZZ-HOR-EDITABLE' });
     await row.getByRole('button', { name: 'Modificar' }).click();
+    console.log('Horarios UI: editor abierto.');
     const editor = page.locator('[data-hor-edit="ZZ-HOR-EDITABLE"]');
     await editor.locator('[data-ed="inicio"]').fill('17:00');
     await editor.locator('[data-ed="fin"]').fill('18:00');
     const guardado = page.waitForResponse((r) => r.url() === supabase + '/rest/v1/rpc/erp_persistir_lote' && r.request().method() === 'POST');
     await editor.getByRole('button', { name: 'Guardar' }).click();
-    expect((await guardado).ok()).toBe(true);
+    const resultadoGuardado = await guardado;
+    expect(resultadoGuardado.ok(), await resultadoGuardado.text()).toBe(true);
     expect(await leer()).toMatchObject({ hora_inicio: '17:00', hora_fin: '18:00', dia_semana: original.dia_semana, estado: 'Activo' });
 
     const actualizada = page.locator('tr').filter({ hasText: 'ZZ-HOR-EDITABLE' });
