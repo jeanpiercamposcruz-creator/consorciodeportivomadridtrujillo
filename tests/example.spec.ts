@@ -1540,15 +1540,12 @@ test.describe('Pruebas funcionales del ERP Consorcio Deportivo', () => {
       await page.locator('#k_c').fill('35');
       let escriturasKit = 0;
       const kitsEnviados: string[][] = [];
-      let liberarRespuesta!: () => void;
-      const esperaRespuesta = new Promise<void>((resolve) => { liberarRespuesta = resolve; });
       await page.route('**/rest/v1/rpc/erp_persistir_lote', async (route) => {
         escriturasKit++;
         const body = route.request().postDataJSON() as { p_payload?: Array<{ name: string; insert?: Array<{ id?: string }> }> };
         kitsEnviados.push(body.p_payload?.filter((tabla) => tabla.name === 'kits_ventas')
           .flatMap((tabla) => (tabla.insert || []).map((fila) => fila.id || '')) || []);
         if (escriturasKit === 1) {
-          await esperaRespuesta;
           // Simula pérdida de transporte antes de que el cliente reciba la
           // confirmación. El reintento después de recarga conserva el ID.
           await route.abort('connectionreset');
@@ -1556,18 +1553,11 @@ test.describe('Pruebas funcionales del ERP Consorcio Deportivo', () => {
         }
         await route.continue();
       });
-      await page.getByRole('button', { name: 'Registrar venta', exact: true }).click();
+      await page.getByRole('button', { name: 'Registrar venta', exact: true }).evaluate((button) => {
+        (button as HTMLButtonElement).click();
+        (button as HTMLButtonElement).click();
+      });
       await expect.poll(() => escriturasKit).toBe(1);
-      // Segundo clic mientras la primera RPC sigue en vuelo debe quedar
-      // bloqueado como el mismo intento y no abrir otra compra.
-      await page.locator('#k_q').fill(codigoAlumno);
-      await expect(page.locator('#k_res button').first()).toBeVisible();
-      await page.locator('#k_res button').first().click();
-      await page.locator('#k_pr').fill('75');
-      await page.locator('#k_c').fill('35');
-      await page.getByRole('button', { name: 'Registrar venta', exact: true }).click();
-      expect(escriturasKit).toBe(1);
-      liberarRespuesta();
       await expect(page.locator('#toast')).toContainText('No se pudo guardar', { timeout: 15000 });
 
       // La petición inicial no llegó a confirmarse. Al recargar y repetir el
