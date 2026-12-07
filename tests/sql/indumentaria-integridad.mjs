@@ -20,7 +20,11 @@ try {
       prenda text, talla text, numero text, fecha_pedido date, fecha_entrega date,
       precio_publico numeric, costo_confeccion numeric, estado text NOT NULL DEFAULT 'Activa'
     );
-    INSERT INTO alumnos VALUES ('alumno-qa', 'Competitivo', 'fut', '2014-06-15');
+    INSERT INTO alumnos VALUES
+      ('alumno-qa', 'Competitivo', 'fut', '2014-06-15'),
+      ('alumno-limite', 'Competitivo', 'fut', '2016-06-15'),
+      ('alumno-fuera', 'Competitivo', 'fut', '2017-06-15'),
+      ('alumno-otro-deporte', 'Competitivo', 'voley', '2014-06-15');
     GRANT SELECT ON alumnos TO authenticated;
     CREATE FUNCTION rol_actual() RETURNS text LANGUAGE sql AS $$ SELECT current_setting('erp.rol', true) $$;
     ALTER TABLE kits_ventas ENABLE ROW LEVEL SECURITY;
@@ -54,8 +58,13 @@ try {
     assert.equal(resultados.filter((x) => x.status === 'fulfilled').length, 1);
     assert.equal(resultados.filter((x) => x.status === 'rejected').length, 1);
     await assert.rejects(venta(adm, 'duplicada', 'alumno-qa'), { code: '23505' });
-    assert.equal((await adm.query('SELECT count(*) FROM kits_ventas')).rows[0].count, '1');
-    console.log('OK: reproducción del duplicado, RLS ADM exclusivo, checks de venta y concurrencia de numeración');
+    await assert.rejects(venta(adm, 'limite-rechazada', 'alumno-limite'), { code: '23505' });
+    await assert.rejects(venta(adm, 'limite-rechazada-2', 'alumno-qa'), { code: '23505' });
+    await venta(adm, 'fuera-de-categoria', 'alumno-fuera');
+    await venta(adm, 'otra-disciplina', 'alumno-otro-deporte');
+    assert.equal((await adm.query('SELECT count(*) FROM kits_ventas')).rows[0].count, '3');
+    assert.equal((await adm.query("SELECT count(*) FROM kits_ventas WHERE numero = '77' AND estado = 'Activa'")).rows[0].count, '3');
+    console.log('OK: reproducción del duplicado, RLS ADM exclusivo, checks, alumnos distintos, límite ±2 y disciplinas independientes');
   } finally {
     adm.release();
     noAdm.release();
