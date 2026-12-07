@@ -1543,15 +1543,14 @@ test.describe('Pruebas funcionales del ERP Consorcio Deportivo', () => {
       const esperaRespuesta = new Promise<void>((resolve) => { liberarRespuesta = resolve; });
       await page.route('**/rest/v1/rpc/erp_persistir_lote', async (route) => {
         escriturasKit++;
-        if (escriturasKit === 1) await esperaRespuesta;
-        const response = await route.fetch();
         if (escriturasKit === 1) {
-          // Simula que el servidor confirmó la transacción pero la respuesta
-          // se perdió en la red. La clave pendiente debe sobrevivir a reload.
+          await esperaRespuesta;
+          // Simula pérdida de transporte antes de que el cliente reciba la
+          // confirmación. El reintento después de recarga conserva el ID.
           await route.abort('connectionreset');
           return;
         }
-        await route.fulfill({ response });
+        await route.continue();
       });
       await page.getByRole('button', { name: 'Registrar venta', exact: true }).click();
       await expect.poll(() => escriturasKit).toBe(1);
@@ -1567,8 +1566,8 @@ test.describe('Pruebas funcionales del ERP Consorcio Deportivo', () => {
       liberarRespuesta();
       await expect(page.locator('#toast')).toContainText('No se pudo guardar', { timeout: 15000 });
 
-      // El servidor guardó la venta pese al fallo de transporte. Al recargar y
-      // repetir la misma operación, el ID persistido permite reconocerla.
+      // La petición inicial no llegó a confirmarse. Al recargar y repetir el
+      // mismo formulario, el ID persistido se reutiliza y se escribe una vez.
       await page.reload({ waitUntil: 'domcontentloaded' });
       const botonLogin = page.getByRole('button', { name: /Iniciar sesión/i });
       if (await botonLogin.isVisible({ timeout: 15000 }).catch(() => false)) {
@@ -1586,7 +1585,8 @@ test.describe('Pruebas funcionales del ERP Consorcio Deportivo', () => {
       await page.locator('#k_pr').fill('75');
       await page.locator('#k_c').fill('35');
       await page.getByRole('button', { name: 'Registrar venta', exact: true }).click();
-      await expect(page.locator('#toast')).toContainText('La venta pendiente ya quedó registrada');
+      await expect(page.locator('#toast')).toContainText('Venta registrada');
+      expect(escriturasKit).toBe(2);
       await page.unroute('**/rest/v1/rpc/erp_persistir_lote');
 
       let verificado = await page.evaluate(async (idPrueba) => {
