@@ -46,6 +46,8 @@ VALUES ('ZZ-PER-REPORTES', 'Personal sintético de reportes', 'ENT', 1, 8, 'Por 
 INSERT INTO public.personal_sedes (id, personal_id, sede_id)
 VALUES ('ZZ-SED-REPORTES', 'ZZ-PER-REPORTES', 'SED-LOCAL-LEGADO');
 INSERT INTO public.horario_profesores (id, horario_id, personal_id)
+VALUES ('ZZ-ASIG-EDITABLE', 'ZZ-HOR-EDITABLE', 'ZZ-PER-REPORTES');
+INSERT INTO public.horario_profesores (id, horario_id, personal_id)
 VALUES ('ZZ-ASIG-REPORTES', 'ZZ-HOR-REPORTES', 'ZZ-PER-REPORTES');
 INSERT INTO public.asistencias (id, fecha, tipo, personal_id, horario_id, asistio)
 VALUES ('ZZ-ASI-REPORTES', '2023-01-02', 'P', 'ZZ-PER-REPORTES', 'ZZ-HOR-REPORTES', true);

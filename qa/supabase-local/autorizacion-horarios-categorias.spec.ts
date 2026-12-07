@@ -22,8 +22,16 @@ const errorCode = async (response: { json: () => Promise<unknown>; text: () => P
     : { code: 'sin-SQLSTATE', message: '' };
 };
 
-const shortCode = () => [...randomUUID().replaceAll('-', '').slice(0, 3)]
-  .map((x) => String.fromCharCode(65 + Number.parseInt(x, 16))).join('');
+const codigosReservados = new Set(['LCA', 'LCB', 'CSJ', 'EST', 'QAR']);
+const shortCode = () => {
+  let code = '';
+  do {
+    code = [...randomUUID().replaceAll('-', '').slice(0, 3)]
+      .map((x) => String.fromCharCode(65 + Number.parseInt(x, 16))).join('');
+  } while (codigosReservados.has(code));
+  codigosReservados.add(code);
+  return code;
+};
 
 test('Horarios y Categorías: Auth real, RLS, REST, RPC y concurrencia de dos ADM', { tag: '@autorizacion-horarios-categorias' }, async ({ request }) => {
   test.setTimeout(90_000);
