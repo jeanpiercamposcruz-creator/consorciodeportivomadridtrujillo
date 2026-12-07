@@ -96,6 +96,8 @@ timeout --signal=TERM --kill-after=5s 120s env \
   node "$root/tests/sql/indumentaria-ronda3a.mjs"
 ERP_SQL_TEST_URL=postgresql://postgres:postgres@127.0.0.1:54322/postgres \
   NODE_PATH="$stack/sql-deps/node_modules" node "$root/tests/sql/sedes-alquileres.mjs"
+ERP_SQL_TEST_URL=postgresql://postgres:postgres@127.0.0.1:54322/postgres \
+  NODE_PATH="$stack/sql-deps/node_modules" node "$root/tests/sql/sedes-ronda2-reproduccion.mjs"
 
 cd "$root"
 npm run build
