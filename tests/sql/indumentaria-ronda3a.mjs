@@ -3,7 +3,19 @@ import { readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 
 const { Pool } = createRequire(import.meta.url)('pg');
-const pool = new Pool({ connectionString: process.env.ERP_SQL_TEST_URL });
+const pool = new Pool({
+  connectionString: process.env.ERP_SQL_TEST_URL,
+  connectionTimeoutMillis: 10_000,
+  query_timeout: 30_000,
+  statement_timeout: 20_000,
+  lock_timeout: 10_000,
+});
+let phase = 'preparación';
+const watchdog = setTimeout(() => {
+  console.error(`TIMEOUT: indumentaria-ronda3a superó 90 s en fase: ${phase}`);
+  process.exit(1);
+}, 90_000);
+watchdog.unref();
 const migration = (file) => readFileSync(new URL('../../supabase/migrations/' + file, import.meta.url), 'utf8');
 const venta = (id, overrides = {}) => ({
   id, alumno_id: 'alumno-qa', alumno_nombre: 'QA', sede_id: 'sede-a',
@@ -16,6 +28,7 @@ const caja = (id, kitId, overrides = {}) => ({
 });
 
 try {
+  console.log('SQL indumentaria-ronda3a: preparando esquema y migraciones');
   await pool.query(`
     CREATE TABLE sedes (id text PRIMARY KEY);
     CREATE TABLE alumnos (id text PRIMARY KEY);
@@ -37,6 +50,7 @@ try {
   `);
 
   // El trigger anterior y la fila legacy existen antes de las nuevas reglas.
+  phase = 'migraciones de indumentaria';
   await pool.query(migration('20261125153256_auditar_anulaciones_indumentaria.sql'));
   await pool.query(migration('20261201220000_inmutabilidad_financiera_ventas_kit.sql'));
   await pool.query(`
@@ -57,6 +71,8 @@ try {
   const a = await pool.connect();
   const b = await pool.connect();
   try {
+    phase = 'persistencia concurrente e idempotencia';
+    console.log(`SQL indumentaria-ronda3a: fase ${phase}`);
     await Promise.all([a.query("SET erp.rol = 'ADM'"), b.query("SET erp.rol = 'ADM'")]);
     const [primero, segundo] = await Promise.all([
       a.query('SELECT public.erp_persistir_lote($1::jsonb)', [JSON.stringify(payload)]),
@@ -68,6 +84,8 @@ try {
     assert.equal((await pool.query("SELECT count(*) FROM kits_ventas WHERE id = 'r3a-kit'")).rows[0].count, '1');
     assert.equal((await pool.query("SELECT count(*) FROM caja_movimientos WHERE origen = 'kit|r3a-kit'")).rows[0].count, '1');
 
+    phase = 'anulación concurrente';
+    console.log(`SQL indumentaria-ronda3a: fase ${phase}`);
     await a.query('BEGIN');
     await b.query('BEGIN');
     const anulacionA = a.query("UPDATE kits_ventas SET estado = 'Anulada' WHERE id = 'r3a-kit'");
@@ -79,6 +97,8 @@ try {
     assert.equal((await pool.query("SELECT count(*) FROM caja_movimientos WHERE origen = 'reversion-kit|r3a-kit'")).rows[0].count, '1');
     assert.equal((await pool.query("SELECT estado FROM kits_ventas WHERE id = 'r3a-kit'")).rows[0].estado, 'Anulada');
 
+    phase = 'conciliación legacy y venta estricta';
+    console.log(`SQL indumentaria-ronda3a: fase ${phase}`);
     const legacyRow = (await pool.query("SELECT to_jsonb(k) AS row FROM kits_ventas k WHERE id = 'legacy-kit'")).rows[0].row;
     legacyRow.estado = 'Anulada';
     await a.query('SELECT public.erp_persistir_lote($1::jsonb)', [JSON.stringify([
@@ -120,5 +140,6 @@ try {
     b.release();
   }
 } finally {
+  clearTimeout(watchdog);
   await pool.end();
 }

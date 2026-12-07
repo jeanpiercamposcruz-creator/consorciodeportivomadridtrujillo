@@ -90,7 +90,8 @@ NODE_PATH="$stack/sql-deps/node_modules" \
   ERP_SQL_TEST_URL=postgresql://postgres:postgres@127.0.0.1:54322/indumentaria_integridad_test \
   node "$root/tests/sql/indumentaria-integridad.mjs"
 docker exec "supabase_db_$project" createdb -U postgres indumentaria_ronda3a_test
-NODE_PATH="$stack/sql-deps/node_modules" \
+timeout --signal=TERM --kill-after=5s 120s env \
+  NODE_PATH="$stack/sql-deps/node_modules" \
   ERP_SQL_TEST_URL=postgresql://postgres:postgres@127.0.0.1:54322/indumentaria_ronda3a_test \
   node "$root/tests/sql/indumentaria-ronda3a.mjs"
 
