@@ -2990,11 +2990,18 @@ test.describe('Pruebas funcionales del ERP Consorcio Deportivo', () => {
       if (!api) throw new Error('No está habilitada la prueba de snapshot financiero QA.');
       return api.obtenerContextoRpcQA();
     });
+    const alumnoSnapshotResponse = await page.request.get(
+      contexto.url + '/rest/v1/alumnos?select=*&limit=1',
+      { headers: { apikey: contexto.apikey, Authorization: 'Bearer ' + contexto.accessToken } },
+    );
+    expect(alumnoSnapshotResponse.status()).toBe(200);
+    const [alumnoSnapshot] = await alumnoSnapshotResponse.json() as Array<Record<string, unknown>>;
+    expect(alumnoSnapshot).toBeTruthy();
     const payload = {
       p_payload: [{
         name: 'alumnos',
         insert: [],
-        update: [{ id: 'QA-CLIENTE-ANTIGUO-TEST' }],
+        update: [{ ...alumnoSnapshot }],
         delete: [],
       }],
     };

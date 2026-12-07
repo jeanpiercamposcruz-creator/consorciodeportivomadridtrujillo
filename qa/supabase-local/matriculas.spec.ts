@@ -121,12 +121,13 @@ test('persiste matrícula, abonos en dos sedes y reversos auditables al recargar
   expect((await alterar.json()).code).toBe('23514');
   expect(await leer(cajaRuta)).toEqual(caja);
 
+  const [alumnoActual] = await leer<Record<string, unknown>[]>('alumnos?id=eq.' + id);
   const obsoleto = await request.post(supabase + '/rest/v1/rpc/erp_persistir_lote', {
     headers,
     data: { p_payload: [{
       name: 'alumnos', insert: [], delete: [],
       update: [{
-        id: alumno.id,
+        ...alumnoActual,
         __expected_finanzas: { monto_pagado: 120, costo_matricula: 50, costo_mensualidad: 90, meses: 2 },
         monto_pagado: 120,
       }],

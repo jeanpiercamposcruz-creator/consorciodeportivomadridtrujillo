@@ -570,3 +570,10 @@ Los controles comunes de aceptación son Auth/RLS ADM en superficies internas, r
 - La migración final vigente sigue siendo `20261206210000_idempotencia_ventas_y_conciliacion_legacy.sql`, aplicada después de `20261206200000_endurecer_ventas_indumentaria.sql`; esta ronda no requiere nueva migración de esquema.
 - Verificaciones locales estáticas: lint sin errores, TypeScript, sintaxis de pruebas, `git diff --check` y build Next.js aprobados. La integración completa, incluidos Auth real, SQLSTATE, numeración y cero residuos, queda pendiente del workflow GitHub Actions; no se usa Docker local, QA alojado ni producción.
 - PR #5 permanece abierto hacia `auditoria/primera-revision`; no se fusiona, no se modifica `main` y no se inicia el quinto módulo.
+
+### Corrección de regresiones reproducibles detectadas por CI
+
+- Run `47722230556` ejecutó Auth real de Ventas y aprobó la nueva prueba con `anon`, `REC`, `ENT`, `ADM`, `42501` y cero residuos; también ejecutó la matriz local. El job terminó 34 aprobadas y 3 fallos de regresión de fixtures ya conocidos.
+- `qa/supabase-local/matriculas.spec.ts` y el caso equivalente de `tests/example.spec.ts` ahora envían una fila completa y existente al escenario sin snapshot. Así la comprobación `PT409` ocurre antes de la validación de horario, sin insertar ni modificar filas.
+- `qa/supabase-local/seed.sql` calcula el horario de “hoy” en `America/Lima`, igual que la UI; antes el runner UTC podía crear el día siguiente y dejar la prueba de Asistencias sin horario válido.
+- Estos cambios son de fixtures/pruebas, no relajan RLS ni triggers. Lint, TypeScript, sintaxis y diff vuelven a aprobar localmente. El nuevo commit queda pendiente de Actions; no se certifica la batería hasta un `success` completo.
