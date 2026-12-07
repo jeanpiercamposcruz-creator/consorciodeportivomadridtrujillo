@@ -722,3 +722,36 @@ Los controles comunes de aceptación son Auth/RLS ADM en superficies internas, r
 - PR #7 se abrió hacia `auditoria/primera-revision` con HEAD `a6ae8737a452925fa36d22915a1eb2bb1f5b986c`; permanece abierto y sin fusionar. La verificación local certificada es `47925604393` sobre el código `52fe865be9629fad61311b15005e4314421eba69`; el commit posterior solo actualizó esta bitácora.
 - Al abrir el PR, `Vercel – consorciodeportivomadridtrujillo` quedó `failure`: el deployment Preview `dpl_EK76CL4mmcPpSjMCAP5D2pEjdfGQ` no encontró `NEXT_PUBLIC_SUPABASE_URL` al cargar `next.config.ts` y terminó `next build` con `BUILD_UTILS_SPAWN_1`. `Vercel – consorciodeportivomadridtrujillo-aolm` quedó `failure` por límite de despliegues (“retry in 24 hours”). `Vercel Preview Comments` pasó.
 - Estos checks de Preview no equivalen a pruebas en QA alojado: no hubo solicitud a Supabase QA ni se cambiaron variables Vercel. La batería alojada `ERP Quality Checks` sigue omitida en esta rama. La certificación PostgreSQL/Playwright local permanece aprobada, separada de los checks Vercel fallidos.
+
+## Ronda 2 Codex — Integridad referencial, concurrencia, persistencia y RLS — 2026-12-07
+
+### Hallazgos por gravedad
+
+- **Alta — matrícula inconsistente por edición de categoría del horario.** Reproducción SQL previa: al quitar el guard nuevo dentro de un savepoint, PostgreSQL aceptó cambiar la categoría del horario aunque un alumno matriculado y una asistencia lo referenciaban; la categoría del alumno dejó de coincidir con el horario. Corregido en `supabase/migrations/20261207160000_proteger_horarios_referenciados.sql`: sede, deporte e identidad de categoría no cambian cuando hay matrículas; la identidad académica completa (incluidas horas y día) queda inmutable si ya hay asistencias.
+- **Media — riesgo de pérdida o reinterpretación del historial.** El DELETE de horarios con alumno, asistencia o profesor asignado se rechaza con SQLSTATE `23503` y mensaje operativo. Desactivar/reactivar mantiene las referencias e historial. No se modificaron filas históricas durante la migración.
+- **Sin hallazgo de concurrencia — operaciones simultáneas.** Dos sesiones Auth ADM independientes intentaron crear horarios superpuestos para la misma sede, categoría y día: una escritura persistió y la otra recibió `23514`, por el bloqueo asesor existente. La prueba verifica exactamente una fila y la limpieza posterior.
+- **Sin hallazgo de autorización — controles ADM.** Auth real local: ADM aceptó payloads válidos por REST y `erp_persistir_lote`; `anon`, REC y ENT recibieron SQLSTATE `42501` en escrituras REST de horarios/asistencias y RPCs ERP. `erp_obtener_lote` quedó restringida a ADM. REST confirmó que REC/ENT no leen el horario temporal (RLS devuelve lista vacía); el endpoint anónimo devuelve 401 en este Supabase efímero. La prueba Auth elimina y verifica ausencia de horarios y sede temporales.
+
+### Cambios y pruebas
+
+- La nueva migración protege horarios vinculados a Matrículas/Alumnos, Asistencias y Personal; serializa con `FOR SHARE` la validación de nuevas referencias frente a cambios concurrentes de horario. Las FK existentes mantienen los vínculos con Sedes. La regresión integra esos cuatro dominios.
+- Playwright verifica edición/activación/desactivación mediante RPC, REST tras guardar y persistencia después de recargar. Se usa un horario sintético sin referencias académicas para la edición permitida y un docente local válido; el SQL prueba por separado el horario histórico referenciado.
+- Primer run `47928819349`: `failure`, 41 pruebas aprobadas y 3 fallos de expectativas/fixture; SQL y migraciones R2 sí pasaron. Se documentó el nuevo SQLSTATE `42501` para Asistencias no ADM y se ajustó el caso de edición UI porque estaba dirigido a una fila con asistencia histórica.
+- Run `47929885081`: `failure`, 42 aprobadas y 2 casos fallidos. Se corrigió el fixture UI para usar un horario sin referencias; las lecturas anon se documentan como 401 y REC/ENT se validan por RLS. La corrida siguiente detectó, además, una colisión ocasional de códigos cortos en el fixture compartido de Sedes.
+- Run `47931039879`: `failure`, 42 aprobadas y 2 fallos de fixtures: al horario editable le faltaba profesor asignado (regla real de UI) y se repitió la colisión aleatoria de código. Se enlazó un entrenador con contrato/sede válidos y se hicieron únicos los códigos sintéticos.
+- Run final GitHub Actions [47932504941](https://github.com/jeanpiercamposcruz-creator/consorciodeportivomadridtrujillo/actions/runs/47932504941), job `147024355491`, commit probado `901a11addb9cc88a358eed04ae4b47c09ae07dc5`: `success`; 117 migraciones, regresiones SQL completas y Playwright `44 passed`, cero omitidas. Incluye las 41 pruebas anteriores, los dos casos Ronda 1 y la autorización/persistencia Ronda 2. Reproducción, protección histórica, controles Auth/RLS/RPC, concurrencia de dos ADM, Matrículas/Asistencias/Personal/Sedes y persistencia tras reload aprobados.
+- ESLint sin errores, `npx tsc --noEmit`, sintaxis SQL/JS y `git diff --check` pasaron antes del commit final de código `901a11a` (`901a11addb9cc88a358eed04ae4b47c09ae07dc5`). Se ejecutó PostgreSQL efímero en GitHub Actions; no se usó Docker local.
+
+### Certificación local y QA alojado
+
+- **PostgreSQL efímero/local CI: aprobado** por run `47932504941`, incluyendo 44/44 Playwright y regresiones SQL. No hubo residuos de los fixtures Auth/REST/RPC; cada prueba verifica limpieza y el entorno efímero se descarta al cerrar el job.
+- **QA alojado/Auth/PostgREST: pendiente y no ejecutado en Ronda 2.** `ERP Quality Checks` se omite en esta rama por aislamiento; no se consultó ni modificó Supabase QA alojado, producción ni datos reales. Los fallos anteriores del QA alojado sobre asistencia siguen siendo antecedentes separados, no certificación R2.
+- Vercel Preview no quedó certificado: ambos checks (`consorciodeportivomadridtrujillo` y `consorciodeportivomadridtrujillo-aolm`) reportaron `failure` por límite de despliegues (`build-rate-limit`). No se forzó un despliegue ni se alteró la configuración.
+- PR #7 permanece abierto hacia `auditoria/primera-revision`, sin fusionar. No se modificó `main`, no se accedió a producción/QA alojado y no se inició el séptimo módulo.
+
+### Pendientes
+
+1. Recuperar los dos checks Preview Vercel tras el límite de despliegues y revalidar sin cambiar scopes Producción.
+2. Ejecutar QA alojado/Auth/PostgREST cuando el acceso a esa batería esté habilitado; mantener separados sus resultados del run local aprobado.
+3. Mantener la ambigüedad ya registrada: categoría significa año de nacimiento, y el horario no tiene vigencia semanal-fecha ni una regla que determine compatibilidad con vigencia de alquiler.
+4. PR #7 no debe fusionarse sin aprobación de ChatGPT. No iniciar el séptimo módulo.
