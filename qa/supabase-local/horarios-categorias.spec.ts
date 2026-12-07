@@ -82,6 +82,13 @@ test('Horarios: modifica, desactiva y reactiva un horario manteniendo la asignac
     await inactiva.getByRole('button', { name: 'Activar' }).click();
     expect((await activar).ok()).toBe(true);
     expect(await leer()).toMatchObject({ estado: 'Activo' });
+
+    await page.reload();
+    await page.getByRole('button', { name: 'Horarios y Categorías', exact: true }).waitFor();
+    expect(await leer()).toMatchObject({
+      hora_inicio: '17:00', hora_fin: '18:00', dia_semana: original.dia_semana, estado: 'Activo',
+    });
+    console.log('Horarios: cambios por RPC persisten en REST y se recuperan tras recargar la aplicación.');
   } finally {
     const restore = await request.patch(supabase + '/rest/v1/horarios?id=eq.ZZ-HOR-REPORTES', {
       headers, data: original,

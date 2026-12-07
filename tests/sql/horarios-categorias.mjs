@@ -11,6 +11,7 @@ const anioLima = Number(new Intl.DateTimeFormat('en-CA', {
 }).format(new Date()));
 const category = anioLima - 10;
 const fechaLima = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Lima' }).format(new Date());
+const diaLima = String(new Date(`${fechaLima}T12:00:00-05:00`).getUTCDay() || 7);
 const shared = { sede: 'SED-LOCAL-A', deporte: 'DEP-LOCAL', category, day: '2' };
 const client = new Client({ connectionString: url });
 await client.connect();
@@ -72,6 +73,7 @@ try {
   await assertRejected('-bad-time', '18:00', '18:00', {}, '23514', 'posterior');
   await assertRejected('-bad-category', '13:00', '14:00', { category: anioLima - 20 }, '23514', 'categoría');
   await assertRejected('-bad-discipline', '13:00', '14:00', { deporte: id + '-missing' }, '23503', 'deporte');
+  await assertRejected('-bad-venue', '13:00', '14:00', { sede: id + '-missing' }, '23503', 'sede');
   await client.query('SAVEPOINT inactive_venue');
   await client.query("UPDATE public.sedes SET estado = 'Inactivo' WHERE id = $1", [shared.sede]);
   let venueError;
@@ -111,6 +113,15 @@ try {
   if (overlapError?.code !== '23514' || !String(overlapError.message).includes('se cruza')) {
     throw new Error('Un entrenador quedó asignado a dos horarios activos superpuestos.');
   }
+  await client.query('SAVEPOINT proteger_asignacion_personal');
+  let asignacionError;
+  try { await client.query('DELETE FROM public.horarios WHERE id=$1', [id + '-trainer-slot-a']); }
+  catch (error) { asignacionError = error; }
+  await client.query('ROLLBACK TO SAVEPOINT proteger_asignacion_personal');
+  await client.query('RELEASE SAVEPOINT proteger_asignacion_personal');
+  if (asignacionError?.code !== '23503' || !String(asignacionError.message).includes('personal')) {
+    throw new Error('Borrar el horario eliminó una asignación de personal vinculada.');
+  }
   console.log('Horarios: el trigger de asignación bloqueó cruces del entrenador con contrato vigente.');
 
   const rows = await client.query('SELECT id, estado FROM public.horarios WHERE id = ANY($1::text[])', [[id + '-race-a', id + '-race-b', id + '-adjacent']]);
@@ -119,6 +130,76 @@ try {
   await client.query('UPDATE public.horarios SET estado = \'Inactivo\' WHERE id = $1', [winner.id]);
   await insert('-reactivate-slot', '10:00', '11:00');
   console.log('Horarios: desactivación libera el bloque; intervalos adyacentes son válidos.');
+
+  // Reproducción pre-fix de integridad referencial: el trigger de calendario
+  // validaba el nuevo valor, pero no los alumnos/asistencias ya vinculados.
+  await insert('-linked', '23:50', '23:59', { category, day: diaLima });
+  await client.query(
+    `INSERT INTO public.alumnos
+      (id,nombres,apellidos,fecha_nacimiento,deporte_id,sede_id,horario_id,condicion,modalidad,estado,
+       costo_matricula,costo_mensualidad,meses,monto_pagado,fecha_registro)
+     VALUES ($1,'Alumno','Histórico',$2,$3,$4,$5,'Ninguna','Formativo','Activo',0,0,0,0,$6)`,
+    [id + '-alumno', `${anioLima - 10}-06-15`, shared.deporte, shared.sede, id + '-linked', fechaLima],
+  );
+  await client.query(
+    `INSERT INTO public.asistencias (id,fecha,tipo,alumno_id,horario_id,asistio)
+     VALUES ($1,$2,'A',$3,$4,true)`,
+    [id + '-attendance', fechaLima, id + '-alumno', id + '-linked'],
+  );
+  await client.query('SAVEPOINT reproduccion_referencias');
+  await client.query('DROP TRIGGER trg_00_proteger_horario_referenciado ON public.horarios');
+  await client.query('UPDATE public.horarios SET categoria = $2 WHERE id = $1', [id + '-linked', category + 1]);
+  const inconsistencia = await client.query(
+    `SELECT h.categoria AS categoria_horario, extract(year FROM a.fecha_nacimiento)::int AS categoria_alumno
+       FROM public.horarios h JOIN public.alumnos a ON a.horario_id=h.id WHERE h.id=$1`, [id + '-linked'],
+  );
+  if (inconsistencia.rows[0]?.categoria_horario === inconsistencia.rows[0]?.categoria_alumno) {
+    throw new Error('No se reprodujo la desincronización pre-fix de categoría con matrícula.');
+  }
+  await client.query('ROLLBACK TO SAVEPOINT reproduccion_referencias');
+  await client.query('RELEASE SAVEPOINT reproduccion_referencias');
+  console.log('Horarios: reproducción pre-fix cambió categoría pese a matrícula y asistencia históricas.');
+
+  await client.query('SAVEPOINT proteger_categoria_vinculada');
+  let categoriaError;
+  try { await client.query('UPDATE public.horarios SET categoria=$2 WHERE id=$1', [id + '-linked', category + 1]); }
+  catch (error) { categoriaError = error; }
+  await client.query('ROLLBACK TO SAVEPOINT proteger_categoria_vinculada');
+  await client.query('RELEASE SAVEPOINT proteger_categoria_vinculada');
+  if (categoriaError?.code !== '23514' || !String(categoriaError.message).includes('matrículas')) {
+    throw new Error('La categoría vinculada a matrícula no se protegió con SQLSTATE 23514.');
+  }
+
+  await client.query('SAVEPOINT proteger_asistencia_historica');
+  let horarioHistoricoError;
+  try { await client.query("UPDATE public.horarios SET hora_inicio='23:51' WHERE id=$1", [id + '-linked']); }
+  catch (error) { horarioHistoricoError = error; }
+  await client.query('ROLLBACK TO SAVEPOINT proteger_asistencia_historica');
+  await client.query('RELEASE SAVEPOINT proteger_asistencia_historica');
+  if (horarioHistoricoError?.code !== '23514' || !String(horarioHistoricoError.message).includes('asistencias históricas')) {
+    throw new Error('Se permitió reescribir la identidad de un horario con asistencia histórica.');
+  }
+
+  await client.query('SAVEPOINT proteger_borrado_horario');
+  let borradoError;
+  try { await client.query('DELETE FROM public.horarios WHERE id=$1', [id + '-linked']); }
+  catch (error) { borradoError = error; }
+  await client.query('ROLLBACK TO SAVEPOINT proteger_borrado_horario');
+  await client.query('RELEASE SAVEPOINT proteger_borrado_horario');
+  if (borradoError?.code !== '23503' || !String(borradoError.message).includes('horario vinculado')) {
+    throw new Error('Se permitió borrar un horario vinculado a registros académicos.');
+  }
+
+  await client.query("UPDATE public.horarios SET estado='Inactivo' WHERE id=$1", [id + '-linked']);
+  const historico = await client.query(
+    `SELECT a.id, a.alumno_id, a.horario_id, h.categoria
+       FROM public.asistencias a JOIN public.horarios h ON h.id=a.horario_id WHERE a.id=$1`, [id + '-attendance'],
+  );
+  if (historico.rowCount !== 1 || historico.rows[0].horario_id !== id + '-linked' || historico.rows[0].categoria !== category) {
+    throw new Error('La desactivación no conservó la matrícula y asistencia históricas vinculadas.');
+  }
+  await client.query("UPDATE public.horarios SET estado='Activo' WHERE id=$1", [id + '-linked']);
+  console.log('Horarios: categoría, sede/disciplina y calendario referenciados protegidos; desactivar conserva asistencia e inscripción.');
 } finally {
   await client.query('ROLLBACK').catch(() => {});
   await client.query('DELETE FROM public.horarios WHERE id LIKE $1', [id + '%']).catch(() => {});
