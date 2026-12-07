@@ -1,6 +1,38 @@
 -- Los códigos cortos son la clave visible que usa el formulario para construir
 -- el identificador SED-XXX. La unicidad vive en PostgreSQL para cubrir RPC y
 -- altas simultáneas, normalizando espacios y mayúsculas.
+DO $diagnostico$
+DECLARE
+  v_conflictos text;
+BEGIN
+  SELECT string_agg(
+           format('código normalizado %L: %s', conflicto.codigo_normalizado, conflicto.registros),
+           E'\n' ORDER BY conflicto.codigo_normalizado
+         )
+    INTO v_conflictos
+    FROM (
+      SELECT upper(btrim(s.codigo_corto)) AS codigo_normalizado,
+             string_agg(
+               format('id=%L nombre=%L codigo_corto=%L', s.id, s.nombre, s.codigo_corto),
+               '; ' ORDER BY s.id
+             ) AS registros
+        FROM public.sedes s
+       WHERE s.codigo_corto IS NOT NULL
+         AND btrim(s.codigo_corto) <> ''
+       GROUP BY upper(btrim(s.codigo_corto))
+      HAVING count(*) > 1
+    ) AS conflicto;
+
+  IF v_conflictos IS NOT NULL THEN
+    RAISE EXCEPTION USING
+      ERRCODE = '23505',
+      MESSAGE = 'No se puede crear la unicidad de códigos cortos de sedes: hay duplicados históricos normalizados.',
+      DETAIL = v_conflictos,
+      HINT = 'Revise manualmente los registros indicados; esta migración no modifica datos históricos.';
+  END IF;
+END;
+$diagnostico$;
+
 CREATE UNIQUE INDEX IF NOT EXISTS sedes_codigo_corto_normalizado_uidx
   ON public.sedes (upper(btrim(codigo_corto)))
   WHERE codigo_corto IS NOT NULL AND btrim(codigo_corto) <> '';

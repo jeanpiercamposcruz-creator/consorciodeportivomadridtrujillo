@@ -51,11 +51,27 @@ try {
   await pool.query('DROP TRIGGER IF EXISTS trg_validar_codigo_corto_sede ON public.sedes');
   await pool.query('DROP INDEX IF EXISTS public.sedes_codigo_corto_normalizado_uidx');
   await pool.query(
-    'INSERT INTO public.sedes (id,nombre,codigo_corto,estado) VALUES ($1,$3,$2,\'Activo\'),($4,$5,$2,\'Activo\')',
-    [legacyIds[0], legacyCode, 'Reproducción previa', legacyIds[1], 'Duplicado previo'],
+    'INSERT INTO public.sedes (id,nombre,codigo_corto,estado) VALUES ($1,$3,$2,\'Activo\'),($4,$5,$6,\'Activo\')',
+    [legacyIds[0], legacyCode, 'Reproducción previa', legacyIds[1], 'Duplicado previo', ` ${legacyCode.toLowerCase()} `],
   );
-  assert.equal((await pool.query('SELECT count(*) FROM public.sedes WHERE codigo_corto=$1', [legacyCode])).rows[0].count, '2');
+  assert.equal((await pool.query('SELECT count(*) FROM public.sedes WHERE upper(btrim(codigo_corto))=$1', [legacyCode])).rows[0].count, '2');
+  await assert.rejects(
+    pool.query(migration),
+    (error) => error.code === '23505'
+      && error.message.includes('duplicados históricos normalizados')
+      && error.detail.includes(`código normalizado '${legacyCode}'`)
+      && legacyIds.every((legacyId) => error.detail.includes(`id='${legacyId}'`))
+      && error.detail.includes(`codigo_corto=' ${legacyCode.toLowerCase()} '`)
+      && error.hint.includes('no modifica datos históricos'),
+  );
+  assert.deepEqual(
+    (await pool.query('SELECT id,codigo_corto FROM public.sedes WHERE id = ANY($1::text[]) ORDER BY id', [legacyIds])).rows,
+    legacyIds.map((legacyId, index) => ({ id: legacyId, codigo_corto: index === 0 ? legacyCode : ` ${legacyCode.toLowerCase()} ` }))
+      .sort((a, b) => a.id.localeCompare(b.id)),
+  );
+  assert.equal((await pool.query("SELECT to_regclass('public.sedes_codigo_corto_normalizado_uidx')")).rows[0].to_regclass, null);
   await pool.query('DELETE FROM public.sedes WHERE id = ANY($1::text[])', [legacyIds]);
+  console.log('OK: diagnóstico aborta con los conflictos normalizados exactos y conserva todas las filas históricas sintéticas');
   await pool.query(migration);
   await pool.query(historicalMigration);
   await pool.query(closureMigration);
