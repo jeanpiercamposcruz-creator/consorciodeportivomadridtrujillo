@@ -21,6 +21,23 @@ const codigoLibre = async () => {
   }
   throw new Error('No se encontró un código de sede QA libre.');
 };
+const limpiarFixtures = async (sedes) => {
+  const client = await pool.connect();
+  try {
+    await client.query('BEGIN');
+    // Solo hay fixtures sintéticos de este test: permite retirar también el
+    // contrato histórico de prueba tras verificar que el trigger lo protege.
+    await client.query("SET LOCAL session_replication_role = 'replica'");
+    await client.query('DELETE FROM public.contratos_alquiler WHERE sede_id = ANY($1::text[])', [sedes]);
+    await client.query('DELETE FROM public.sedes WHERE id = ANY($1::text[])', [sedes]);
+    await client.query('COMMIT');
+  } catch (error) {
+    await client.query('ROLLBACK').catch(() => {});
+    throw error;
+  } finally {
+    client.release();
+  }
+};
 const date = (base, days) => {
   const d = new Date(base + 'T00:00:00Z');
   d.setUTCDate(d.getUTCDate() + days);
@@ -187,8 +204,7 @@ try {
     }
     console.log('OK: código e ID únicos, formato, fechas/importes, vigencia, superposición y dos ADM concurrentes');
   } finally {
-    await pool.query('DELETE FROM public.contratos_alquiler WHERE sede_id = ANY($1::text[])', [[sede, sedeConcurrente]]);
-    await pool.query('DELETE FROM public.sedes WHERE id = ANY($1::text[])', [inserted]);
+    await limpiarFixtures(inserted);
   }
 
   console.log('SQL sedes-alquileres: rollback ante contrato histórico solapado');
