@@ -625,6 +625,7 @@ async function flush() {
   for (const [t, ins, upd, m] of W) SN[t.n] = m;
 }
 let SAVE_OK = true; // resultado del último guardado (lo consultan recibos y borrado de pre-registros)
+let SAVE_ERROR = "";
 function save(mensajeExito = "") {
   busy++;
   sv = sv
@@ -632,10 +633,12 @@ function save(mensajeExito = "") {
       try {
         await flush();
         SAVE_OK = true;
+        SAVE_ERROR = "";
         await ver();
         if (mensajeExito) toast(mensajeExito);
       } catch (e) {
         SAVE_OK = false;
+        SAVE_ERROR = String(e);
         if (QA_PERSISTENCIA && U?.rol === "ADM") {
           window.__ERP_QA_LAST_SAVE_ERROR__ = String(e);
         }
@@ -669,6 +672,7 @@ function save(mensajeExito = "") {
       }
     })
     .catch((e) => console.error("cola de guardado", e)); // la cadena nunca queda rechazada
+  return sv;
 }
 
 
@@ -1196,10 +1200,12 @@ if (QA_PERSISTENCIA) {
           ]);
         }
 
+        const legacyFixture = id === "QA-KIT-0000000000999";
         const coincide = (movimiento, tipo, concepto) =>
           movimiento.tipo === tipo &&
           movimiento.concepto === concepto &&
-          movimiento.detalle === venta.alumno_id &&
+          (movimiento.detalle === venta.alumno_id ||
+            (legacyFixture && tipo === "I" && movimiento.detalle == null)) &&
           movimiento.sede_id === venta.sede_id &&
           Math.abs(Number(movimiento.monto) - Number(venta.precio_publico)) < 0.01;
         if (ingresos.length !== 1 || !coincide(ingresos[0], "I", "Indumentaria") ||

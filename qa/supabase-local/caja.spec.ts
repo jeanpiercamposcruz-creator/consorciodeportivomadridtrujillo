@@ -10,6 +10,13 @@ const sedeB = 'SED-LOCAL-B';
 const fecha = '2025-02-14';
 const tag = { tag: '@integracion-local' };
 
+const codigoError = async (res: { json: () => Promise<unknown>; text: () => Promise<string> }) => {
+  const body = await res.json().catch(async () => ({ message: await res.text() }));
+  return typeof body === 'object' && body !== null && 'code' in body
+    ? String((body as { code: unknown }).code)
+    : 'sin-SQLSTATE';
+};
+
 async function autenticar(request: APIRequestContext, email = process.env.ERP_USER!) {
   const res = await request.post(supabase + '/auth/v1/token?grant_type=password', {
     headers: { apikey },
@@ -200,24 +207,39 @@ test('Caja valida escrituras y serializa reintentos y reversos parciales bajo Po
 });
 
 test('Caja y sus RPC exigen un perfil ADM mediante Auth real', tag, async ({ request }) => {
-  const datos = { p_id: randomUUID(), p_fecha: fecha, p_monto: 10, p_sede: sedeB, p_tipo: 'I', p_concepto: 'Otros', p_detalle: 'QA-ACCESO' };
+  const detalle = 'QA-ACCESO-' + randomUUID();
+  const datos = { p_id: randomUUID(), p_fecha: fecha, p_monto: 10, p_sede: sedeB, p_tipo: 'I', p_concepto: 'Otros', p_detalle: detalle };
   const headersAdm = await autenticar(request);
   const sembrado = await request.post(rpc, { headers: headersAdm, data: datos });
   expect(sembrado.status(), await sembrado.text()).toBe(200);
-  for (const headers of [{ apikey }, await autenticar(request, 'rec@integracion.invalid'), await autenticar(request, 'ent@integracion.invalid')]) {
+  const intentos: string[] = [];
+  for (const [rol, headers] of [['anon', { apikey }], ['REC', await autenticar(request, 'rec@integracion.invalid')], ['ENT', await autenticar(request, 'ent@integracion.invalid')]] as const) {
+    const rpcId = randomUUID();
     const lectura = await request.get(rest + 'caja_movimientos?id=eq.' + datos.p_id, { headers });
     if (lectura.ok()) expect(await lectura.json()).toEqual([]);
     else expect([401, 403]).toContain(lectura.status());
     const lote = await request.post(rest + 'rpc/erp_obtener_lote', { headers, data: {} });
-    expect([401, 403]).toContain(lote.status());
-    const escritura = await request.post(rpc, { headers, data: { ...datos, p_id: randomUUID() } });
-    expect([401, 403]).toContain(escritura.status());
+    expect([400, 401, 403]).toContain(lote.status());
+    expect(await codigoError(lote), `${rol}: lectura protegida debe exponer SQLSTATE`).toBe('42501');
+    const escritura = await request.post(rpc, { headers, data: { ...datos, p_id: rpcId, p_detalle: detalle + '-' + rol } });
+    expect([400, 401, 403]).toContain(escritura.status());
+    expect(await codigoError(escritura), `${rol}: RPC de Caja debe exponer SQLSTATE`).toBe('42501');
+    intentos.push(rpcId);
     const directo = await request.post(rest + 'caja_movimientos', {
       headers,
-      data: { id: randomUUID(), fecha, sede_id: sedeB, tipo: 'I', concepto: 'Otros', monto: 10, origen: 'manual' },
+      data: { id: randomUUID(), fecha, sede_id: sedeB, tipo: 'I', concepto: 'Otros', detalle: detalle + '-directo-' + rol, monto: 10, origen: 'manual' },
     });
-    expect([401, 403]).toContain(directo.status());
+    expect([400, 401, 403]).toContain(directo.status());
+    expect(await codigoError(directo), `${rol}: escritura directa debe exponer SQLSTATE`).toBe('42501');
   }
+  const residuos = await Promise.all(intentos.map((id) => request.get(rest + 'caja_movimientos?id=eq.' + id, { headers: headersAdm })));
+  for (const lectura of residuos) {
+    expect(lectura.status()).toBe(200);
+    expect(await lectura.json()).toEqual([]);
+  }
+  const porDetalle = await request.get(rest + 'caja_movimientos?detalle=like.' + encodeURIComponent(detalle + '-%'), { headers: headersAdm });
+  expect(porDetalle.status()).toBe(200);
+  expect(await porDetalle.json()).toHaveLength(0);
 });
 
 test('Conciliar y exportar Caja global y por sede con el ledger tras recargar', tag, async ({ page, context, request }) => {
@@ -370,7 +392,9 @@ test('Un egreso legado puede revertirse sin cambiar el histórico ni inflar los 
   })]);
 
   const esperado = [
-    { sede: { ing: 100, eg: 3, pl: 8, al: 20, u: 69 }, global: { ing: 100, u: 69 } },
+    // El fixture legacy de indumentaria de enero aporta S/19.99 de ingreso y
+    // S/9.99 de utilidad neta a los reportes de esa sede.
+    { sede: { ing: 119.99, eg: 3, pl: 8, al: 20, u: 78.99 }, global: { ing: 119.99, u: 78.99 } },
     { sede: { ing: 0, eg: 0, pl: 0, al: 20, u: -20 }, global: { ing: 0, u: -20 } },
   ];
   const comprobarReportes = async () => {

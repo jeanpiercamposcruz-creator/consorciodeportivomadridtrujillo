@@ -3,7 +3,7 @@ name: Integración Supabase local
 on:
   workflow_dispatch:
   push:
-    branches: [auditoria/codex-asistencias, auditoria/codex-matriculas, auditoria/codex-finanzas, auditoria/primera-revision]
+    branches: [auditoria/codex-asistencias, auditoria/codex-matriculas, auditoria/codex-finanzas, auditoria/codex-indumentaria, auditoria/primera-revision]
     paths:
       - '.github/workflows/supabase-local.yml'
       - 'qa/supabase-local/**'

@@ -1538,8 +1538,52 @@ test.describe('Pruebas funcionales del ERP Consorcio Deportivo', () => {
       await expect(page.locator('#k_a')).toHaveValue(codigoAlumno);
       await page.locator('#k_pr').fill('75');
       await page.locator('#k_c').fill('35');
+      let escriturasKit = 0;
+      const kitsEnviados: string[][] = [];
+      await page.route('**/rest/v1/rpc/erp_persistir_lote', async (route) => {
+        escriturasKit++;
+        const body = route.request().postDataJSON() as { p_payload?: Array<{ name: string; insert?: Array<{ id?: string }> }> };
+        kitsEnviados.push(body.p_payload?.filter((tabla) => tabla.name === 'kits_ventas')
+          .flatMap((tabla) => (tabla.insert || []).map((fila) => fila.id || '')) || []);
+        if (escriturasKit === 1) {
+          // El servidor confirma la transacción, pero el navegador pierde la
+          // respuesta antes de recibirla.
+          await route.fetch();
+          await route.abort('connectionreset');
+          return;
+        }
+        await route.continue();
+      });
+      await page.getByRole('button', { name: 'Registrar venta', exact: true }).evaluate((button) => {
+        (button as HTMLButtonElement).click();
+        (button as HTMLButtonElement).click();
+      });
+      await expect.poll(() => escriturasKit).toBe(1);
+      await expect(page.locator('#toast')).toContainText('No se pudo guardar', { timeout: 15000 });
+
+      // La transacción ya quedó confirmada en servidor. Tras recargar, la UI
+      // reconoce el ID persistido y recupera el estado sin duplicar la venta.
+      await page.reload({ waitUntil: 'domcontentloaded' });
+      const botonLogin = page.getByRole('button', { name: /Iniciar sesión/i });
+      if (await botonLogin.isVisible({ timeout: 15000 }).catch(() => false)) {
+        await page.locator('#lu').fill(usuario!);
+        await page.locator('#lp').fill(password!);
+        await botonLogin.click();
+      }
+      await expect(page.getByText('Alumnos activos')).toBeVisible({ timeout: 30000 });
+      await irDirectorio();
+      await page.getByText('Ventas de Indumentaria', { exact: true }).first().click();
+      await expect(page.getByRole('heading', { name: 'Nueva venta', exact: true })).toBeVisible();
+      await page.locator('#k_q').fill(codigoAlumno);
+      await expect(page.locator('#k_res button').first()).toBeVisible();
+      await page.locator('#k_res button').first().click();
+      await page.locator('#k_pr').fill('75');
+      await page.locator('#k_c').fill('35');
       await page.getByRole('button', { name: 'Registrar venta', exact: true }).click();
-      await expect(page.locator('#toast')).toContainText('Venta registrada');
+      await expect(page.locator('#toast')).toContainText('venta pendiente ya quedó registrada');
+      expect(escriturasKit).toBe(1);
+      expect(kitsEnviados[0]).toEqual([id]);
+      await page.unroute('**/rest/v1/rpc/erp_persistir_lote');
 
       let verificado = await page.evaluate(async (idPrueba) => {
         const api = (window as unknown as { __ERP_QA_PERSISTENCIA__?: HerramientaKit }).__ERP_QA_PERSISTENCIA__;
@@ -1550,6 +1594,30 @@ test.describe('Pruebas funcionales del ERP Consorcio Deportivo', () => {
       expect(verificado.database.caja).toHaveLength(1);
       expect(Number(verificado.database.caja[0].monto)).toBe(75);
       expect(verificado.restored.caja).toHaveLength(1);
+
+      // El ingreso histórico de la venta no se corrige ni se elimina por REST:
+      // cualquier ajuste debe pasar por la anulación auditada.
+      const ingresoId = verificado.database.caja[0].id;
+      const contextoCaja = await page.evaluate(() => {
+        const api = (window as unknown as { __ERP_QA_PERSISTENCIA__?: { obtenerContextoRpcQA: () => { url: string; apikey: string; accessToken: string } } }).__ERP_QA_PERSISTENCIA__;
+        if (!api) throw new Error('No está disponible el contexto de Caja QA.');
+        return api.obtenerContextoRpcQA();
+      });
+      const ingresoRuta = `${contextoCaja.url}/rest/v1/caja_movimientos?id=eq.${ingresoId}`;
+      const headersCaja = { apikey: contextoCaja.apikey, Authorization: 'Bearer ' + contextoCaja.accessToken };
+      for (const operacion of [
+        page.request.patch(ingresoRuta, { headers: headersCaja, data: { monto: 1 } }),
+        page.request.delete(ingresoRuta, { headers: headersCaja }),
+      ]) {
+        expect((await operacion).status()).toBe(400);
+      }
+      verificado = await page.evaluate(async (idPrueba) => {
+        const api = (window as unknown as { __ERP_QA_PERSISTENCIA__?: HerramientaKit }).__ERP_QA_PERSISTENCIA__;
+        if (!api) throw new Error('No está disponible la verificación de venta QA.');
+        return api.verificarKitCaja(idPrueba);
+      }, id);
+      expect(verificado.database.caja).toHaveLength(1);
+      expect(Number(verificado.database.caja[0].monto)).toBe(75);
 
       await page.locator('button[data-f="kitEd"][data-i="' + id + '"]').click();
       await expect(page.getByRole('heading', { name: 'Editar venta', exact: true })).toBeVisible();
@@ -1608,6 +1676,45 @@ test.describe('Pruebas funcionales del ERP Consorcio Deportivo', () => {
         return api.cleanupKit(idPrueba);
       }, id);
       expect(limpieza.removed).toBeTruthy();
+    }
+  });
+
+  test('Anular venta legacy de indumentaria desde UI mediante el RPC ERP', { tag: '@vinculos-caja' }, async () => {
+    const id = 'QA-KIT-0000000000999';
+    type LegacyKitApi = {
+      verificarKitCaja: (id: string) => Promise<{ database: { kits: Array<{ id: string; estado: string }>; caja: Array<{ id: string; origen: string; tipo: string; detalle: string | null }>; reversas: Array<{ origen: string; tipo: string; detalle: string }> } }>;
+    };
+    try {
+      await irDirectorio();
+      await page.getByText('Ventas de Indumentaria', { exact: true }).first().click();
+      const anular = page.locator('button[data-f="delKit"][data-i="' + id + '"]');
+      await expect(anular).toBeVisible();
+      const responseRpc = page.waitForResponse((response) =>
+        response.url().includes('/rest/v1/rpc/erp_persistir_lote') && response.request().method() === 'POST'
+      );
+      page.once('dialog', (dialog) => dialog.accept());
+      await anular.click();
+      const rpc = await responseRpc;
+      expect(rpc.ok()).toBeTruthy();
+      const payload = rpc.request().postDataJSON() as { p_payload?: Array<{ name: string; update?: Array<{ id?: string; estado?: string }> }> };
+      expect(payload.p_payload?.some((table) => table.name === 'kits_ventas' &&
+        table.update?.some((row) => row.id === id && row.estado === 'Anulada'))).toBeTruthy();
+      await expect(page.locator('#toast')).toContainText('Venta anulada y reversión registrada en Caja');
+      const resultado = await page.evaluate(async (fixtureId) => {
+        const api = (window as unknown as { __ERP_QA_PERSISTENCIA__?: LegacyKitApi }).__ERP_QA_PERSISTENCIA__;
+        if (!api) throw new Error('No está disponible la verificación del fixture legacy.');
+        return api.verificarKitCaja(fixtureId);
+      }, id);
+      expect(resultado.database.kits).toHaveLength(1);
+      expect(resultado.database.kits[0].estado).toBe('Anulada');
+      expect(resultado.database.caja).toHaveLength(1);
+      expect(resultado.database.caja[0].tipo).toBe('I');
+      expect(resultado.database.caja[0].detalle).toBeNull();
+      expect(resultado.database.reversas).toHaveLength(1);
+      expect(resultado.database.reversas[0].tipo).toBe('E');
+      expect(resultado.database.reversas[0].detalle).toBe('ALU-LEGACY-KIT');
+    } finally {
+      // El fixture se descarta al detener el Supabase local al finalizar Actions.
     }
   });
 
@@ -2966,11 +3073,18 @@ test.describe('Pruebas funcionales del ERP Consorcio Deportivo', () => {
       if (!api) throw new Error('No está habilitada la prueba de snapshot financiero QA.');
       return api.obtenerContextoRpcQA();
     });
+    const alumnoSnapshotResponse = await page.request.get(
+      contexto.url + '/rest/v1/alumnos?select=*&limit=1',
+      { headers: { apikey: contexto.apikey, Authorization: 'Bearer ' + contexto.accessToken } },
+    );
+    expect(alumnoSnapshotResponse.status()).toBe(200);
+    const [alumnoSnapshot] = await alumnoSnapshotResponse.json() as Array<Record<string, unknown>>;
+    expect(alumnoSnapshot).toBeTruthy();
     const payload = {
       p_payload: [{
         name: 'alumnos',
         insert: [],
-        update: [{ id: 'QA-CLIENTE-ANTIGUO-TEST' }],
+        update: [{ ...alumnoSnapshot }],
         delete: [],
       }],
     };
