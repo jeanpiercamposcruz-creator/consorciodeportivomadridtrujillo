@@ -53,7 +53,7 @@ test('Horarios: modifica, desactiva y reactiva un horario manteniendo la asignac
   const { access_token } = await auth.json();
   const headers = { apikey, Authorization: 'Bearer ' + access_token, Prefer: 'return=representation' };
   const leer = async () => {
-    const response = await request.get(supabase + '/rest/v1/horarios?id=eq.ZZ-HOR-REPORTES&select=hora_inicio,hora_fin,dia_semana,estado', { headers });
+    const response = await request.get(supabase + '/rest/v1/horarios?id=eq.ZZ-HOR-EDITABLE&select=hora_inicio,hora_fin,dia_semana,estado', { headers });
     expect(response.ok()).toBe(true);
     const rows = await response.json();
     expect(rows).toHaveLength(1);
@@ -62,9 +62,9 @@ test('Horarios: modifica, desactiva y reactiva un horario manteniendo la asignac
   const original = await leer();
   try {
     await page.getByText('Horarios y Categorías', { exact: true }).first().click();
-    const row = page.locator('tr').filter({ hasText: 'ZZ-HOR-REPORTES' });
+    const row = page.locator('tr').filter({ hasText: 'ZZ-HOR-EDITABLE' });
     await row.getByRole('button', { name: 'Modificar' }).click();
-    const editor = page.locator('[data-hor-edit="ZZ-HOR-REPORTES"]');
+    const editor = page.locator('[data-hor-edit="ZZ-HOR-EDITABLE"]');
     await editor.locator('[data-ed="inicio"]').fill('17:00');
     await editor.locator('[data-ed="fin"]').fill('18:00');
     const guardado = page.waitForResponse((r) => r.url() === supabase + '/rest/v1/rpc/erp_persistir_lote' && r.request().method() === 'POST');
@@ -72,12 +72,12 @@ test('Horarios: modifica, desactiva y reactiva un horario manteniendo la asignac
     expect((await guardado).ok()).toBe(true);
     expect(await leer()).toMatchObject({ hora_inicio: '17:00', hora_fin: '18:00', dia_semana: original.dia_semana, estado: 'Activo' });
 
-    const actualizada = page.locator('tr').filter({ hasText: 'ZZ-HOR-REPORTES' });
+    const actualizada = page.locator('tr').filter({ hasText: 'ZZ-HOR-EDITABLE' });
     const desactivar = page.waitForResponse((r) => r.url() === supabase + '/rest/v1/rpc/erp_persistir_lote' && r.request().method() === 'POST');
     await actualizada.getByRole('button', { name: 'Desactivar' }).click();
     expect((await desactivar).ok()).toBe(true);
     expect(await leer()).toMatchObject({ estado: 'Inactivo' });
-    const inactiva = page.locator('tr').filter({ hasText: 'ZZ-HOR-REPORTES' });
+    const inactiva = page.locator('tr').filter({ hasText: 'ZZ-HOR-EDITABLE' });
     const activar = page.waitForResponse((r) => r.url() === supabase + '/rest/v1/rpc/erp_persistir_lote' && r.request().method() === 'POST');
     await inactiva.getByRole('button', { name: 'Activar' }).click();
     expect((await activar).ok()).toBe(true);
@@ -90,7 +90,7 @@ test('Horarios: modifica, desactiva y reactiva un horario manteniendo la asignac
     });
     console.log('Horarios: cambios por RPC persisten en REST y se recuperan tras recargar la aplicación.');
   } finally {
-    const restore = await request.patch(supabase + '/rest/v1/horarios?id=eq.ZZ-HOR-REPORTES', {
+    const restore = await request.patch(supabase + '/rest/v1/horarios?id=eq.ZZ-HOR-EDITABLE', {
       headers, data: original,
     });
     expect(restore.ok()).toBe(true);

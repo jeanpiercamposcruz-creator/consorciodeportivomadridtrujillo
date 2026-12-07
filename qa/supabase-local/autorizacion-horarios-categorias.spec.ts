@@ -38,7 +38,7 @@ test('Horarios y Categorías: Auth real, RLS, REST, RPC y concurrencia de dos AD
   const adm = await login(request, process.env.ERP_USER!);
   const adm2 = await login(request, process.env.ERP_SECOND_ADM!);
   const roles: Array<{ nombre: string; headers: Headers }> = [
-    { nombre: 'anon', headers: { apikey: anonKey } },
+    { nombre: 'anon', headers: { apikey: anonKey, Authorization: `Bearer ${anonKey}` } },
     { nombre: 'REC', headers: await login(request, 'rec@integracion.invalid') },
     { nombre: 'ENT', headers: await login(request, 'ent@integracion.invalid') },
   ];
