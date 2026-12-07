@@ -256,7 +256,7 @@ try {
     await historicalClient.query('SAVEPOINT before_history_delete');
     await assert.rejects(historicalClient.query('DELETE FROM public.contratos_alquiler WHERE id=$1', [historicalContract]), (e) => e.code === '23514');
     await historicalClient.query('ROLLBACK TO SAVEPOINT before_history_delete');
-    assert.equal((await historicalClient.query('SELECT monto_mensual FROM public.contratos_alquiler WHERE id=$1', [historicalContract])).rows[0].monto_mensual, '80.00');
+    assert.equal(Number((await historicalClient.query('SELECT monto_mensual FROM public.contratos_alquiler WHERE id=$1', [historicalContract])).rows[0].monto_mensual), 80);
     await historicalClient.query('ROLLBACK');
   } catch (error) {
     await historicalClient.query('ROLLBACK').catch(() => {});
