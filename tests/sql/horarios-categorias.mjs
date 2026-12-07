@@ -98,6 +98,7 @@ try {
     `INSERT INTO public.horario_profesores (id,horario_id,personal_id) VALUES ($1,$2,$3)`,
     [id + '-trainer-link-a', id + '-trainer-slot-a', personalId],
   );
+  await client.query('SAVEPOINT trainer_overlap');
   let overlapError;
   try {
     await client.query(
@@ -105,6 +106,8 @@ try {
       [id + '-trainer-link-b', id + '-trainer-slot-b', personalId],
     );
   } catch (caught) { overlapError = caught; }
+  await client.query('ROLLBACK TO SAVEPOINT trainer_overlap');
+  await client.query('RELEASE SAVEPOINT trainer_overlap');
   if (overlapError?.code !== '23514' || !String(overlapError.message).includes('se cruza')) {
     throw new Error('Un entrenador quedó asignado a dos horarios activos superpuestos.');
   }
