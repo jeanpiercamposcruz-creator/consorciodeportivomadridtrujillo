@@ -47,7 +47,7 @@ try {
     [`${key}-multi-sede`, 'QA Entrenador Multisede', '91000009', 1, 'Por horas', hoy, null, 20, 0, true]);
   await db.query('INSERT INTO public.personal_sedes(id,personal_id,sede_id) VALUES ($1,$2,$3),($4,$2,$5)', [`${key}-ps-multi-a`, `${key}-multi-sede`, 'SED-LOCAL-A', `${key}-ps-multi-b`, 'SED-LOCAL-B']);
 
-  const filas = await db.query('SELECT id,activo,fecha_inicio,fecha_fin FROM public.personal WHERE id = ANY($1::text[])', [[`${key}-vigente`, `${key}-historico`, `${key}-una-sede`, `${key}-multi-sede`]]);
+  const filas = await db.query('SELECT id,activo,fecha_inicio::text AS fecha_inicio,fecha_fin::text AS fecha_fin FROM public.personal WHERE id = ANY($1::text[])', [[`${key}-vigente`, `${key}-historico`, `${key}-una-sede`, `${key}-multi-sede`]]);
   exigir(filas.rowCount === 4, 'Las condiciones contractuales válidas deben conservarse.');
   exigir(filas.rows.find((x) => x.id === `${key}-vigente`)?.fecha_fin === hoy, 'La fecha de fin igual a hoy debe seguir vigente en America/Lima.');
   exigir(filas.rows.find((x) => x.id === `${key}-historico`)?.activo === 0, 'El registro vencido debe permanecer inactivo.');
