@@ -58,8 +58,8 @@ BEGIN
           v_name, v_name
         ) USING jsonb_build_array(v_insert_item);
         EXECUTE format(
-          'SELECT EXISTS (SELECT 1 FROM public.%I WHERE id = $1 AND to_jsonb(public.%I) @> $2)',
-          v_name, v_name
+          'SELECT EXISTS (SELECT 1 FROM public.%I AS existing WHERE existing.id = $1 AND to_jsonb(existing) @> $2)',
+          v_name
         ) INTO v_coincide USING v_insert_item->>'id', v_insert_item;
         IF NOT v_coincide THEN
           RAISE EXCEPTION USING ERRCODE = '23505', MESSAGE = format('La operación %s ya corresponde a otra fila.', v_insert_item->>'id');
