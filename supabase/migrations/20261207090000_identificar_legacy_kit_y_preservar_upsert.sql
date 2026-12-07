@@ -30,7 +30,7 @@ BEGIN
     RETURN NEW;
   END IF;
   IF TG_OP = 'INSERT'
-     AND EXISTS (SELECT 1 FROM public.kits_ventas old WHERE old.id = NEW.id) THEN
+     AND EXISTS (SELECT 1 FROM public.kits_ventas existing_kit WHERE existing_kit.id = NEW.id) THEN
     RETURN NEW;
   END IF;
   IF NEW.prenda NOT IN ('Kit completo', 'Polo', 'Short', 'Calcetines')
