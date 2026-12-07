@@ -176,12 +176,14 @@ test('Sedes normaliza estado, protege códigos, aplica vigencias y conserva refe
     expect(await solapado.json()).toMatchObject({ code: '23P01' });
     console.log('Sedes/alquileres: rechazo de solapamiento confirmado');
 
-    const borrarSedeReferenciada = await request.delete(supabase + '/rest/v1/sedes?id=eq.SED-LOCAL-LEGADO', { headers });
+    const borrarSedeReferenciada = await request.delete(supabase + '/rest/v1/sedes?id=eq.SED-LOCAL-LEGADO', { headers, timeout: 15_000 });
     expect(borrarSedeReferenciada.status()).toBe(409);
     expect(await borrarSedeReferenciada.json()).toMatchObject({ code: '23503' });
+    console.log('Sedes/alquileres: REST confirma protección referencial de sede');
     const legacyRow = page.locator('#sed_t tr').filter({ hasText: 'SED-LOCAL-LEGADO' });
     await legacyRow.locator('button[data-f=delSede]').click();
     await expect(page.locator('#toast')).toContainText('No se puede eliminar:');
+    console.log('Sedes/alquileres: UI confirma protección referencial de sede');
     const [ventas, caja, alumnos, horarios] = await Promise.all([
       leer<{ id: string }[]>('kits_ventas?sede_id=eq.SED-LOCAL-LEGADO&select=id'),
       leer<{ id: string }[]>('caja_movimientos?sede_id=eq.SED-LOCAL-LEGADO&select=id'),
