@@ -12,7 +12,7 @@ const date = (days: number) => {
 const randomCode = () => [...randomUUID().replaceAll('-', '').slice(0, 3)].map((x) => String.fromCharCode(65 + Number.parseInt(x, 16))).join('');
 
 test('Sedes normaliza estado, protege códigos, aplica vigencias y conserva referencias', { tag: '@sedes-alquileres' }, async ({ page, request }) => {
-  test.setTimeout(180_000);
+  test.setTimeout(90_000);
   await page.goto('/');
   await page.locator('#lu').fill(process.env.ERP_USER!);
   await page.locator('#lp').fill(process.env.ERP_PASSWORD!);
@@ -180,6 +180,7 @@ test('Sedes normaliza estado, protege códigos, aplica vigencias y conserva refe
     expect(borrarSedeReferenciada.status()).toBe(409);
     expect(await borrarSedeReferenciada.json()).toMatchObject({ code: '23503' });
     console.log('Sedes/alquileres: REST confirma protección referencial de sede');
+    await page.getByRole('tab', { name: 'Sedes' }).click();
     const legacyRow = page.locator('#sed_t tr').filter({ hasText: 'SED-LOCAL-LEGADO' });
     await legacyRow.locator('button[data-f=delSede]').click();
     await expect(page.locator('#toast')).toContainText('No se puede eliminar:');
