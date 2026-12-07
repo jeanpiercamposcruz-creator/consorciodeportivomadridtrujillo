@@ -3,7 +3,9 @@
    1. CONFIGURACIÓN, REFERENCIAS AL DOM Y UTILIDADES
    ================================================================== */
 const K = "cdmt_erp_v2",
-  Y = new Date().getFullYear(),
+  Y = Number(new Intl.DateTimeFormat("en-CA", {
+    timeZone: "America/Lima", year: "numeric",
+  }).format(new Date())),
   $ = (s) => document.querySelector(s);
 
 /* Referencias a los nodos estáticos de index.html */

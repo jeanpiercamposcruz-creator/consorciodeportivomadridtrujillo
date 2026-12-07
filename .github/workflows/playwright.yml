@@ -25,9 +25,9 @@ permissions:
 
 jobs:
   quality:
-    # Esta auditoría se valida en Supabase efímero del workflow supabase-local;
-    # no conectar la rama de Sedes a la instancia QA compartida.
-    if: github.ref != 'refs/heads/auditoria/codex-sedes-alquileres'
+    # Sedes y Horarios se validan con Supabase efímero en supabase-local;
+    # no conectar estas ramas de auditoría a la instancia QA compartida.
+    if: github.ref != 'refs/heads/auditoria/codex-sedes-alquileres' && github.ref != 'refs/heads/auditoria/codex-horarios-categorias'
     timeout-minutes: 60
     runs-on: ubuntu-latest
     # La aplicación local se compila exclusivamente contra el proyecto Supabase QA.

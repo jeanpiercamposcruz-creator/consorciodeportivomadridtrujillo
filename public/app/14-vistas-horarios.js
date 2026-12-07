@@ -3,6 +3,7 @@
    HORARIOS Y CATEGORÍAS (calendario semanal, un horario por día y categoría)
    ================================================================== */
 const QA_PAGOS_BUILD = "qa-pagos-v4-caja-auditoria-20261125";
+let HORARIO_EDITANDO = null;
 const tmin = (x) => +x.slice(0, 2) * 60 + +x.slice(3, 5),
   solapa = (a, b) => tmin(a.ini) < tmin(b.fin) && tmin(b.ini) < tmin(a.fin),
   mismaSes = (a, b) => a.sede === b.sede && a.dep === b.dep && a.ini === b.ini && a.fin === b.fin;
@@ -58,8 +59,16 @@ VW.horarios = () => {
       .sort((a, b) => (+a.dia || 9) - (+b.dia || 9) || tmin(a.ini) - tmin(b.ini))
       .map((h) => {
         const on = h.est !== "Inactivo",
-          id = esc(h.id);
-        return `<tr><td>${id}</td><td>${esc(DIAS[h.dia] || "-")}</td><td>${esc(sn(h.sede))}</td><td>${esc(dn(h.dep))}</td><td>CAT-${esc(h.cat)}</td><td>${esc(h.ini)}-${esc(h.fin)}</td><td>${esc(h.profs.map(nomP).join(", "))}</td><td><span class="b ${on ? "ok" : "no"}">${on ? "Activo" : "Inactivo"}</span></td><td><button class="s act ${on ? "ban" : "g"}" data-f=horEst data-i="${id}" title="${on ? "Desactivar" : "Activar"}" aria-label="${on ? "Desactivar" : "Activar"}">${on ? iac("block") : iac("check")}</button> <button class="s r act" data-f=delHor data-i="${id}" title="Quitar" aria-label="Quitar">${iac("trash")}</button></td></tr>`;
+          id = esc(h.id),
+          editando = HORARIO_EDITANDO === h.id;
+        if (editando) {
+          const categorias = [...new Set([Number(h.cat), ...cats()])].sort((a, b) => a - b);
+          const profesores = S.personal.filter((p) => p.rol === "ENT").map((p) =>
+            `<option value="${esc(p.id)}"${h.profs.includes(p.id) ? " selected" : ""}>${esc(p.nom)}</option>`
+          ).join("");
+          return `<tr data-hor-edit="${id}"><td>${id}</td><td><select data-ed=dia>${o(DIAL.slice(1).map((x, i) => [i + 1, x]), h.dia, "Elegir...")}</select></td><td><select data-ed=sede>${o(S.sedes.filter((s) => sedEst(s) === "Activa").map((s) => [s.id, s.nombre]), h.sede)}</select></td><td><select data-ed=deporte>${o(S.deportes.map((d) => [d.id, d.nombre]), h.dep)}</select></td><td><select data-ed=categoria>${o(categorias.map((c) => [c, `CAT-${c}`]), h.cat)}</select></td><td><input data-ed=inicio type=time value="${esc(h.ini)}"><input data-ed=fin type=time value="${esc(h.fin)}"></td><td><select data-ed=profesores multiple aria-label="Profesores">${profesores}</select></td><td>${on ? "Activo" : "Inactivo"}</td><td><button data-f=horSave data-i="${id}">Guardar</button> <button data-f=horCancel>Cancelar</button></td></tr>`;
+        }
+        return `<tr><td>${id}</td><td>${esc(DIAS[h.dia] || "-")}</td><td>${esc(sn(h.sede))}</td><td>${esc(dn(h.dep))}</td><td>CAT-${esc(h.cat)}</td><td>${esc(h.ini)}-${esc(h.fin)}</td><td>${esc(h.profs.map(nomP).join(", "))}</td><td><span class="b ${on ? "ok" : "no"}">${on ? "Activo" : "Inactivo"}</span></td><td><button data-f=horEdit data-i="${id}">Modificar</button> <button class="s act ${on ? "ban" : "g"}" data-f=horEst data-i="${id}" title="${on ? "Desactivar" : "Activar"}" aria-label="${on ? "Desactivar" : "Activar"}">${on ? iac("block") : iac("check")}</button> <button class="s r act" data-f=delHor data-i="${id}" title="Quitar" aria-label="Quitar">${iac("trash")}</button></td></tr>`;
       }),
   )}<div class=row><button class=g data-f=cp data-i=hor>Copiar para Excel</button></div></div>`;
 };
@@ -108,6 +117,38 @@ function addHor() {
   save(nuevos.length === 1 ? "Horario guardado" : `${nuevos.length} horarios guardados`);
   R();
 }
+function guardarEdicionHorario(id) {
+  const h = S.hor.find((x) => x.id === id),
+    fila = document.querySelector(`[data-hor-edit="${CSS.escape(id)}"]`);
+  if (!h || !fila) return;
+  const val = (campo) => fila.querySelector(`[data-ed="${campo}"]`)?.value?.trim() || "";
+  const ps = [...fila.querySelector('[data-ed="profesores"]').selectedOptions].map((x) => x.value),
+    n = { ...h, dia: +val("dia"), sede: val("sede"), dep: val("deporte"), cat: +val("categoria"), ini: val("inicio"), fin: val("fin"), profs: ps };
+  if (!S.sedes.some((s) => s.id === n.sede && sedEst(s) === "Activa")) return toast("Elige una sede activa");
+  if (!S.deportes.some((d) => d.id === n.dep)) return toast("Elige un deporte");
+  if (!Number.isInteger(n.cat) || (n.cat !== Number(h.cat) && !catOk(n.cat))) return toast("Elige una categoría válida");
+  if (!(n.dia >= 1 && n.dia <= 7)) return toast("Elige un día válido");
+  if (!/^([01]\d|2[0-3]):[0-5]\d$/.test(n.ini) || !/^([01]\d|2[0-3]):[0-5]\d$/.test(n.fin) || n.fin <= n.ini)
+    return toast("La hora de fin debe ser posterior");
+  if (!ps.length) return toast("Asigna al menos un profesor");
+  for (const pid of ps) {
+    const p = S.personal.find((x) => x.id === pid);
+    if (!p) return toast("Profesor inválido");
+    if (Number(p.activo) !== 1) return toast(`${p.nom} está inactivo`);
+    const hoy = today();
+    if (!["Planilla", "Locación de servicios", "Por horas"].includes(p.tc) || !p.fi || p.fi > hoy || (p.ff && p.ff < hoy))
+      return toast(`${p.nom} no tiene un contrato vigente para recibir horarios`);
+    if (!S.psedes.some((x) => x.pid === pid && x.sede === n.sede)) return toast(`${p.nom} no está asignado a la sede seleccionada`);
+    if (!p.mv && S.hor.some((x) => x.id !== id && x.est !== "Inactivo" && x.profs.includes(pid) && x.sede !== n.sede))
+      return toast(`${p.nom} no tiene permitido dictar en varias sedes`);
+  }
+  const conflicto = choque(n, ps, id);
+  if (conflicto) return toast(`${DIAL[n.dia]}: ${conflicto}`);
+  Object.assign(h, n);
+  HORARIO_EDITANDO = null;
+  save("Horario actualizado");
+  R();
+}
 const horEst = (id) => {
   const h = S.hor.find((x) => x.id === id);
   if (!h) return;
@@ -143,6 +184,9 @@ const delHor = (id) => {
 
 /* Acciones nuevas de la parte 2 (se mezclan en FN, ON_INPUT y ON_CHANGE) */
 const NEW_FN = {
+  horEdit: (id) => { HORARIO_EDITANDO = id; R(); },
+  horSave: (id) => guardarEdicionHorario(id),
+  horCancel: () => { HORARIO_EDITANDO = null; R(); },
   sedTab: (i) => {
     SEDT = i;
     ES = EC = EK = null;

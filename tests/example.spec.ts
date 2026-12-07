@@ -901,6 +901,9 @@ test.describe('Pruebas funcionales del ERP Consorcio Deportivo', () => {
       restored: { asistio: boolean; pagoCampo: boolean | undefined; caja: number; currentCajaId: string | null };
     };
     type HerramientaAsistenciaQA = {
+      diagnosticarHorarioAsistenciaQA: (horarios?: Array<{
+        id: string; sede: string; dep: string; cat: number; dia: string | number; est: string;
+      }>) => { fecha: string; dia: number; horarioId: string | null; disponible: boolean };
       prepararAsistenciaQA: () => Promise<DatosAsistenciaQA>;
       verificarAsistenciaQA: (
         datos: DatosAsistenciaQA,
@@ -949,6 +952,18 @@ test.describe('Pruebas funcionales del ERP Consorcio Deportivo', () => {
       }
     });
     expect(rechazoLimpiezaReal).toContain('IDs temporales de asistencia o tarifa original inválidos');
+
+    const disponibilidad = await page.evaluate(() => {
+      const api = (window as unknown as {
+        __ERP_QA_PERSISTENCIA__?: HerramientaAsistenciaQA;
+      }).__ERP_QA_PERSISTENCIA__;
+      if (!api) throw new Error('No está habilitado el diagnóstico de asistencia QA.');
+      return api.diagnosticarHorarioAsistenciaQA();
+    });
+    test.skip(
+      !disponibilidad.disponible,
+      `QA alojado sin horario activo para ${disponibilidad.fecha} (día ${disponibilidad.dia}, America/Lima); no se escribirá ningún fixture.`,
+    );
 
     const datos = await page.evaluate(async () => {
       const api = (window as unknown as {
