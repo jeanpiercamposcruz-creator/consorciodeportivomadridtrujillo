@@ -100,7 +100,7 @@ const sedTog = (id) => {
   const s = S.sedes.find((x) => x.id === id);
   if (!s) return;
   s.est = sedEst(s) === "Activa" ? "Inactivo" : "Activo";
-  save(s.est === "Activa" ? "Sede activada" : "Sede desactivada");
+  save(sedEst(s) === "Activa" ? "Sede activada" : "Sede desactivada");
   R();
 };
 function delSede(id) {
