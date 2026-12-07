@@ -87,10 +87,26 @@ try {
     phase = 'anulación concurrente';
     console.log(`SQL indumentaria-ronda3a: fase ${phase}`);
     await a.query('BEGIN');
+    // A adquiere primero el bloqueo de fila; B intenta anular mientras A lo
+    // conserva. Así la prueba mantiene la carrera real sin elegir al azar qué
+    // transacción queda esperando a la otra.
+    await a.query("UPDATE kits_ventas SET estado = 'Anulada' WHERE id = 'r3a-kit'");
     await b.query('BEGIN');
-    const anulacionA = a.query("UPDATE kits_ventas SET estado = 'Anulada' WHERE id = 'r3a-kit'");
+    const pidB = Number((await b.query('SELECT pg_backend_pid() AS pid')).rows[0].pid);
     const anulacionB = b.query("UPDATE kits_ventas SET estado = 'Anulada' WHERE id = 'r3a-kit'");
-    await anulacionA;
+    let bEsperando = false;
+    for (let intento = 0; intento < 100; intento++) {
+      const actividad = await pool.query(
+        "SELECT wait_event_type = 'Lock' AS esperando FROM pg_stat_activity WHERE pid = $1",
+        [pidB],
+      );
+      if (actividad.rows[0]?.esperando) {
+        bEsperando = true;
+        break;
+      }
+      await new Promise((resolve) => setTimeout(resolve, 10));
+    }
+    assert.equal(bEsperando, true, 'B debe esperar el bloqueo de fila retenido por A.');
     await a.query('COMMIT');
     await anulacionB;
     await b.query('COMMIT');
