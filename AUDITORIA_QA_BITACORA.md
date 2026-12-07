@@ -578,3 +578,10 @@ Los controles comunes de aceptación son Auth/RLS ADM en superficies internas, r
 - `qa/supabase-local/seed.sql` calcula el horario de “hoy” en `America/Lima`, igual que la UI; antes el runner UTC podía crear el día siguiente y dejar la prueba de Asistencias sin horario válido.
 - Estos cambios son de fixtures/pruebas, no relajan RLS ni triggers. Lint, TypeScript, sintaxis y diff vuelven a aprobar localmente. El nuevo commit queda pendiente de Actions; no se certifica la batería hasta un `success` completo.
 - Run `47722868894` confirmó 35 aprobadas, incluida Auth real de Ventas, y dos fallos de snapshot. La causa fue la pérdida reproducible del guard de snapshot al redefinir `erp_persistir_lote` en `20261206210000`; la migración `20261207080000` la restaura antes de cuotas y Caja. La nueva batería queda pendiente.
+
+### Resultado final de Ronda 3B
+
+- Run de GitHub Actions `47723488681` (`Integración Supabase local`) terminó `success`: `37 passed`, cero omitidas. Aprobó `indumentaria-integridad` con alumnos distintos, límite ±2 y disciplinas independientes; `indumentaria-ronda3a`; Auth real de Ventas con SQLSTATE `42501` para `anon`/`REC`/`ENT`, control positivo `ADM` y cero residuos; además de la regresión completa existente.
+- Resultado visible de controles: `anon/REC/ENT` rechazados en POST directo y `erp_persistir_lote`, `ADM` aceptó los mismos payloads, y la limpieza verificó ausencia final de ventas y movimientos. El stock/inventario permanece pendiente y sin reglas implementadas.
+- `ERP Quality Checks` `47723488801` aprobó auditoría npm, ESLint, TypeScript, módulos y build; su Playwright alojado terminó `19 passed` y un fallo de login por CORS/`Failed to fetch` contra Auth QA alojado. No se cuenta como regresión local ni como certificación alojada; QA alojado sigue pendiente por el incidente documentado.
+- Cierre técnico local de Ventas completado en GitHub Actions sin Docker local. PR #5 sigue abierto hacia `auditoria/primera-revision`; no se fusionó, no se tocó `main`, producción ni QA alojado, y no se avanzó al quinto módulo.
