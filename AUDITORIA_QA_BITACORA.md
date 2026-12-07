@@ -617,3 +617,11 @@ Los controles comunes de aceptación son Auth/RLS ADM en superficies internas, r
 - Run focalizado/regresión GitHub Actions `47840549115` en la rama `auditoria/codex-indumentaria`, commit `9ac02d97adbc862a5399616a8b1565075f09477b`: `in_progress`; no se contabiliza hasta conclusión `success`.
 - El workflow paralelo `Playwright Tests` `47840549139` fue cancelado para respetar la restricción de no acceder a QA alojado. No se modificó QA alojado ni producción.
 - Estado de cierre e integración: pendiente del resultado completo de Actions. Mantener el PR #5 abierto; no tocar `main` y no avanzar al quinto módulo. Inventario/stock y certificación de QA alojada siguen pendientes.
+
+## Regresión SQL de indumentaria y cierre del PR #5 — 2026-12-07
+
+- El run `47840549115` (commit `9ac02d97adbc862a5399616a8b1565075f09477b`) fue cancelado mientras seguía activo el único paso `qa/supabase-local/run.sh`, a los 25 minutos. El registro de Actions no está disponible para ese run cancelado; por ello no hay evidencia que permita atribuir el bloqueo a una sentencia SQL concreta. El workflow no emitía hitos durante las cuatro regresiones consecutivas, así que tampoco permitía localizar el punto de espera.
+- Se acotó la cuarta regresión, `tests/sql/indumentaria-ronda3a.mjs`: conexión 10 s, lock 10 s, sentencia 20 s, query 30 s y watchdog total 90 s, con fase diagnóstica en cada tramo; el shell aplica límite duro de 120 s. Esto hará que una repetición indique la fase y falle de forma acotada si vuelve a bloquearse.
+- Run Supabase local `47850454741`, commit `f44ed0970cb7c4577a3dec329c0d04487b3d8d8d`: `success`, job `integracion` completado en 3m14s. Corrió `qa/supabase-local/run.sh` completo (migraciones/regresiones SQL, build e integración Playwright local); no se usó Docker local ni QA alojado.
+- El resultado verde confirma que el bloqueo no se reprodujo con los límites nuevos, pero no identifica retrospectivamente una causa SQL específica en el run cancelado. La hipótesis queda acotada a una espera dentro del paso sin diagnóstico previo; no afirmar deadlock como causa probada.
+- PR #5 fusionado mediante merge commit exclusivamente en `auditoria/primera-revision`; `main`, producción y QA alojado no se modificaron. Verificación post-fusión: run Supabase local disparado en la rama destino y registrado abajo.
