@@ -961,7 +961,8 @@ function saveKit() {
   KIT_SAVE_PENDING = true;
   save(mensajeGuardadoKit).then(() => {
     KIT_SAVE_PENDING = false;
-    if (SAVE_OK && !editKey) {
+    const errorTransporteIncierto = /Failed to fetch|NetworkError|network|connection|AbortError|aborted|timed? out|ERR_/i.test(SAVE_ERROR);
+    if (!editKey && (SAVE_OK || !errorTransporteIncierto)) {
       try { localStorage.removeItem(KIT_PENDING_STORAGE); } catch (_) {}
     }
   });

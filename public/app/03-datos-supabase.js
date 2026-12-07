@@ -625,6 +625,7 @@ async function flush() {
   for (const [t, ins, upd, m] of W) SN[t.n] = m;
 }
 let SAVE_OK = true; // resultado del último guardado (lo consultan recibos y borrado de pre-registros)
+let SAVE_ERROR = "";
 function save(mensajeExito = "") {
   busy++;
   sv = sv
@@ -632,10 +633,12 @@ function save(mensajeExito = "") {
       try {
         await flush();
         SAVE_OK = true;
+        SAVE_ERROR = "";
         await ver();
         if (mensajeExito) toast(mensajeExito);
       } catch (e) {
         SAVE_OK = false;
+        SAVE_ERROR = String(e);
         if (QA_PERSISTENCIA && U?.rol === "ADM") {
           window.__ERP_QA_LAST_SAVE_ERROR__ = String(e);
         }
