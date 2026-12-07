@@ -43,3 +43,18 @@ INSERT INTO public.horario_profesores (id, horario_id, personal_id)
 VALUES ('ZZ-ASIG-REPORTES', 'ZZ-HOR-REPORTES', 'ZZ-PER-REPORTES');
 INSERT INTO public.asistencias (id, fecha, tipo, personal_id, horario_id, asistio)
 VALUES ('ZZ-ASI-REPORTES', '2023-01-02', 'P', 'ZZ-PER-REPORTES', 'ZZ-HOR-REPORTES', true);
+
+-- Fixture financiero Ronda 2: el contrato vigente es S/ 120, la columna legacy
+-- de sede conserva S/ 10 y Caja registra el pago real una vez. El Dashboard
+-- Gerencial debe presentar S/ 120 de alquiler sin duplicarlo en otros egresos.
+INSERT INTO public.sedes (id,nombre,estado,codigo_corto,costo_mensual)
+VALUES ('SED-QA-R2-FIN','Sede QA conciliación Ronda 2','Activo','QAR',10);
+INSERT INTO public.contratos_alquiler (id,sede_id,fecha_inicio,fecha_fin,monto_mensual,vigente)
+SELECT 'QA-R2-CTR-FIN','SED-QA-R2-FIN',
+       date_trunc('month', (now() AT TIME ZONE 'America/Lima')::date)::date,
+       (date_trunc('month', (now() AT TIME ZONE 'America/Lima')::date) + interval '1 month - 1 day')::date,
+       120,true;
+INSERT INTO public.caja_movimientos (id,fecha,sede_id,tipo,concepto,detalle,monto,origen)
+VALUES ('00000000-0000-4000-8000-000000000002',
+        (now() AT TIME ZONE 'America/Lima')::date,'SED-QA-R2-FIN','E','Pago de alquiler',
+        'QA R2 conciliación',120,'manual');

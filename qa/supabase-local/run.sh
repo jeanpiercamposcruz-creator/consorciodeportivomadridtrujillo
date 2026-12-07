@@ -83,15 +83,15 @@ NODE_PATH="$stack/sql-deps/node_modules" \
   node "$root/tests/sql/reversiones-matricula.mjs"
 docker exec "supabase_db_$project" psql -U postgres -d erp_reversiones_test -v ON_ERROR_STOP=1 \
   -c 'DROP SCHEMA public CASCADE; CREATE SCHEMA public;'
+echo "SQL regresión: asistencias-integridad"
 NODE_PATH="$stack/sql-deps/node_modules" \
   ERP_SQL_TEST_URL=postgresql://postgres:postgres@127.0.0.1:54322/erp_reversiones_test \
   node "$root/tests/sql/asistencias-integridad.mjs"
-echo "SQL regresión: asistencias-integridad"
 docker exec "supabase_db_$project" createdb -U postgres indumentaria_integridad_test
+echo "SQL regresión: indumentaria-integridad"
 NODE_PATH="$stack/sql-deps/node_modules" \
   ERP_SQL_TEST_URL=postgresql://postgres:postgres@127.0.0.1:54322/indumentaria_integridad_test \
   node "$root/tests/sql/indumentaria-integridad.mjs"
-echo "SQL regresión: indumentaria-integridad"
 docker exec "supabase_db_$project" createdb -U postgres indumentaria_ronda3a_test
 echo "SQL regresión: indumentaria-ronda3a"
 timeout --signal=TERM --kill-after=5s 120s env \

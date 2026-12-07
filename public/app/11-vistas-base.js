@@ -29,5 +29,18 @@ const costoSede = (s) => {
   const c = ctrVig(s.id);
   return c ? +c.monto : +s.costo || 0;
 };
+const costoSedeEnMes = (s, mes) => {
+  const [anio, numeroMes] = mes.split("-").map(Number);
+  const ultimoDia = new Date(Date.UTC(anio, numeroMes, 0)).getUTCDate();
+  const inicio = mes + "-01";
+  const fin = mes + "-" + String(ultimoDia).padStart(2, "0");
+  const mesActual = today().slice(0, 7);
+  const historial = S.contratos.filter((contrato) => contrato.sede === s.id);
+  if (!historial.length) return +s.costo || 0;
+  const contrato = historial
+    .filter((c) => c.ini <= fin && c.fin >= inicio && (mes <= mesActual || c.vig === true))
+    .sort((a, b) => String(b.ini).localeCompare(String(a.ini)))[0];
+  return contrato ? +contrato.monto || 0 : 0;
+};
 const ccTxt = (id) => (S.cc.find((x) => x.id === id) || {}).codigo || "-";
 

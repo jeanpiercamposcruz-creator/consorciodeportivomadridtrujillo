@@ -10,6 +10,7 @@ if (!['localhost', '127.0.0.1'].includes(url.hostname) || url.port !== '54322') 
 }
 const pool = new Pool({ connectionString: url.toString(), connectionTimeoutMillis: 10_000, statement_timeout: 20_000, lock_timeout: 10_000 });
 const migration = readFileSync(new URL('../../supabase/migrations/20261207120000_integridad_sedes_contratos_alquileres.sql', import.meta.url), 'utf8');
+const historicalMigration = readFileSync(new URL('../../supabase/migrations/20261207130000_integridad_historica_alquileres.sql', import.meta.url), 'utf8');
 const id = () => 'QA-SED-' + randomUUID();
 const code = () => [...randomUUID().replaceAll('-', '').slice(0, 3)].map((x) => String.fromCharCode(65 + Number.parseInt(x, 16))).join('');
 const codigoLibre = async () => {
@@ -38,6 +39,7 @@ try {
   assert.equal((await pool.query('SELECT count(*) FROM public.sedes WHERE codigo_corto=$1', [legacyCode])).rows[0].count, '2');
   await pool.query('DELETE FROM public.sedes WHERE id = ANY($1::text[])', [legacyIds]);
   await pool.query(migration);
+  await pool.query(historicalMigration);
   await pool.query(`
     INSERT INTO public.sedes (id,nombre,estado)
     VALUES ('SED-LOCAL-LEGADO','Sede histórica sintética','Activo')
@@ -126,7 +128,14 @@ try {
     );
     await pool.query(
       'INSERT INTO public.contratos_alquiler (id,sede_id,fecha_inicio,fecha_fin,monto_mensual,vigente) VALUES ($1,$2,$3,$4,110,false)',
-      [contractId + '-historic', sede, start, end],
+      [contractId + '-historic', sede, date(day, -30), date(day, -20)],
+    );
+    await assert.rejects(
+      pool.query(
+        'INSERT INTO public.contratos_alquiler (id,sede_id,fecha_inicio,fecha_fin,monto_mensual,vigente) VALUES ($1,$2,$3,$4,115,false)',
+        [contractId + '-historic-overlap', sede, date(day, -25), date(day, -15)],
+      ),
+      (e) => e.code === '23P01',
     );
     await assert.rejects(
       pool.query(
@@ -160,6 +169,39 @@ try {
     await pool.query('DELETE FROM public.contratos_alquiler WHERE sede_id = ANY($1::text[])', [[sede, sedeConcurrente]]);
     await pool.query('DELETE FROM public.sedes WHERE id = ANY($1::text[])', [inserted]);
   }
+
+  console.log('SQL sedes-alquileres: rollback ante contrato histórico solapado');
+  const rollbackClient = await pool.connect();
+  const rollbackSede = 'QA-CTR-RB-' + randomUUID();
+  try {
+    await rollbackClient.query('BEGIN');
+    await rollbackClient.query(
+      'INSERT INTO public.sedes (id,nombre,codigo_corto,estado) VALUES ($1,$2,$3,\'Activo\')',
+      [rollbackSede, 'Sede QA rollback alquiler', await codigoLibre()],
+    );
+    await rollbackClient.query(
+      `INSERT INTO public.contratos_alquiler(id,sede_id,fecha_inicio,fecha_fin,monto_mensual,vigente)
+       VALUES ($1,$2,$3::date - 2,$3::date + 2,80,false)`,
+      ['QA-CTR-RB-A-' + randomUUID(), rollbackSede, day],
+    );
+    await assert.rejects(
+      rollbackClient.query(
+        `INSERT INTO public.contratos_alquiler(id,sede_id,fecha_inicio,fecha_fin,monto_mensual,vigente)
+         VALUES ($1,$2,$3::date - 1,$3::date + 3,90,false)`,
+        ['QA-CTR-RB-B-' + randomUUID(), rollbackSede, day],
+      ),
+      (e) => e.code === '23P01',
+    );
+    await rollbackClient.query('ROLLBACK');
+  } catch (error) {
+    await rollbackClient.query('ROLLBACK').catch(() => {});
+    throw error;
+  } finally {
+    rollbackClient.release();
+  }
+  assert.equal((await pool.query('SELECT count(*) FROM public.sedes WHERE id=$1', [rollbackSede])).rows[0].count, '0');
+  assert.equal((await pool.query('SELECT count(*) FROM public.contratos_alquiler WHERE sede_id=$1', [rollbackSede])).rows[0].count, '0');
+  console.log('OK: SQLSTATE 23P01 revierte sede y contrato parciales; cero residuos');
 
   const refs = await pool.query(`
     SELECT conrelid::regclass::text AS tabla
