@@ -50,6 +50,13 @@ BEGIN
     RETURN NEW;
   END IF;
 
+  -- Dejar que los CHECK existentes informen rangos nulos, iguales o invertidos.
+  IF NEW.fecha_inicio IS NULL
+     OR NEW.fecha_fin IS NULL
+     OR NEW.fecha_fin <= NEW.fecha_inicio THEN
+    RETURN NEW;
+  END IF;
+
   PERFORM pg_advisory_xact_lock(
     hashtextextended('contrato-alquiler:' || NEW.sede_id, 0)
   );
