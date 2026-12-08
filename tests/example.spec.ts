@@ -1960,7 +1960,7 @@ test.describe('Pruebas funcionales del ERP Consorcio Deportivo', () => {
   });
 
   test('Consultar dashboard gerencial y cambiar periodo sin modificar datos', async () => {
-    await page.getByText('Dashboard Gerencial', { exact: true }).first().click();
+    await page.locator('button[data-f=nav][data-i=ger]').click();
     await expect(page.getByRole('heading', { name: 'Dashboard Gerencial', exact: true })).toBeVisible();
     await expect(page.getByRole('heading', { name: 'Balance de utilidad por sede', exact: true })).toBeVisible();
 
@@ -1983,7 +1983,7 @@ test.describe('Pruebas funcionales del ERP Consorcio Deportivo', () => {
   });
 
   test('Dashboard gerencial filtra mes, sede/global y exporta cifras persistentes @dashboard-gerencial', async () => {
-    await page.getByText('Dashboard Gerencial', { exact: true }).first().click();
+    await page.locator('button[data-f=nav][data-i=ger]').click();
     await expect(page.getByRole('heading', { name: 'Balance de utilidad por sede', exact: true })).toBeVisible();
 
     const mes = page.locator('select[data-ch="setGMm"]');
@@ -2036,7 +2036,7 @@ test.describe('Pruebas funcionales del ERP Consorcio Deportivo', () => {
     await expect(page.getByText('Filtro de fecha: Últimos 12 meses', { exact: true })).toHaveCount(2);
     await page.reload();
     await expect(page.getByText('Alumnos activos')).toBeVisible({ timeout: 60000 });
-    await page.getByText('Dashboard Gerencial', { exact: true }).first().click();
+    await page.locator('button[data-f=nav][data-i=ger]').click();
     await expect(page.getByRole('heading', { name: 'Balance de utilidad por sede', exact: true })).toBeVisible();
     await page.locator('select[data-ch="setGMy"]').selectOption(anioSeleccionado);
     await page.locator('select[data-ch="setGMm"]').selectOption('10');
@@ -2197,7 +2197,7 @@ test.describe('Pruebas funcionales del ERP Consorcio Deportivo', () => {
     }
 
     // El Dashboard calcula esos mismos importes desde caja_movimientos.
-    await page.getByText('Dashboard Gerencial', { exact: true }).first().click();
+    await page.locator('button[data-f=nav][data-i=ger]').click();
     await expect(page.getByRole('heading', { name: 'Dashboard Gerencial', exact: true })).toBeVisible();
     await page.locator('select[data-ch="setGMm"]').selectOption(mes);
     await page.locator('select[data-ch="setGMy"]').selectOption(anio);
