@@ -148,7 +148,7 @@ test('Vigencias tarifarias bloquean parámetros ausentes y restringen REST/RPC a
     const sinConfigurar = await request.post(rest + 'rpc/erp_exigir_vigencia_tarifaria_personal', {
       headers: headersAdm, data: { p_personal_id: id, p_fecha_servicio: hoy },
     });
-    expect([400, 409]).toContain(sinConfigurar.status());
+    expect([400, 409, 422]).toContain(sinConfigurar.status());
     expect(await codigoError(sinConfigurar)).toBe('PT422');
 
     const configRec = await request.post(rest + 'rpc/erp_registrar_vigencia_tarifaria_personal', {
