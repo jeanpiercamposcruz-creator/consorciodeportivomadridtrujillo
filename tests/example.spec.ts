@@ -524,7 +524,7 @@ test.describe('Pruebas funcionales del ERP Consorcio Deportivo', () => {
         { estado: 'ANULADA', devengo: 100, pagado_neto: 0, saldo: 0, personal_id: 'QA-5' },
       ];
       const el = document.createElement('div'); el.innerHTML = tablaConciliacion({ planillas });
-      const estado = [...el.querySelectorAll('thead th')].findIndex((th) => th.innerText.trim() === 'Estado');
+      const estado = [...el.querySelectorAll('tr:first-child th')].findIndex((th) => th.innerText.trim() === 'Estado');
       return [...el.querySelectorAll('tbody tr')].slice(1).map((tr) => tr.cells[estado].innerText.trim());
     })()`));
     expect(etiquetas).toEqual(['Borrador · sin devengo', 'Emitida', 'Parcialmente pagada', 'Pagada', 'Anulada']);
