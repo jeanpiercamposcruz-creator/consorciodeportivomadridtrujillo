@@ -564,9 +564,12 @@ test.describe('Pruebas funcionales del ERP Consorcio Deportivo', () => {
 
   test('Emisión, pago y reversión desde la interfaz persisten tras recargar @personal-planillas', async () => {
     test.setTimeout(120000);
+    page.setDefaultTimeout(10000);
+    console.log('Ronda 5B UI: abriendo Personal y Planillas');
     await page.getByText('Personal y Planillas', { exact: true }).first().click();
     await page.locator('button[data-f="perTab"][data-i="p"]').click();
     await expect(page.locator('#pp_persona')).toBeVisible();
+    console.log('Ronda 5B UI: formulario de planillas visible');
     await page.locator('#pp_persona').selectOption('ZZ-PER-REPORTES');
     await page.locator('button[data-f="planillaTarifa"]').click();
     await expect(page.locator('#toast')).toContainText('Ingresa tarifa por hora');
@@ -580,12 +583,14 @@ test.describe('Pruebas funcionales del ERP Consorcio Deportivo', () => {
     await page.locator('button[data-f="planillaCrear"]').click();
     await expect(page.locator('#toast')).toContainText('Borrador guardado en Supabase');
     await expect(page.locator('#per_pay_data')).toContainText('Borrador · sin devengo');
+    console.log('Ronda 5B UI: borrador creado');
     const idPlanilla = await page.locator('button[data-f="planillaCalcular"]').getAttribute('data-i');
     expect(idPlanilla).toBeTruthy();
     await page.locator('button[data-f="planillaCalcular"]').click();
     await expect(page.locator('#per_pay_data')).toContainText('Vista previa calculada');
     await page.locator('button[data-f="planillaEmitir"]').last().click();
     await expect(page.locator('#toast')).toContainText('Planilla emitida y congelada');
+    console.log('Ronda 5B UI: planilla emitida');
 
     const fechaParts = Object.fromEntries(new Intl.DateTimeFormat('en-US', {
       timeZone: 'America/Lima', year: 'numeric', month: '2-digit', day: '2-digit',
