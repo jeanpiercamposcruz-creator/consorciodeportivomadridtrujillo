@@ -509,26 +509,53 @@ test.describe('Pruebas funcionales del ERP Consorcio Deportivo', () => {
     await expect(page.locator('#planillas_dash_data')).toContainText('Saldo pendiente del periodo');
   });
 
-  test('Borrador de planilla creado en la interfaz persiste y se recupera tras recargar @personal-planillas', async () => {
+  test('Emisión, pago y reversión desde la interfaz persisten tras recargar @personal-planillas', async () => {
     await page.getByText('Personal y Planillas', { exact: true }).first().click();
     await page.locator('button[data-f="perTab"][data-i="p"]').click();
     await expect(page.locator('#pp_persona')).toBeVisible();
-    await page.locator('#pp_persona').selectOption({ index: 1 });
+    await page.locator('#pp_persona').selectOption('ZZ-PER-REPORTES');
     await page.locator('button[data-f="planillaTarifa"]').click();
     await expect(page.locator('#toast')).toContainText('Ingresa tarifa por hora');
-    await page.locator('#pp_params').fill('{}');
+    await page.locator('#pp_modalidad').selectOption('SUELDO_FIJO');
+    await page.locator('#pp_fijo').fill('100');
+    await page.locator('button[data-f="planillaTarifa"]').click();
+    await expect(page.locator('#toast')).toContainText('Vigencia tarifaria registrada');
+    await page.locator('#pp_params').fill('{"prorratear_dias_calendario":true,"asignaciones":[{"sede_id":"SED-LOCAL-LEGADO","porcentaje":100}]}');
     await page.locator('button[data-f="planillaCrear"]').click();
     await expect(page.locator('#toast')).toContainText('Borrador guardado en Supabase');
     await expect(page.locator('#per_pay_data')).toContainText('Borrador · sin devengo');
+    const idPlanilla = await page.locator('button[data-f="planillaCalcular"]').getAttribute('data-i');
+    expect(idPlanilla).toBeTruthy();
     await page.locator('button[data-f="planillaCalcular"]').click();
-    await expect(page.locator('#toast')).toContainText('Falta una vigencia tarifaria explícita');
+    await expect(page.locator('#per_pay_data')).toContainText('Vista previa calculada');
+    await page.locator('button[data-f="planillaEmitir"]').last().click();
+    await expect(page.locator('#toast')).toContainText('Planilla emitida y congelada');
+
+    const fechaParts = Object.fromEntries(new Intl.DateTimeFormat('en-US', {
+      timeZone: 'America/Lima', year: 'numeric', month: '2-digit', day: '2-digit',
+    }).formatToParts(new Date()).map(({ type, value }) => [type, value]));
+    const fecha = `${fechaParts.year}-${fechaParts.month}-${fechaParts.day}`;
+    await page.locator('#pp_pago_monto').fill('1.00');
+    await page.locator('#pp_pago_fecha').fill(fecha);
+    await page.locator('#pp_pago_sede').selectOption('SED-LOCAL-LEGADO');
+    await page.locator('#pp_pago_ref').fill('QA-UI-PLANILLA');
+    await page.locator(`button[data-f="planillaPagar"][data-i="${idPlanilla}"]`).click();
+    await expect(page.locator('#toast')).toContainText('Pago registrado junto con su egreso de Caja');
+    let prompt = 0;
+    page.on('dialog', async (dialog) => {
+      await dialog.accept(prompt++ === 0 ? fecha : 'Devolución UI QA');
+    });
+    await page.locator('button[data-f="planillaRevertir"]').first().click();
+    await expect(page.locator('#toast')).toContainText('Devolución registrada como ingreso de Caja');
+    await expect(page.locator('#per_pay_data')).toContainText('Recuperación');
 
     await page.reload({ waitUntil: 'domcontentloaded' });
     await expect(page.getByText('Alumnos activos')).toBeVisible({ timeout: 30000 });
     await page.getByText('Personal y Planillas', { exact: true }).first().click();
     await page.locator('button[data-f="perTab"][data-i="p"]').click();
     await page.locator('button[data-f="planillaCargar"]').click();
-    await expect(page.locator('#per_pay_data')).toContainText('Borrador · sin devengo');
+    await expect(page.locator('#per_pay_data')).toContainText('EMITIDA');
+    await expect(page.locator('#per_pay_data')).toContainText('Recuperación');
   });
 
   test('Crear, editar y recuperar contrato del personal desde Supabase QA', async () => {
