@@ -251,8 +251,15 @@ try {
   await db.query("SELECT public.erp_registrar_vigencia_tarifaria_personal($1,'POR_HORAS',$2,'PEN',20,NULL,NULL,NULL,NULL)", [ceroId, hoy]);
   const borradorCero = (await db.query('SELECT public.erp_crear_borrador_planilla($1,$2::date,$3::jsonb) AS id',
     [ceroId, inicioMes, '{}'])).rows[0].id;
-  const emisionCero = (await db.query('SELECT public.erp_emitir_planilla($1) AS resultado', [borradorCero])).rows[0].resultado;
-  exigir(Number(emisionCero.total) === 0, 'El caso sin asistencias debe emitir una planilla de importe cero.');
+  await debeRechazar('SELECT public.erp_emitir_planilla($1)', [borradorCero],
+    'Un borrador sin asistencias ni conceptos positivos no se puede emitir', 'PT422');
+  // Legacy sintético para ejercitar la anulación de una emisión histórica de
+  // cero. No se crea una nueva emisión sin conceptos mediante la RPC.
+  const usuarioEmisionCero = adm.user_id;
+  const congeladoCero = { personal_id: ceroId, periodo: inicioMes, moneda: 'PEN', total: 0, lineas: [] };
+  await db.query(`UPDATE private.planillas SET estado='EMITIDA',moneda='PEN',total=0,
+      calculo_congelado=$2::jsonb,emitido_por=$3::uuid,emitido_en=now()
+    WHERE id=$1`, [borradorCero, JSON.stringify(congeladoCero), usuarioEmisionCero]);
   const anulacionCero = (await db.query('SELECT public.erp_anular_planilla($1,$2::date,$3) AS resultado',
     [borradorCero, fechaPago, 'Anulación de planilla cero'])).rows[0].resultado;
   exigir(Number(anulacionCero.monto) === 0
