@@ -80,6 +80,9 @@ test('Personal autoriza solo ADM por Auth, REST y RPC y serializa duplicados ent
     for (const rowId of [id, rpcId, duplicateId, id + '-REC', id + '-ENT', id + '-RPC-REC', id + '-RPC-ENT']) {
       const removed = await request.delete(table(rowId), { headers: headersAdm });
       expect([200, 204], rowId).toContain(removed.status());
+      const residue = await request.get(table(rowId) + '&select=id', { headers: headersAdm });
+      expect(residue.status(), rowId).toBe(200);
+      expect(await residue.json(), rowId).toEqual([]);
     }
   }
 });
@@ -114,5 +117,8 @@ test('Personal rechaza un snapshot desactualizado entre dos sesiones ADM', tag, 
   } finally {
     const removed = await request.delete(rest + 'personal?id=eq.' + encodeURIComponent(id), { headers: headersA });
     expect([200, 204]).toContain(removed.status());
+    const residue = await request.get(rest + 'personal?id=eq.' + encodeURIComponent(id) + '&select=id', { headers: headersA });
+    expect(residue.status()).toBe(200);
+    expect(await residue.json()).toEqual([]);
   }
 });
