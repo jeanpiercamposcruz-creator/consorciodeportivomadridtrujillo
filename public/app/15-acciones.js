@@ -4,6 +4,15 @@
    ================================================================== */
 const FN = {
   ...NEW_FN,
+  planillasDash: () => cargarDashboardPlanillas(),
+  planillaTarifa: () => registrarTarifaPlanilla(),
+  planillaCrear: () => crearBorradorPlanilla(),
+  planillaActualizar: (i) => actualizarBorradorPlanilla(i),
+  planillaCargar: () => renderPlanillasEnPersonal(),
+  planillaCalcular: (i) => calcularBorradorPlanilla(i),
+  planillaEmitir: (i) => emitirBorradorPlanilla(i),
+  planillaPagar: (i) => pagarPlanilla(i),
+  planillaRevertir: (i) => revertirPagoPlanilla(i),
   nav: (i) => go(i),
   kSel: (i) => {
     KSEL = i;

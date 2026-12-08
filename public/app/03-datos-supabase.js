@@ -55,7 +55,7 @@ async function sb(path, o = {}, retry = 1, transientRetry = 1, transientAttempt 
   // Esta RPC POST es STABLE, SECURITY INVOKER y exclusivamente de lectura.
   // No habilitar reintentos para otras RPC POST ni para escrituras financieras.
   const retryable = method === "GET" || method === "HEAD" ||
-    (method === "POST" && path === "/rest/v1/rpc/erp_obtener_lote");
+    (method === "POST" && ["/rest/v1/rpc/erp_obtener_lote", "/rest/v1/rpc/erp_dashboard_planillas"].includes(path));
   const ctl = new AbortController();
   const to = setTimeout(() => ctl.abort(), o.timeout || 20000);
   let r;

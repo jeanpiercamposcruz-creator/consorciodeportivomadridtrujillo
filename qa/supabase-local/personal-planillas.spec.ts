@@ -199,6 +199,36 @@ test('Borradores, cálculo y emisión de planilla exigen ADM por RPC', tag, asyn
   }
 });
 
+test('Dashboard de planillas separa devengo, efectivo y saldo y protege salarios por rol', tag, async ({ request }) => {
+  const headersAdm = await autenticar(request);
+  const headersRec = await autenticar(request, 'rec@integracion.invalid');
+  const headersEnt = await autenticar(request, 'ent@integracion.invalid');
+  const periodo = fechaCivilLima(new Date()).slice(0, 7) + '-01';
+  const consulta = (headers: Record<string, string>, p_mes = periodo) => request.post(rest + 'rpc/erp_dashboard_planillas', {
+    headers, data: { p_mes },
+  });
+  const res = await consulta(headersAdm);
+  expect(res.status(), await res.text()).toBe(200);
+  const datos = await res.json();
+  expect(datos).toEqual(expect.objectContaining({
+    periodo, devengo: expect.anything(), efectivo_egresos: expect.anything(),
+    efectivo_recuperaciones: expect.anything(), saldo_periodo: expect.anything(),
+    planillas: expect.any(Array), movimientos: expect.any(Array),
+  }));
+  const fueraDeCorte = await consulta(headersAdm, fechaCivilLima(new Date()));
+  expect([400, 409]).toContain(fueraDeCorte.status());
+  expect(await codigoError(fueraDeCorte)).toBe('23514');
+  for (const [rol, headers] of [['REC', headersRec], ['ENT', headersEnt]] as const) {
+    const denied = await consulta(headers);
+    expect([400, 401, 403], rol).toContain(denied.status());
+    expect(await codigoError(denied), rol).toBe('42501');
+  }
+  const anon = await request.post(rest + 'rpc/erp_dashboard_planillas', {
+    headers: { apikey, Authorization: 'Bearer ' + apikey }, data: { p_mes: periodo },
+  });
+  expect([400, 401, 403]).toContain(anon.status());
+});
+
 test('Una edición hecha durante el guardado sigue pendiente y se persiste después', tag, async ({ page, request }) => {
   const headers = await autenticar(request);
   const id = 'QA-PP-UI-RACE-' + randomUUID();

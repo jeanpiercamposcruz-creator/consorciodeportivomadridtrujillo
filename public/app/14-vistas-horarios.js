@@ -229,6 +229,7 @@ const NEW_FN = {
     EP = null;
     PFOTO = "";
     R();
+    if (i === "p") renderPlanillasEnPersonal();
   },
   perSedAdd: () => perSedAdd(),
   perSedDel: (i) => perSedDel(i),

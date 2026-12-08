@@ -133,6 +133,30 @@ try {
     'Repetir la clave de devolución conserva un único ingreso de Caja.');
   await debeRechazar('SELECT public.erp_revertir_pago_planilla($1,$2,$3,$4)',
     [pago2, randomUUID(), fechaPago, 'Devolución duplicada'], 'Un pago no admite dos devoluciones', '23505');
+  const conciliacion = await db.query('SELECT public.erp_dashboard_planillas($1::date) AS datos', [inicioMes]);
+  const reporte = conciliacion.rows[0].datos;
+  const filaReporte = reporte.planillas.find((x) => x.id === borrador.id);
+  exigir(filaReporte?.estado === 'EMITIDA' && Number(filaReporte.devengo) === 25.5
+    && Number(filaReporte.pagado_neto) === 10 && Number(filaReporte.saldo) === 15.5,
+    'El dashboard debe mostrar el devengo del periodo, pagos netos y saldo abierto por planilla.');
+  exigir(Number(reporte.devengo) >= 25.5 && Number(reporte.efectivo_egresos) >= 25.5
+    && Number(reporte.efectivo_recuperaciones) >= 15.5 && Number(reporte.saldo_periodo) >= 15.5,
+    'El resumen debe separar devengo por servicio, egresos y recuperaciones efectivas, y saldo.');
+  exigir(reporte.movimientos.some((x) => x.pago_id === pago1 && x.tipo === 'E')
+    && reporte.movimientos.some((x) => x.pago_id === pago2 && x.tipo === 'E')
+    && reporte.movimientos.some((x) => x.tipo === 'I' && x.planilla_id === borrador.id),
+    'El detalle del Dashboard debe conservar vínculos a los tramos y sus recuperaciones de Caja.');
+  await debeRechazar('SELECT public.erp_dashboard_planillas($1::date)', [`${inicioMes.slice(0, 7)}-02`],
+    'La consulta de Dashboard exige un primer día de mes', '23514');
+  const permisosDashboard = (await db.query(`SELECT
+    has_function_privilege('authenticated','public.erp_dashboard_planillas(date)','EXECUTE') AS adm,
+    NOT has_function_privilege('anon','public.erp_dashboard_planillas(date)','EXECUTE') AS anon`)).rows[0];
+  exigir(permisosDashboard.adm && permisosDashboard.anon,
+    'La lectura de conciliación debe estar disponible a usuarios autenticados y denegada a anon.');
+  await db.query("SELECT set_config('request.jwt.claim.sub',$1,true)", [rec.user_id]);
+  await debeRechazar('SELECT public.erp_dashboard_planillas($1::date)', [inicioMes],
+    'El Dashboard de planillas no expone salarios a REC', '42501');
+  await db.query("SELECT set_config('request.jwt.claim.sub',$1,true)", [adm.user_id]);
   await debeRechazar('SELECT public.erp_emitir_planilla($1)', [borrador.id], 'La misma planilla no se puede emitir dos veces', 'PT409');
   await debeRechazar('SELECT public.erp_actualizar_borrador_planilla($1,$2::jsonb)', [borrador.id, '{}'], 'Una emisión confirmada no admite cambiar sus parámetros', 'PT409');
   exigir((await db.query('SELECT count(*)::int AS n FROM private.planilla_lineas WHERE planilla_id=$1', [borrador.id])).rows[0].n === 1,

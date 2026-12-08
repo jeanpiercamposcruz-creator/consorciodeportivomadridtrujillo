@@ -1,4 +1,4 @@
-/* [ERP 13/18] 13-vistas-personal.js — Vistas: Personal y planillas. Código sin cambios respecto a script.js (líneas 2558-2822). */
+/* [ERP 13/18] 13-vistas-personal.js — Vistas de Personal, configuración tarifaria y operaciones de planilla. */
 /* ==================================================================
    PERSONAL Y PLANILLAS (pestañas: Datos Generales · Contratos · Pagos y Liquidaciones)
    ================================================================== */
@@ -252,20 +252,166 @@ function perCtr() {
     }),
   )}</div>`;
 }
-function perPay() {
-  let tp = 0,
-    tf = 0;
-  const rows = S.personal.map((p) => {
-    const h = hsem(p),
-      pg = h * p.precio;
-    tp += pg;
-    tf += +p.sf || 0;
-    return `<tr><td>${esc(p.id)}</td><td>${esc(p.nom)}</td><td>${esc(p.rol)}</td><td>${money(p.precio)}</td><td>${h.toFixed(1)}</td><td>${money(pg)}</td><td>${money(p.sf)}</td></tr>`;
+let PER_PLANILLA_CACHE = null;
+const periodoPlanilla = () => today().slice(0, 7) + "-01";
+async function pedirDashboardPlanillas(periodo) {
+  if (!/^\d{4}-\d{2}-01$/.test(periodo || "")) throw new Error("Selecciona un mes válido.");
+  const r = await sb("/rest/v1/rpc/erp_dashboard_planillas", {
+    method: "POST", body: JSON.stringify({ p_mes: periodo }),
   });
-  return `<div class=card><h3>Estimación semanal de planilla</h3>${tbl(
-    ["Código", "Nombres", "Rol", "S/ hora", "Horas asistidas", "Estimado por horas", "Sueldo fijo (referencia mensual)"],
-    rows,
-  )}<p><b>Total estimado por horas: ${money(tp)} · Sueldos fijos mensuales de referencia: ${money(tf)}</b></p><p class=mu>El estimado usa asistencias aprobadas desde el lunes hasta hoy y la tarifa actual de cada persona. No emite ni registra pagos. El sueldo fijo se muestra como referencia mensual.</p></div>`;
+  const body = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error(body.message || body.msg || "No se pudo consultar la conciliación de planillas.");
+  return body;
+}
+const periodoDesdeMes = (mes) => /^\d{4}-\d{2}$/.test(mes || "") ? mes + "-01" : periodoPlanilla();
+function tablaConciliacion(data) {
+  const rows = (data?.planillas || []).map((p) => {
+    const state = p.estado === "BORRADOR" ? "Borrador · sin devengo" : p.estado;
+    return `<tr><td>${esc(p.nombre || p.personal_id)}</td><td>${esc(p.personal_id)}</td><td>${esc(p.periodo)}</td><td>${esc(state)}</td><td>${p.estado === "EMITIDA" ? money(p.devengo) : "—"}</td><td>${p.estado === "EMITIDA" ? money(p.pagado_neto) : "—"}</td><td>${p.estado === "EMITIDA" ? money(p.saldo) : "—"}</td><td>${esc((p.sedes || []).map((s) => s.nombre || s.id).join(", ") || "—")}</td></tr>`;
+  });
+  return tbl(["Personal", "Código", "Periodo de servicio", "Estado", "Devengo", "Pagado neto acumulado", "Saldo actual", "Sede de imputación"], rows);
+}
+function tablaMovimientosPlanilla(movimientos, permitirReversion = false) {
+  return tbl(["Tipo", "Fecha efectiva", "Importe", "Planilla", "Caja", "Referencia", "Acción"],
+    (movimientos || []).map((m) => `<tr><td>${m.legacy ? "Egreso legado" : m.tipo === "E" ? "Egreso" : "Recuperación"}</td><td>${esc(m.fecha)}</td><td>${money(m.monto)}</td><td>${esc(m.planilla_id || "—")}</td><td>${esc(m.caja_id || "—")}</td><td>${esc(m.referencia)}</td><td>${permitirReversion && m.pago_id ? `<button class="s g" data-f=planillaRevertir data-i="${esc(m.pago_id)}">Revertir pago</button>` : m.legacy ? "Sin vínculo de planilla" : "—"}</td></tr>`));
+}
+function dashboardPlanillas() {
+  return `<div class=card id=planillas_dashboard><div class=row><h3 class="u-m-0 u-flex-1">Planillas · conciliación gerencial</h3><label>Mes <input id=planillas_dash_mes type=month value="${today().slice(0, 7)}"></label><button class=g data-f=planillasDash>Actualizar</button></div><div id=planillas_dash_data><p class=mu>Actualiza para consultar la conciliación persistida de Supabase.</p></div></div>`;
+}
+function pintarDashboardPlanillas(data, target = "#planillas_dash_data") {
+  const el = $(target);
+  if (!el) return;
+  el.innerHTML = `<div class="grid t3"><div><b>Devengo del periodo de servicio</b><p>${money(data.devengo)}</p></div><div><b>Efectivo neto del mes</b><p>${money((+data.efectivo_egresos || 0) - (+data.efectivo_recuperaciones || 0) - (+data.efectivo_recuperaciones_legacy || 0))}</p><small>Pagos vinculados ${money(data.efectivo_egresos_transaccionales)} · Caja manual legado ${money(data.efectivo_egresos_legacy)} · Recuperaciones ${money(data.efectivo_recuperaciones)} · Devoluciones manuales ${money(data.efectivo_recuperaciones_legacy)}</small></div><div><b>Saldo pendiente de planillas emitidas</b><p>${money(data.saldo_periodo)}</p></div></div>${tablaConciliacion(data)}<h4>Movimientos efectivos de Caja</h4>${tablaMovimientosPlanilla(data.movimientos)}<p class=mu>Devengo se agrupa por periodo de servicio; efectivo incluye egresos manuales y transaccionales y sus recuperaciones por fecha efectiva de Caja. El saldo corresponde a emisiones nuevas y no atribuye operaciones manuales a periodos de servicio.</p>`;
+}
+async function cargarDashboardPlanillas() {
+  const el = $("#planillas_dash_data");
+  if (el) el.innerHTML = '<p class=mu>Consultando Supabase…</p>';
+  try { pintarDashboardPlanillas(await pedirDashboardPlanillas(periodoDesdeMes($("#planillas_dash_mes")?.value))); }
+  catch (error) { if (el) el.innerHTML = `<p class=bad>${esc(error.message)}</p>`; }
+}
+function perPay() {
+  const personas = S.personal.filter((p) => p.activo).map((p) => [p.id, `${p.nom} (${p.id})`]);
+  return `<div class=card><h3>Vigencias y planillas mensuales</h3><p class=mu>Los importes legacy no se copian como condiciones aprobadas. Registra una vigencia explícita; la base de datos bloquea modalidades incompletas y fechas retroactivas.</p><div class=fg>${fl("Personal", `<select id=pp_persona>${o(personas, "", "Seleccionar personal...")}</select>`)}${fl("Modalidad", `<select id=pp_modalidad>${o([["POR_HORAS","Por horas"],["SUELDO_FIJO","Sueldo fijo"],["MIXTA","Mixta"]], "POR_HORAS")}</select>`)}${fl("Vigente desde", `<input id=pp_desde type=date value="${today()}" min="${today()}">`)}${fl("Moneda", '<input id=pp_moneda maxlength=3 value="PEN">')}${fl("Tarifa por hora", '<input id=pp_tarifa type=number min="0.01" step="0.01" placeholder="Obligatoria por horas/mixta">')}${fl("Sueldo mensual", '<input id=pp_fijo type=number min="0.01" step="0.01" placeholder="Obligatorio fijo/mixto">')}${fl("Horas incluidas (mixta)", '<input id=pp_horas type=number min="0" step="0.01">')}${fl("Unidad horas incluidas", '<input id=pp_unidad value="MES">')}</div><button data-f=planillaTarifa>Registrar vigencia tarifaria</button><hr><div class=fg>${fl("Periodo del servicio", `<input id=pp_periodo type=month value="${today().slice(0, 7)}">`)}${fl("Parámetros explícitos (JSON)", '<textarea id=pp_params rows=3>{}</textarea>')}</div><p class=mu>Para sueldo fijo, parámetros: {"prorratear_dias_calendario":true,"asignaciones":[{"sede_id":"…","porcentaje":100}]}. Para mixto añade "minutos_variables":[] o minutos aprobados explícitos. Si falta una condición, calcular y emitir se bloquean.</p><button data-f=planillaCrear>Crear borrador persistido</button><button class=g data-f=planillaCargar>Recargar desde Supabase</button><div id=per_pay_data><p class=mu>Recarga para consultar borradores, emisiones, pagos y saldo persistidos.</p></div></div>`;
+}
+async function renderPlanillasEnPersonal() {
+  const el = $("#per_pay_data");
+  if (el) el.innerHTML = '<p class=mu>Consultando borradores y emisiones…</p>';
+  try {
+    PER_PLANILLA_CACHE = await pedirDashboardPlanillas(periodoDesdeMes($("#pp_periodo")?.value || today().slice(0, 7)));
+    pintarDashboardPlanillas(PER_PLANILLA_CACHE, "#per_pay_data");
+    const cont = $("#per_pay_data");
+    if (cont) {
+      cont.insertAdjacentHTML("beforeend", `<div class=fg>${fl("Importe del pago", '<input id=pp_pago_monto type=number min="0.01" step="0.01">')}${fl("Fecha efectiva", `<input id=pp_pago_fecha type=date value="${today()}" max="${today()}">`)}${fl("Sede de Caja", `<select id=pp_pago_sede>${o(S.sedes.filter((s) => sedEst(s) === "Activa").map((s) => [s.id, s.nombre]))}</select>`)}${fl("Referencia", '<input id=pp_pago_ref maxlength=120>')}</div>`);
+      cont.querySelectorAll("tbody tr").forEach((tr) => {
+        const row = (PER_PLANILLA_CACHE?.planillas || []).find((p) => tr.textContent.includes(p.personal_id));
+        if (!row) return;
+        const td = document.createElement("td");
+        td.innerHTML = row.estado === "BORRADOR" ? `<button class="s g" data-f=planillaActualizar data-i="${esc(row.id)}">Guardar parámetros</button> <button class="s g" data-f=planillaCalcular data-i="${esc(row.id)}">Calcular</button> <button class="s" data-f=planillaEmitir data-i="${esc(row.id)}">Emitir</button>` : `<button class="s g" data-f=planillaPagar data-i="${esc(row.id)}">Registrar pago</button>`;
+        tr.appendChild(td);
+      });
+      cont.querySelector("table tr")?.insertAdjacentHTML("beforeend", "<th>Acciones</th>");
+      cont.insertAdjacentHTML("beforeend", `<h4>Movimientos de Caja del mes</h4>${tablaMovimientosPlanilla(PER_PLANILLA_CACHE.movimientos, true)}`);
+      if (window.__ERP_PLANILLA_PREVIEW) cont.insertAdjacentHTML("afterbegin", `<div class=card><b>Vista previa calculada</b><pre>${esc(JSON.stringify(window.__ERP_PLANILLA_PREVIEW, null, 2))}</pre><button data-f=planillaEmitir data-i="${esc(window.__ERP_PLANILLA_PREVIEW.planilla_id || "")}">Emitir vista previa</button></div>`);
+    }
+  } catch (error) { if (el) el.innerHTML = `<p class=bad>${esc(error.message)}</p>`; }
+}
+async function ejecutarPlanillaRpc(nombre, parametros, aviso) {
+  const r = await sb(`/rest/v1/rpc/${nombre}`, { method: "POST", body: JSON.stringify(parametros) });
+  const body = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error(body.message || body.msg || `Falló ${nombre}.`);
+  if (aviso) toast(aviso);
+  return body;
+}
+function idOperacionPlanilla(tipo, huella) {
+  const key = `erp-planilla-op:${tipo}`;
+  let previa;
+  try { previa = JSON.parse(sessionStorage.getItem(key) || "null"); } catch { previa = null; }
+  if (previa?.huella === huella && previa.id) return { id: previa.id, key };
+  const actual = { id: crypto.randomUUID(), huella };
+  sessionStorage.setItem(key, JSON.stringify(actual));
+  return { ...actual, key };
+}
+async function registrarTarifaPlanilla() {
+  const modalidad = v("pp_modalidad"), id = v("pp_persona"), desde = v("pp_desde"), moneda = v("pp_moneda").toUpperCase();
+  const tarifa = v("pp_tarifa") ? monto(v("pp_tarifa")) : null;
+  const fijo = v("pp_fijo") ? monto(v("pp_fijo")) : null;
+  const horas = v("pp_horas") ? monto(v("pp_horas")) : null;
+  if (!id || !desde || !fechaOk(desde) || !/^[A-Z]{3}$/.test(moneda)) return toast("Personal, vigencia y moneda válidos son obligatorios.");
+  if (["POR_HORAS", "MIXTA"].includes(modalidad) && (!tarifa || tarifa <= 0)) return toast("Ingresa tarifa por hora para esta modalidad.");
+  if (["SUELDO_FIJO", "MIXTA"].includes(modalidad) && (!fijo || fijo <= 0)) return toast("Ingresa el sueldo fijo mensual para esta modalidad.");
+  if (modalidad === "MIXTA" && (horas === null || !v("pp_unidad"))) return toast("La modalidad mixta requiere horas y unidad incluidas explícitas.");
+  try {
+    await ejecutarPlanillaRpc("erp_registrar_vigencia_tarifaria_personal", {
+      p_personal_id: id, p_modalidad: modalidad, p_vigente_desde: desde, p_moneda: moneda,
+      p_tarifa_hora: tarifa, p_sueldo_fijo: fijo,
+      p_periodo_sueldo: ["SUELDO_FIJO", "MIXTA"].includes(modalidad) ? "MES" : null,
+      p_horas_incluidas_fijo: modalidad === "MIXTA" ? horas : null,
+      p_unidad_horas_incluidas: modalidad === "MIXTA" ? v("pp_unidad") : null,
+    }, "Vigencia tarifaria registrada.");
+    await renderPlanillasEnPersonal();
+  } catch (error) { toast(error.message); }
+}
+async function crearBorradorPlanilla() {
+  const id = v("pp_persona"), periodo = periodoDesdeMes(v("pp_periodo"));
+  if (!id || !fechaOk(periodo)) return toast("Selecciona personal y periodo mensual.");
+  let parametros;
+  try { parametros = JSON.parse(v("pp_params") || "{}"); }
+  catch { return toast("Los parámetros deben ser un objeto JSON válido."); }
+  if (!parametros || Array.isArray(parametros) || typeof parametros !== "object") return toast("Los parámetros deben ser un objeto JSON.");
+  try {
+    await ejecutarPlanillaRpc("erp_crear_borrador_planilla", { p_personal_id: id, p_periodo: periodo, p_parametros: parametros }, "Borrador guardado en Supabase.");
+    await renderPlanillasEnPersonal();
+  } catch (error) { toast(error.message); }
+}
+async function actualizarBorradorPlanilla(id) {
+  let parametros;
+  try { parametros = JSON.parse(v("pp_params") || "{}"); }
+  catch { return toast("Los parámetros deben ser un objeto JSON válido."); }
+  if (!id || !parametros || Array.isArray(parametros) || typeof parametros !== "object") return toast("Elige el borrador y proporciona un objeto JSON.");
+  try {
+    await ejecutarPlanillaRpc("erp_actualizar_borrador_planilla", { p_planilla_id: id, p_parametros: parametros }, "Parámetros del borrador guardados.");
+    await renderPlanillasEnPersonal();
+  } catch (error) { toast(error.message); }
+}
+async function calcularBorradorPlanilla(id) {
+  try {
+    const calculo = await ejecutarPlanillaRpc("erp_calcular_borrador_planilla", { p_planilla_id: id });
+    window.__ERP_PLANILLA_PREVIEW = { ...calculo, planilla_id: id };
+    await renderPlanillasEnPersonal();
+  } catch (error) { toast(error.message); }
+}
+async function emitirBorradorPlanilla(id) {
+  if (!id) return toast("Elige un borrador existente para emitir.");
+  try {
+    await ejecutarPlanillaRpc("erp_emitir_planilla", { p_planilla_id: id }, "Planilla emitida y congelada.");
+    window.__ERP_PLANILLA_PREVIEW = null;
+    await renderPlanillasEnPersonal();
+  } catch (error) { toast(error.message); }
+}
+async function pagarPlanilla(id) {
+  const montoPago = monto(v("pp_pago_monto")), fecha = v("pp_pago_fecha"), sede = v("pp_pago_sede"), referencia = limpiar(v("pp_pago_ref"), 120);
+  if (!id || montoPago === null || montoPago <= 0 || !fechaOk(fecha) || fecha > today() || !sede || !referencia) return toast("Planilla, importe, fecha efectiva, sede de Caja y referencia son obligatorios.");
+  try {
+    const huella = JSON.stringify([id, montoPago, fecha, sede, referencia]);
+    const operacion = idOperacionPlanilla("pago", huella);
+    await ejecutarPlanillaRpc("erp_pagar_planilla", { p_planilla_id: id, p_operacion_id: operacion.id, p_monto: montoPago, p_fecha: fecha, p_sede_caja_id: sede, p_referencia: referencia }, "Pago registrado junto con su egreso de Caja.");
+    sessionStorage.removeItem(operacion.key);
+    await renderPlanillasEnPersonal();
+  } catch (error) { toast(error.message); }
+}
+async function revertirPagoPlanilla(id) {
+  const fecha = prompt("Fecha efectiva de recuperación (AAAA-MM-DD):", today());
+  if (fecha === null) return;
+  const motivo = prompt("Motivo de la devolución:");
+  if (motivo === null) return;
+  if (!id || !fechaOk(fecha) || fecha > today() || !limpiar(motivo, 120)) return toast("Pago original, fecha y motivo válidos son obligatorios.");
+  try {
+    const huella = JSON.stringify([id, fecha, limpiar(motivo, 120)]);
+    const operacion = idOperacionPlanilla("reversion", huella);
+    await ejecutarPlanillaRpc("erp_revertir_pago_planilla", { p_pago_id: id, p_operacion_id: operacion.id, p_fecha: fecha, p_motivo: limpiar(motivo, 120) }, "Devolución registrada como ingreso de Caja.");
+    sessionStorage.removeItem(operacion.key);
+    await renderPlanillasEnPersonal();
+  } catch (error) { toast(error.message); }
 }
 const togP = (id) => {
   const p = S.personal.find((x) => x.id === id);

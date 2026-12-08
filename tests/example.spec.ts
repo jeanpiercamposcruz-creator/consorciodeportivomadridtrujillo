@@ -495,7 +495,40 @@ test.describe('Pruebas funcionales del ERP Consorcio Deportivo', () => {
     await expect(page.getByRole('heading', { name: 'Contratos del personal', exact: true })).toBeVisible();
 
     await page.locator('button[data-f="perTab"][data-i="p"]').click();
-    await expect(page.getByRole('heading', { name: 'Pagos y liquidaciones de la semana', exact: true })).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'Vigencias y planillas mensuales', exact: true })).toBeVisible();
+    await expect(page.locator('#pp_modalidad')).toBeVisible();
+    await expect(page.locator('#pp_params')).toBeVisible();
+    await page.locator('button[data-f="planillaCargar"]').click();
+    await expect(page.locator('#per_pay_data')).toContainText('Devengo del periodo de servicio');
+
+    await page.locator('button[data-f="go"][data-i="home"]').last().click();
+    await expect(page.getByRole('heading', { name: 'Planillas · conciliación gerencial', exact: true })).toBeVisible();
+    await page.locator('button[data-f="planillasDash"]').click();
+    await expect(page.locator('#planillas_dash_data')).toContainText('Devengo del periodo de servicio');
+    await expect(page.locator('#planillas_dash_data')).toContainText('Efectivo neto del mes');
+    await expect(page.locator('#planillas_dash_data')).toContainText('Saldo pendiente del periodo');
+  });
+
+  test('Borrador de planilla creado en la interfaz persiste y se recupera tras recargar @personal-planillas', async () => {
+    await page.getByText('Personal y Planillas', { exact: true }).first().click();
+    await page.locator('button[data-f="perTab"][data-i="p"]').click();
+    await expect(page.locator('#pp_persona')).toBeVisible();
+    await page.locator('#pp_persona').selectOption({ index: 1 });
+    await page.locator('button[data-f="planillaTarifa"]').click();
+    await expect(page.locator('#toast')).toContainText('Ingresa tarifa por hora');
+    await page.locator('#pp_params').fill('{}');
+    await page.locator('button[data-f="planillaCrear"]').click();
+    await expect(page.locator('#toast')).toContainText('Borrador guardado en Supabase');
+    await expect(page.locator('#per_pay_data')).toContainText('Borrador · sin devengo');
+    await page.locator('button[data-f="planillaCalcular"]').click();
+    await expect(page.locator('#toast')).toContainText('Falta una vigencia tarifaria explícita');
+
+    await page.reload({ waitUntil: 'domcontentloaded' });
+    await expect(page.getByText('Alumnos activos')).toBeVisible({ timeout: 30000 });
+    await page.getByText('Personal y Planillas', { exact: true }).first().click();
+    await page.locator('button[data-f="perTab"][data-i="p"]').click();
+    await page.locator('button[data-f="planillaCargar"]').click();
+    await expect(page.locator('#per_pay_data')).toContainText('Borrador · sin devengo');
   });
 
   test('Crear, editar y recuperar contrato del personal desde Supabase QA', async () => {
@@ -747,7 +780,7 @@ test.describe('Pruebas funcionales del ERP Consorcio Deportivo', () => {
   test('Consultar pagos y verificar importes sin modificar registros', async () => {
     await page.getByText('Personal y Planillas', { exact: true }).first().click();
     await page.locator('button[data-f="perTab"][data-i="p"]').click();
-    await expect(page.getByRole('heading', { name: 'Pagos y liquidaciones de la semana', exact: true })).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'Vigencias y planillas mensuales', exact: true })).toBeVisible();
 
     const tabla = page.locator('table').last();
     await expect(tabla.getByText('Pago semana (horas)', { exact: true })).toBeVisible();
