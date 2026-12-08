@@ -133,7 +133,7 @@ function cargarPlanillasUtilidad(meses) {
       });
       const data = await r.json();
       PLANILLA_UTILIDAD[mes] = r.ok && Number.isFinite(+data.devengo)
-        ? { devengo: +data.devengo, entrenadoresFormalizados: new Set(data.entrenadores_formalizados || []) } : null;
+        ? { devengo: +data.devengo, asistenciasFormalizadas: new Set(data.asistencias_formalizadas || []) } : null;
     } catch { PLANILLA_UTILIDAD[mes] = null; }
     finally { PLANILLA_UTILIDAD_PENDIENTE.delete(mes); }
   })).then(() => { if ($("#ch")) rc(); });
@@ -155,8 +155,8 @@ const alquilerMes = (mes) => {
     return total + (contrato ? (+contrato.monto || 0) : 0);
   }, 0);
 };
-const estimacionPlanillaActual = (mes, formalizados = new Set()) => S.asis
-  .filter((x) => x.t === "P" && x.ok && x.f.startsWith(mes) && x.f <= today() && !formalizados.has(x.ref))
+const estimacionPlanillaActual = (mes, asistenciasFormalizadas = new Set()) => S.asis
+  .filter((x) => x.t === "P" && x.ok && x.f.startsWith(mes) && x.f <= today() && !asistenciasFormalizadas.has(x._id))
   .reduce((t, x) => {
     const h = S.hor.find((h) => h.id === x.h), p = S.personal.find((p) => p.id === x.ref);
     return h && p ? t + hrs(h) * p.precio : t;
@@ -174,7 +174,7 @@ const uMes = (m) => {
     // estimación legacy de los demás, sin que una vigencia suprima sus horas.
     pl = U?.rol === "ADM"
       ? (PLANILLA_UTILIDAD[m]
-        ? PLANILLA_UTILIDAD[m].devengo + estimacionPlanillaActual(m, PLANILLA_UTILIDAD[m].entrenadoresFormalizados)
+        ? PLANILLA_UTILIDAD[m].devengo + estimacionPlanillaActual(m, PLANILLA_UTILIDAD[m].asistenciasFormalizadas)
         : estimacionPlanillaActual(m))
       : 0,
     al = alquilerMes(m);

@@ -1,6 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { proyectarSaldosPlanilla } from '../../lib/proyeccion-saldos-planilla.mjs';
+import { conciliarGastoPlanilla } from '../../lib/conciliar-gasto-planilla.mjs';
 
 test('conserva el cierre y atribuye pagos, reversos y ajustes al mes efectivo', () => {
   const eventos = [
@@ -98,4 +99,52 @@ test('concilia importes independientes por entrenador y sede en meses consecutiv
     ['2026-11', { devengo: 205000, pagosNetos: 135000, saldoFinal: 70000 }],
     ['2026-12', { devengo: 172500, pagosNetos: 100000, saldoFinal: 142500 }],
   ]);
+});
+
+test('una vigencia y un borrador sin emisión conservan toda la estimación', () => {
+  const resultado = conciliarGastoPlanilla({
+    estimaciones: [
+      { asistenciaId: 'a-1', centimos: 6000 },
+      { asistenciaId: 'a-2', centimos: 4000 },
+    ],
+    planillas: [{ estado: 'BORRADOR', centimos: 6000, asistenciasCubiertas: ['a-1'] }],
+  });
+  assert.deepEqual(resultado, {
+    devengoEmitido: 0,
+    estimacionPendiente: 10000,
+    gastoTotal: 10000,
+    asistenciasCubiertas: [],
+  });
+});
+
+test('periodo parcialmente formalizado suma emisión y solo horas aún no cubiertas', () => {
+  const resultado = conciliarGastoPlanilla({
+    estimaciones: [
+      { asistenciaId: 'a-1', centimos: 6000 },
+      { asistenciaId: 'a-2', centimos: 4000 },
+      { asistenciaId: 'a-3', centimos: 5000 },
+    ],
+    planillas: [
+      { estado: 'BORRADOR', centimos: 9000, asistenciasCubiertas: ['a-2', 'a-3'] },
+      { estado: 'EMITIDA', centimos: 6000, asistenciasCubiertas: ['a-1'] },
+    ],
+  });
+  assert.deepEqual(resultado, {
+    devengoEmitido: 6000,
+    estimacionPendiente: 9000,
+    gastoTotal: 15000,
+    asistenciasCubiertas: ['a-1'],
+  });
+});
+
+test('emisión posterior se contabiliza después del cierre sin reescribirlo', () => {
+  const resultado = proyectarSaldosPlanilla([
+    // Servicio en noviembre; emisión y contabilización efectiva en diciembre.
+    { id: 'emision-tardia', tipo: 'DEVENGO', centimos: 124000, fechaContable: '2026-12-02' },
+    { id: 'pago-parcial', tipo: 'PAGO', centimos: 50000, fechaContable: '2026-12-05' },
+  ]);
+  assert.deepEqual(resultado, [
+    { mes: '2026-12', devengo: 124000, pagosNetos: 50000, saldoInicial: 0, saldoFinal: 74000 },
+  ]);
+  assert.equal(resultado.find((x) => x.mes === '2026-11'), undefined);
 });

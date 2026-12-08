@@ -63,6 +63,7 @@ try {
   // enteros, redondeo por línea y exclusión de asistencias futuras.
   const inicioMes = `${hoy.slice(0, 7)}-01`;
   const inicioMesSiguiente = new Date(Date.UTC(Number(hoy.slice(0, 4)), Number(hoy.slice(5, 7)), 1)).toISOString().slice(0, 10);
+  const diaHoy = ((new Date(`${hoy}T00:00:00Z`).getUTCDay() + 6) % 7) + 1;
   const diaCorte = ((new Date(`${inicioMesSiguiente}T00:00:00Z`).getUTCDay() + 6) % 7) + 1;
   const diaFutura = ((new Date(`${inicioFuturo}T00:00:00Z`).getUTCDay() + 6) % 7) + 1;
   await db.query('INSERT INTO public.personal_sedes(id,personal_id,sede_id) VALUES ($1,$2,$3)',
@@ -95,9 +96,27 @@ try {
     && calculo.calculo.periodo_fin_exclusivo === inicioMesSiguiente
     && calculo.calculo.lineas.length === 1 && calculo.calculo.lineas[0].minutos === 60,
     'El borrador debe aplicar el corte mensual exclusivo, minutos enteros, redondeo y excluir fechas futuras.');
+  const previoEmision = (await db.query('SELECT public.erp_dashboard_planillas($1::date) AS datos', [inicioMes])).rows[0].datos;
+  exigir(previoEmision.planillas.some((p) => p.personal_id === `${key}-vigente` && p.estado === 'BORRADOR')
+    && !(previoEmision.asistencias_formalizadas || []).includes(`${key}-asistencia`),
+    'Una vigencia configurada y un borrador no formalizan gastos ni suprimen asistencias estimadas.');
   const { rows: [emision] } = await db.query('SELECT public.erp_emitir_planilla($1) AS resultado', [borrador.id]);
-  exigir(emision.resultado.estado === 'EMITIDA' && emision.resultado.total === 25.50,
-    'La emisión debe congelar la tarifa y el importe calculado.');
+  exigir(emision.resultado.estado === 'EMITIDA' && emision.resultado.total === 25.50
+    && emision.resultado.fecha_contable === hoy
+    && (await db.query('SELECT fecha_contable::text FROM private.planillas WHERE id=$1', [borrador.id])).rows[0].fecha_contable === hoy,
+    'La emisión debe congelar tarifa e importe y registrar fecha contable separada del periodo de servicio y del instante de emisión.');
+  const horarioParcial = `${key}-horario-parcial`;
+  const asistenciaPendiente = `${key}-asistencia-pendiente`;
+  await db.query(`INSERT INTO public.horarios(id,sede_id,deporte_id,categoria,hora_inicio,hora_fin,dia_semana,estado)
+    VALUES($1,'SED-LOCAL-A','DEP-LOCAL',2011,'19:00','20:00',$2,'Activo')`,
+    [horarioParcial, String(diaHoy)]);
+  await db.query(`INSERT INTO public.asistencias(id,fecha,tipo,personal_id,horario_id,asistio)
+    VALUES($1,$2,'P',$3,$4,true)`, [asistenciaPendiente, hoy, `${key}-vigente`, horarioParcial]);
+  const despuesEmision = (await db.query('SELECT public.erp_dashboard_planillas($1::date) AS datos', [inicioMes])).rows[0].datos;
+  exigir((despuesEmision.asistencias_formalizadas || []).includes(`${key}-asistencia`)
+    && !(despuesEmision.asistencias_formalizadas || []).includes(asistenciaPendiente)
+    && despuesEmision.periodo_parcialmente_formalizado === true,
+    'Una emisión parcial formaliza solo sus asistencias congeladas y deja las horas pendientes identificadas para estimación.');
   // Oráculo numérico independiente: prorrateo fijo diario y reparto 60/40.
   const fijoId = `${key}-fijo`;
   const mixtoId = `${key}-mixto`;
@@ -239,10 +258,12 @@ try {
   await db.query('UPDATE private.planillas SET periodo=$2::date WHERE id=$1', [mixto, servicioAnterior]);
   await db.query('ALTER TABLE private.planillas ENABLE TRIGGER planillas_inmutables');
   const corteAcumulado = (await db.query('SELECT public.erp_dashboard_planillas($1::date) AS datos', [inicioMes])).rows[0].datos;
+  const cierreServicioAnterior = (await db.query('SELECT public.erp_dashboard_planillas($1::date) AS datos', [servicioAnterior])).rows[0].datos;
   exigir(Number(corteAcumulado.saldo_periodo) === 0
     && Number(corteAcumulado.saldo_al_cierre) === Number(previo.rows[0].resultado.total)
-    && Number(corteAcumulado.saldo_actual) === Number(previo.rows[0].resultado.total),
-    'El saldo del servicio debe excluir meses previos y el cierre acumulado/actual debe arrastrar su obligación pendiente.');
+    && Number(corteAcumulado.saldo_actual) === Number(previo.rows[0].resultado.total)
+    && Number(cierreServicioAnterior.saldo_al_cierre) === 0,
+    'La emisión posterior se conserva fuera del cierre histórico del servicio; el cierre contable actual y saldo actual la reconocen.');
 
   const ceroId = `${key}-cero`;
   await db.query(`INSERT INTO public.personal(id,nombres,dni,rol,activo,tipo_contrato,fecha_inicio,precio_hora,sueldo_fijo,jornada)
