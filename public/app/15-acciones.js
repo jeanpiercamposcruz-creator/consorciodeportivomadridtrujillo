@@ -252,7 +252,6 @@ function applyDynamicStyles(root) {
   root.querySelectorAll("[data-dx]").forEach((e) => e.style.setProperty("--i", e.dataset.dx));
 }
 Object.assign(FN, {
-  gerDownload: () => descargarTsv("ger", `dashboard-gerencial-${GM}-${GS === "*" ? "global" : GS}`),
   adjAbrir: () => modal(adjHtml()),
   adjFoto: () => adjCamb("foto"),
   limpiarMat: () => go("mat"),

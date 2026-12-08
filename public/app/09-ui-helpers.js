@@ -223,21 +223,14 @@ function cp(k) {
     }
   }
 }
-function descargarTsv(k, nombre) {
+function urlTsv(k) {
   const [h, r0] = XL[k](),
     r = r0.map((x) => x.map((c) => (typeof c === "string" && /^[=+\-@]/.test(c) ? "'" + c : c))),
     texto = [h, ...r]
       .map((x) => x.map((c) => String(c ?? "").replace(/[\t\r\n]+/g, " ")).join("\t"))
       .join("\n"),
-    url = URL.createObjectURL(new Blob(["\uFEFF" + texto], { type: "text/tab-separated-values;charset=utf-8" })),
-    a = document.createElement("a");
-  a.href = url;
-  a.download = nombre + ".tsv";
-  document.body.appendChild(a);
-  a.click();
-  a.remove();
-  setTimeout(() => URL.revokeObjectURL(url), 1000);
-  toast("Reporte descargado para Excel");
+    contenido = "\uFEFF" + texto;
+  return "data:text/tab-separated-values;charset=utf-8," + encodeURIComponent(contenido);
 }
 /* ==================================================================
    12. ÍCONOS, MÓDULOS Y ENRUTADOR

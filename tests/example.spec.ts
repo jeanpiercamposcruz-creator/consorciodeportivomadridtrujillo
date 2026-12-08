@@ -2002,7 +2002,7 @@ test.describe('Pruebas funcionales del ERP Consorcio Deportivo', () => {
     await expect(sede).toHaveValue('*');
     const anioSeleccionado = await anio.inputValue();
 
-    const exportar = page.getByRole('button', { name: 'Descargar TSV', exact: true });
+    const exportar = page.getByRole('link', { name: 'Descargar TSV', exact: true });
     const leerTsv = async () => {
       const descarga = page.waitForEvent('download');
       await exportar.click();
