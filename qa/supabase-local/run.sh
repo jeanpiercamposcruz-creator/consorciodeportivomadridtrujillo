@@ -88,6 +88,8 @@ NODE_PATH="$stack/sql-deps/node_modules" \
   node "$root/tests/sql/reversiones-matricula.mjs"
 docker exec "supabase_db_$project" psql -U postgres -d erp_reversiones_test -v ON_ERROR_STOP=1 \
   -c 'DROP SCHEMA public CASCADE; CREATE SCHEMA public;'
+echo "Regresión numérica aislada: entrenadores, sedes y meses consecutivos"
+node --test "$root/tests/unit/proyeccion-saldos-planilla.test.mjs"
 echo "SQL regresión: asistencias-integridad"
 NODE_PATH="$stack/sql-deps/node_modules" \
   ERP_SQL_TEST_URL=postgresql://postgres:postgres@127.0.0.1:54322/erp_reversiones_test \
