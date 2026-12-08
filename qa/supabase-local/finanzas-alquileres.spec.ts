@@ -101,7 +101,9 @@ test('Finanzas y Dashboard Gerencial concilian alquiler contractual sin duplicar
   await expect(filaCaja).toBeVisible();
   expect(amount((await filaCaja.locator('td').nth(5).innerText()).trim())).toBe(120);
 
-  await page.locator('button[data-f=nav][data-i=ger]').click();
+  await page.locator('button[data-f=go][data-i=home]').click();
+  await page.locator('button.tile[data-f=go][data-i=ger]').click();
+  await expect(page.locator('select[data-ch="setGMm"]')).toBeVisible();
   await page.locator('select[data-ch="setGMm"]').selectOption(month.slice(5, 7));
   await page.locator('select[data-ch="setGMy"]').selectOption(month.slice(0, 4));
   const balance = page.locator('table').filter({ has: page.getByRole('columnheader', { name: 'Alquiler', exact: true }) });

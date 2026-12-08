@@ -1959,8 +1959,17 @@ test.describe('Pruebas funcionales del ERP Consorcio Deportivo', () => {
     }
   });
 
+  const abrirDashboardGerencial = async () => {
+    const menu = page.locator('button[data-f=go][data-i=home]');
+    if (await menu.count()) await menu.first().click();
+    const acceso = page.locator('button.tile[data-f=go][data-i=ger]');
+    await expect(acceso).toBeVisible();
+    await acceso.click();
+    await expect(page.locator('select[data-ch=setGMm]')).toBeVisible();
+  };
+
   test('Consultar dashboard gerencial y cambiar periodo sin modificar datos', async () => {
-    await page.locator('button[data-f=nav][data-i=ger]').click();
+    await abrirDashboardGerencial();
     await expect(page.getByRole('heading', { name: 'Dashboard Gerencial', exact: true })).toBeVisible();
     await expect(page.getByRole('heading', { name: 'Balance de utilidad por sede', exact: true })).toBeVisible();
 
@@ -1983,7 +1992,7 @@ test.describe('Pruebas funcionales del ERP Consorcio Deportivo', () => {
   });
 
   test('Dashboard gerencial filtra mes, sede/global y exporta cifras persistentes @dashboard-gerencial', async () => {
-    await page.locator('button[data-f=nav][data-i=ger]').click();
+    await abrirDashboardGerencial();
     await expect(page.getByRole('heading', { name: 'Balance de utilidad por sede', exact: true })).toBeVisible();
 
     const mes = page.locator('select[data-ch="setGMm"]');
@@ -2036,7 +2045,7 @@ test.describe('Pruebas funcionales del ERP Consorcio Deportivo', () => {
     await expect(page.getByText('Filtro de fecha: Últimos 12 meses', { exact: true })).toHaveCount(2);
     await page.reload();
     await expect(page.getByText('Alumnos activos')).toBeVisible({ timeout: 60000 });
-    await page.locator('button[data-f=nav][data-i=ger]').click();
+    await abrirDashboardGerencial();
     await expect(page.getByRole('heading', { name: 'Balance de utilidad por sede', exact: true })).toBeVisible();
     await page.locator('select[data-ch="setGMy"]').selectOption(anioSeleccionado);
     await page.locator('select[data-ch="setGMm"]').selectOption('10');
@@ -2197,7 +2206,7 @@ test.describe('Pruebas funcionales del ERP Consorcio Deportivo', () => {
     }
 
     // El Dashboard calcula esos mismos importes desde caja_movimientos.
-    await page.locator('button[data-f=nav][data-i=ger]').click();
+    await abrirDashboardGerencial();
     await expect(page.getByRole('heading', { name: 'Dashboard Gerencial', exact: true })).toBeVisible();
     await page.locator('select[data-ch="setGMm"]').selectOption(mes);
     await page.locator('select[data-ch="setGMy"]').selectOption(anio);
