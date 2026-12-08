@@ -829,3 +829,87 @@ Los controles comunes de aceptación son Auth/RLS ADM en superficies internas, r
 
 - PR #8 permanece abierto contra `auditoria/codex-horarios-categorias`; PR #7 permanece separado y abierto. No se fusionaron ramas, no se tocó `main` y no se inició el octavo módulo.
 - Siguiente bloque propuesto: definición financiera de planillas con ejemplos numéricos de sueldo fijo, tarifa por hora, cambios de tarifa y emisión/conciliación.
+
+## Ronda 3B — Estado de fusión y propuesta financiera para aprobación — 2026-12-08
+
+### Diagnóstico del PR #8
+
+GitHub REST devuelve `mergeable=true` y `mergeable_state=unstable` para la cabeza `6ac525865cd7a7bb95486d41e2af28895e20b3e2` y la base `5edb6b252482dcd0e336532c8a0abc09258bec35`. GraphQL confirma `MERGEABLE / UNSTABLE`. La base coincide con el ancestro común y el PR está 12 commits por delante y 0 por detrás. La rama base devuelve `protected=false`, sin checks obligatorios ni reglas activas aplicables. Los dos checks de Vercel están en `FAILURE` por límite de despliegues gratuitos (`build-rate-limit` / `api-deployments-free-per-day`). Esa es la incidencia observable de checks. El supuesto `mergeable=false` no se reprodujo y su causa histórica queda indeterminada sin una captura con fecha, SHAs y respuesta de GitHub. [PR #8](https://github.com/jeanpiercamposcruz-creator/consorciodeportivomadridtrujillo/pull/8) · [Comparación](https://github.com/jeanpiercamposcruz-creator/consorciodeportivomadridtrujillo/compare/5edb6b252482dcd0e336532c8a0abc09258bec35...6ac525865cd7a7bb95486d41e2af28895e20b3e2) · [Estados de la cabeza](https://github.com/jeanpiercamposcruz-creator/consorciodeportivomadridtrujillo/commit/6ac525865cd7a7bb95486d41e2af28895e20b3e2/status)
+
+El timeline visible contenía únicamente cuatro entradas de `vercel[bot]`. GitHub no mostró un comentario ni una revisión de ChatGPT. El PR #7 sigue abierto con cabeza `5edb6b2` y regresión previa 47/47. El orden registrado sigue siendo integrar #7, verificar su regresión post-fusión y validar Preview antes de integrar #8. [PR #7](https://github.com/jeanpiercamposcruz-creator/consorciodeportivomadridtrujillo/pull/7) · [Run 47/47](https://github.com/jeanpiercamposcruz-creator/consorciodeportivomadridtrujillo/actions/runs/47941915563)
+
+### Punto de partida del esquema
+
+- `personal` conserva el contrato y los valores actuales de `precio_hora` y `sueldo_fijo`, con control optimista `version`. La vinculación a sedes reside en `personal_sedes`.
+- `asistencias` vincula fecha, personal y horario, con indicador `asistio`. Las horas valoradas se derivan del horario. Personal y Planillas muestra una estimación semanal por horas aprobadas a tarifa actual y el sueldo fijo como referencia. El esquema carece de cabecera, líneas de planilla emitida y tarifa congelada por asistencia.
+- `caja_movimientos` conserva fecha, sede, tipo, concepto, monto, origen y hora de registro. El egreso manual «Planilla de entrenadores» y su reversión mantienen el original en el ledger. No existe relación estructurada con planilla o asistencia.
+- El Dashboard `uMes` calcula la utilidad usando asistencias de personal aprobadas hasta hoy por la tarifa actual y excluye el egreso manual de planilla del bloque de otros egresos. Su estimación histórica puede variar con la tarifa actual. El modelo propuesto reemplazaría ese cálculo para el alcance formalizado conforme al corte que se apruebe. [Esquema base](https://github.com/jeanpiercamposcruz-creator/consorciodeportivomadridtrujillo/blob/6ac525865cd7a7bb95486d41e2af28895e20b3e2/qa/supabase-local/baseline.sql) · [Operaciones de Caja](https://github.com/jeanpiercamposcruz-creator/consorciodeportivomadridtrujillo/blob/6ac525865cd7a7bb95486d41e2af28895e20b3e2/supabase/migrations/20261206180000_operaciones_manuales_caja.sql) · [Dashboard](https://github.com/jeanpiercamposcruz-creator/consorciodeportivomadridtrujillo/blob/6ac525865cd7a7bb95486d41e2af28895e20b3e2/public/app/10-login-dashboard.js)
+
+### A. Tarifas por vigencia
+
+Propuesta de versiones por entrenador y ámbito contractual aprobado. Usar fechas de Lima con intervalo `[valid_from, valid_to)` y `valid_to` nulo para vigencia abierta. Encadenar versiones sin solapes mediante restricción de exclusión y cerrar la anterior e insertar la nueva en una transacción. Si se aprueban tarifas por sede, definir su precedencia respecto de una tarifa general. Bloquear emisión ante vigencia ausente o ambigua. Elegir la versión por fecha del servicio para cada línea de horas. Guardar versión, fecha, minutos, tarifa, moneda y monto al emitir. Congelar también los componentes fijos, su vigencia y la base de prorrateo aprobada. Usar importes decimales y aprobar la política de redondeo a céntimos.
+
+Activar a partir del corte aprobado. Conservar planillas emitidas, fuentes congeladas e importes y movimientos de Caja históricos. Cualquier corrección posterior se registra mediante evento compensatorio o nueva emisión enlazada según aprobación. Los períodos previos conservan la clasificación histórica y la etiqueta de estimación donde corresponda. Cualquier conciliación manual de legado requiere evidencia y aprobación expresa.
+
+### B. Ciclo de vida
+
+| Estado | Condición y efecto propuestos |
+| --- | --- |
+| `BORRADOR` | Captura revisable, sin devengo ni Caja. |
+| `EMITIDA` | Congela líneas y fuentes, reconoce el devengo y deja el total por pagar. |
+| `PARCIALMENTE_PAGADA` | Pagos netos confirmados mayores que cero y menores al total. |
+| `PAGADA` | Pagos netos iguales al total y saldo cero. Se admite pago completo desde `EMITIDA`. |
+| `ANULADA` | Estado terminal con actor, fecha y motivo. Desde borrador no genera asiento. Desde emisión compensa el devengo. Si hubo pagos, exige su reversión íntegra respaldada y conciliada antes de finalizar la anulación. |
+
+Revertir un pago por separado recompone el saldo y devuelve la planilla a `EMITIDA` o `PARCIALMENTE_PAGADA` según el pago neto. Una recuperación de efectivo se registra en la fecha efectiva con comprobante. Si el dinero aún no se recuperó, la devolución queda pendiente de resolución y no se anticipa un ingreso. Una eventual reemisión posterior a anulación tendría nuevo identificador, referencia a la original y fuentes disponibles según política aprobada.
+
+### C. Trazabilidad
+
+Cabecera por entrenador, sede de imputación y período de servicio. Cada línea de horas apunta a la asistencia y guarda horario, sede del servicio, fecha, minutos aprobados, tarifa y monto congelados. Las líneas fijas referencian su versión contractual y el criterio de reparto. Para trabajo multisede, la suma de asignaciones debe coincidir con el total contractual y cada asistencia se imputa una sola vez. Cada tramo confirmado vincula planilla, monto, medio, referencia, fecha, actor y un movimiento de Caja único. Una reversión vincula el pago o el asiento original y su asiento compensatorio. Cualquier diferencia entre sede de imputación y sede de Caja queda explícita para conciliación. Auditoría de transiciones con actor, fecha, motivo e identificadores permite recorrer la relación desde Dashboard hasta la asistencia o contrato y desde Caja hasta la planilla.
+
+### D. Emisión, pagos y concurrencia ADM
+
+- Emisión mediante transacción ADM con clave de negocio única para una emisión activa por entrenador/sede/período y reserva única de asistencias elegibles entre planillas activas. Si se admiten suplementos, definir su identidad y fuentes adicionales antes de habilitarlos. Para el componente fijo, restringir el contrato/componente/período o su reparto autorizado para impedir duplicarlo al emitir por sede.
+- En pago, reversión y anulación, bloquear cabecera con `FOR UPDATE`, adquirir los demás bloqueos en orden estable y recalcular saldo desde pagos confirmados menos reversiones. Exigir monto positivo y rechazar `monto > saldo`. Guardar pago, movimiento de Caja y transición en una misma transacción. Serializar también el consumo de fuentes en emisión y aplicar restricciones de BD como última barrera.
+- Llave idempotente única por operación e intención, ligada al payload canónico. Repetir llave y contenido devuelve el resultado persistido. Reusar la llave con datos distintos produce conflicto. Para evitar duplicados con llaves distintas, exigir una referencia única del desembolso dentro del ámbito del medio de pago o identificador único de autorización para efectivo, además del vínculo uno a uno con Caja. Validar disponibilidad antes de revertir y aplicar unicidad de la reversión si se aprueba reversión íntegra por tramo.
+- Reservar orígenes de planilla para RPC ADM y controlar la vía manual durante la transición para que un mismo pago no se registre por ambas vías. Aplicar RLS, permisos y auditoría en BD, incluida la denegación de escrituras directas y de acceso salarial a REC/ENT.
+
+### E. Modalidades pendientes de elección
+
+| Modalidad | Base de liquidación | Ejemplo ilustrativo |
+| --- | --- | --- |
+| Por horas | Minutos aprobados por fecha y tarifa vigente, con política pendiente para tardanzas, ausencias y horas extra. | 20 h a S/ 30 y 16 h a S/ 40 suman S/ 1.240. |
+| Sueldo fijo | Importe contractual por período, con prorrateo y reparto multisede pendientes. | Mes completo con S/ 1.500, repartido 60/40 como S/ 900 y S/ 600 si se autoriza ese reparto. |
+| Mixta | Base fija más componente variable definido expresamente. Las horas cubiertas por la base se identifican para evitar duplicarlas. | S/ 1.000 de base más 8 h elegibles a S/ 40 suman S/ 1.320. |
+
+El tipo de contrato vigente por sí solo no determina la modalidad. El propietario debe definir las combinaciones permitidas y sus reglas de elegibilidad.
+
+### F. Ejemplos de emisión, pago, reversión y cierre
+
+Caso sintético para un entrenador y una sede, período noviembre de 2026. La versión anterior cubre del 1 hasta antes del 16 de noviembre. Las primeras 20 h aprobadas devengan 20 × S/ 30 = S/ 600 y las 16 h aprobadas desde el 16 devengan 16 × S/ 40 = S/ 640. Emisión el 30 de noviembre por S/ 1.240. Un pago de S/ 500 ese día deja S/ 740 y estado `PARCIALMENTE_PAGADA`. Un pago de S/ 740 el 5 de diciembre deja S/ 0 y estado `PAGADA`. Un intento de S/ 750 antes del segundo tramo se rechaza por superar S/ 740. Repetir la confirmación del tramo con la misma llave conserva un solo egreso.
+
+| Mes | Devengo neto del período o ajuste | Egreso neto de Caja | Saldo por pagar al cierre |
+| --- | ---: | ---: | ---: |
+| Noviembre | S/ 1.240 | S/ 500 | S/ 740 |
+| Diciembre | S/ 0 | S/ 740 | S/ 0 |
+
+Si el segundo pago se revierte con devolución efectiva el 6 de diciembre, se conserva el egreso de S/ 740 y se registra su ingreso compensatorio por S/ 740. El egreso neto de diciembre queda en S/ 0 y se reabre el saldo de S/ 740. Si el 7 de diciembre se recuperan también los S/ 500 del primer tramo y se autoriza anular la planilla completa, Caja registra esa recuperación y se contabiliza un ajuste de devengo de −S/ 1.240 en diciembre bajo la política propuesta de cierre. Noviembre conserva S/ 1.240 devengados y S/ 500 pagados. Diciembre muestra −S/ 1.240 de devengo y −S/ 500 de egreso neto. El saldo final es S/ 740 − S/ 1.240 − (−S/ 500) = S/ 0. La vista de noviembre puede mostrar el enlace a los ajustes posteriores conservando sus cifras al cierre.
+
+### G. Conciliación en Dashboard
+
+Presentar devengo neto de planilla por período de servicio y ajustes por fecha contable, pagos y recuperaciones por fecha efectiva de Caja, y saldo inicial más devengo neto menos egreso neto igual a saldo final. La utilidad sobre base devengada descuenta la planilla emitida y sus ajustes una vez. El flujo de efectivo descuenta los pagos netos una vez. Las recuperaciones de pagos reducen el egreso de planilla en flujo y quedan fuera del ingreso operativo de la utilidad devengada. Mostrar corte, sede de imputación y sede de Caja, con desglose hacia los asientos y planillas. Mantener el egreso manual legado identificable para conciliación y marcar estimaciones previas como tales.
+
+### H. Inventario para una fase posterior
+
+| Área | Trabajo propuesto |
+| --- | --- |
+| Migraciones | Modelar vigencias, cabecera, líneas, asignación de fuentes, pagos, reversiones, eventos e idempotencia. Añadir referencias e índices, exclusión de solapes, unicidad y RLS. Definir corte, permisos, transición del pago manual y tratamiento del legado sin relleno inferido. |
+| RPC | Previsualizar y guardar borrador, emitir, confirmar pago, revertir, anular, registrar nuevas vigencias y consultar trazabilidad. Reutilizar controles de identidad y reglas del ledger donde apliquen. Diseñar atomicidad, bloqueo e idempotencia para las mutaciones. |
+| Vistas y UI | Vigencias y modalidad en Personal, detalle y estado de planilla con fuentes congeladas, confirmación y comprobante de cada pago, devoluciones y vínculo en Caja, Dashboard devengo/efectivo/saldo con cortes y filtros mensuales y por sede. |
+| Pruebas | SQL para límites de fechas Lima, solapes, ausencia de tarifa, modalidades, redondeo, histórico inmutable, corte, transiciones y saldos. Dos ADM para doble emisión, asistencia repetida, reintentos, mismo desembolso con llave distinta, sobrepago concurrente, pago frente a reversión/anulación y rollback sin filas parciales. Auth/RLS/REST/RPC ADM, REC, ENT y anon. E2E para tarifas, emisión, dos tramos, reversión y conciliación cruzada de meses y sedes. Ejecutar regresión completa con datos sintéticos en Supabase efímero. |
+
+### Evidencia y decisión del propietario
+
+El job `147115710889` terminó en `success` y el log confirma `51 passed` en el run `47958860804`, SHA probado `d2b46def15b4a3964a1908db6937c2b014e0cdab`. La comparación de ese SHA con la cabeza anterior a Ronda 3B contiene solo esta bitácora. El cambio de Ronda 3B es exclusivamente documental. Los workflows de integración efímera y QA alojado excluyen un push que solo cambie este archivo. [Run 51/51](https://github.com/jeanpiercamposcruz-creator/consorciodeportivomadridtrujillo/actions/runs/47958860804/job/147115710889)
+
+Para cerrar el séptimo módulo, el propietario debe aprobar modalidad y alcance por entrenador/sede, vigencias y fecha de corte, prorrateo y redondeo, criterios de horas elegibles, calendario y ajustes de cierre, autorización y evidencia para pagos y devoluciones, y tratamiento del legado. La aprobación debe confirmar la separación devengo/Caja y autorizar expresamente la fase futura de implementación. Esta ronda se limita al diseño y a la evidencia técnica.
