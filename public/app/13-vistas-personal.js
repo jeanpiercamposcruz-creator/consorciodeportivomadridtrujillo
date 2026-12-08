@@ -273,7 +273,7 @@ function tablaConciliacion(data) {
 }
 function tablaMovimientosPlanilla(movimientos, permitirReversion = false) {
   return tbl(["Tipo", "Fecha efectiva", "Importe", "Planilla", "Caja", "Referencia", "Acción"],
-    (movimientos || []).map((m) => `<tr><td>${m.legacy ? "Egreso legado" : m.tipo === "E" ? "Egreso" : "Recuperación"}</td><td>${esc(m.fecha)}</td><td>${money(m.monto)}</td><td>${esc(m.planilla_id || "—")}</td><td>${esc(m.caja_id || "—")}</td><td>${esc(m.referencia)}</td><td>${permitirReversion && m.pago_id ? `<button class="s g" data-f=planillaRevertir data-i="${esc(m.pago_id)}">Revertir pago</button>` : m.legacy ? "Sin vínculo de planilla" : "—"}</td></tr>`));
+    (movimientos || []).map((m) => `<tr><td>${m.legacy ? "Egreso legado" : m.tipo === "E" ? "Egreso" : "Recuperación"}</td><td>${esc(m.fecha)}</td><td>${money(m.monto)}</td><td>${esc(m.planilla_id || "—")}</td><td>${esc(m.caja_id || "—")}</td><td>${esc(m.referencia)}</td><td>${permitirReversion && m.pago_id ? `<button class="s g planilla-reversion" data-f=planillaRevertir data-i="${esc(m.pago_id)}">Revertir pago</button>` : m.legacy ? "Sin vínculo de planilla" : "—"}</td></tr>`));
 }
 function dashboardPlanillas() {
   return `<div class=card id=planillas_dashboard><div class=row><h3 class="u-m-0 u-flex-1">Planillas · conciliación gerencial</h3><label>Mes <input id=planillas_dash_mes type=month value="${today().slice(0, 7)}"></label><button class=g data-f=planillasDash>Actualizar</button></div><div id=planillas_dash_data><p class=mu>Actualiza para consultar la conciliación persistida de Supabase.</p></div></div>`;
