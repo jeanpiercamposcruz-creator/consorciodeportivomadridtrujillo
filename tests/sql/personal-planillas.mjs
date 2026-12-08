@@ -66,12 +66,12 @@ try {
   [`${key}-horario-corte`, Number(hoy.slice(0, 4)) - 15, String(diaCorte)]);
   await db.query('INSERT INTO public.horario_profesores(id,horario_id,personal_id) VALUES ($1,$2,$3)',
     [`${key}-horario-corte-personal`, `${key}-horario-corte`, `${key}-vigente`]);
-  await db.query(`INSERT INTO public.asistencias(id,fecha,tipo,personal_id,horario_id,asistio) VALUES
-    ($1,$2,'P',$3,'HOR-LOCAL-HOY',true), ($4,$5,'P',$3,'HOR-LOCAL-HOY',true),
-    ($6,$7,'P',$3,$8,true)`, [
-    `${key}-asistencia`, hoy, `${key}-vigente`, `${key}-futura`, fechaFutura,
-    `${key}-corte`, inicioMesSiguiente, `${key}-horario-corte`,
-  ]);
+  await db.query(`INSERT INTO public.asistencias(id,fecha,tipo,personal_id,horario_id,asistio)
+    VALUES ($1,$2,'P',$3,'HOR-LOCAL-HOY',true)`, [`${key}-asistencia`, hoy, `${key}-vigente`]);
+  await db.query(`INSERT INTO public.asistencias(id,fecha,tipo,personal_id,horario_id,asistio)
+    VALUES ($1,$2,'P',$3,'HOR-LOCAL-HOY',true)`, [`${key}-futura`, fechaFutura, `${key}-vigente`]);
+  await db.query(`INSERT INTO public.asistencias(id,fecha,tipo,personal_id,horario_id,asistio)
+    VALUES ($1,$2,'P',$3,$4,true)`, [`${key}-corte`, inicioMesSiguiente, `${key}-vigente`, `${key}-horario-corte`]);
   const { rows: [borrador] } = await db.query(
     'SELECT public.erp_crear_borrador_planilla($1,$2::date,$3::jsonb) AS id',
     [`${key}-vigente`, inicioMes, '{}']);
