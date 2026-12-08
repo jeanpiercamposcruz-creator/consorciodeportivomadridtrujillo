@@ -542,11 +542,12 @@ test.describe('Pruebas funcionales del ERP Consorcio Deportivo', () => {
     await page.locator(`button[data-f="planillaPagar"][data-i="${idPlanilla}"]`).click();
     await expect(page.locator('#toast')).toContainText('Pago registrado junto con su egreso de Caja');
     let prompt = 0;
+    const respuestasDevolucion = [fecha, 'Devolución UI QA', 'REC-UI-PLANILLA'];
     page.on('dialog', async (dialog) => {
-      await dialog.accept(prompt++ === 0 ? fecha : 'Devolución UI QA');
+      await dialog.accept(respuestasDevolucion[prompt++] || '');
     });
     await page.locator('button[data-f="planillaRevertir"]').first().click();
-    await expect(page.locator('#toast')).toContainText('Devolución registrada como ingreso de Caja');
+    await expect(page.locator('#toast')).toContainText('Recuperación registrada en Caja con su evidencia');
     await expect(page.locator('#per_pay_data')).toContainText('Recuperación');
 
     await page.reload({ waitUntil: 'domcontentloaded' });
