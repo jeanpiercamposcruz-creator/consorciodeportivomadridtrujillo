@@ -139,7 +139,7 @@ BEGIN
   d:=jsonb_set(d,'{planillas}',coalesce((SELECT jsonb_agg(x) FROM jsonb_array_elements(d->'planillas') x
     WHERE x->>'moneda'='PEN' OR x->>'estado'='BORRADOR'),'[]'::jsonb));
   d:=jsonb_set(d,'{planillas}',coalesce((SELECT jsonb_agg(jsonb_set(x,'{fecha_contable}',
-    to_jsonb(coalesce(p.fecha_contable,(p.emitido_en AT TIME ZONE 'America/Lima')::date))))
+    coalesce(to_jsonb(coalesce(p.fecha_contable,(p.emitido_en AT TIME ZONE 'America/Lima')::date)),'null'::jsonb)))
     FROM jsonb_array_elements(d->'planillas') x JOIN private.planillas p ON p.id=(x->>'id')::uuid),'[]'::jsonb));
   d:=jsonb_set(d,'{planillas}',coalesce((SELECT jsonb_agg(CASE WHEN EXISTS(SELECT 1 FROM private.planilla_ajustes a
     WHERE a.planilla_id=(x->>'id')::uuid AND a.tipo='ANULACION')
