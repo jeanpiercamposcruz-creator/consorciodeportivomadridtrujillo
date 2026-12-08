@@ -524,12 +524,12 @@ test.describe('Pruebas funcionales del ERP Consorcio Deportivo', () => {
         { estado: 'ANULADA', devengo: 100, pagado_neto: 0, saldo: 0, personal_id: 'QA-5' },
       ];
       const el = document.createElement('div'); el.innerHTML = tablaConciliacion({ planillas });
-      return [...el.querySelectorAll('tbody tr')].map((tr) => tr.cells[3].innerText.trim());
+      return [...el.querySelectorAll('tbody tr')].slice(1).map((tr) => tr.cells[3].innerText.trim());
     })()`));
     expect(etiquetas).toEqual(['Borrador · sin devengo', 'Emitida', 'Parcialmente pagada', 'Pagada', 'Anulada']);
   });
 
-  test('Las claves de operación se mantienen entre recargas y se aíslan por cuenta y backend @personal-planillas', async () => {
+  test('Las claves de operación se mantienen entre recargas y se aíslan por cuenta y backend @personal-planillas', async ({ browser }) => {
     test.setTimeout(120000);
     const operacion = () => page.evaluate(() => eval(`idOperacionPlanilla('pago', '["planilla-QA",1,"2026-12-08","SED-QA","REF-QA"]')`));
     const reversion = () => page.evaluate(() => eval(`idOperacionPlanilla('reversion', '["pago-QA","2026-12-08","motivo QA","REC-QA"]')`));
@@ -541,7 +541,8 @@ test.describe('Pruebas funcionales del ERP Consorcio Deportivo', () => {
     await expect(page.getByText('Alumnos activos')).toBeVisible({ timeout: 30000 });
     expect(await operacion()).toBe(original);
     expect(await reversion()).toBe(originalReversion);
-    const nuevaPestana = await page.context().newPage();
+    const nuevaContexto = await browser.newContext();
+    const nuevaPestana = await nuevaContexto.newPage();
     await nuevaPestana.goto(url!, { waitUntil: 'domcontentloaded' });
     await nuevaPestana.locator('#lu').fill(usuario!);
     await nuevaPestana.locator('#lp').fill(password!);
@@ -551,7 +552,7 @@ test.describe('Pruebas funcionales del ERP Consorcio Deportivo', () => {
     await expect(nuevaPestana.getByText('Alumnos activos')).toBeVisible({ timeout: 30000 });
     expect(await nuevaPestana.evaluate(() => eval(`idOperacionPlanilla('pago', '["planilla-QA",1,"2026-12-08","SED-QA","REF-QA"]')`))).toBe(original);
     expect(await nuevaPestana.evaluate(() => eval(`idOperacionPlanilla('reversion', '["pago-QA","2026-12-08","motivo QA","REC-QA"]')`))).toBe(originalReversion);
-    await nuevaPestana.close();
+    await nuevaContexto.close();
     const ambitos = await page.evaluate(() => eval(`Promise.all([
       derivarIdOperacionPlanilla('https://qa-a.invalid', 'usuario-a', 'pago', 'misma solicitud'),
       derivarIdOperacionPlanilla('https://qa-a.invalid', 'usuario-b', 'pago', 'misma solicitud'),
@@ -608,8 +609,10 @@ test.describe('Pruebas funcionales del ERP Consorcio Deportivo', () => {
         await route.fulfill({ response: respuesta });
       }
     });
-    await page.locator('#per_pay_data button[data-f="planillaPagar"]').click();
+    console.log('Ronda 5B UI: enviando pago cuyo primer resultado se perderá');
+    await page.locator('#per_pay_data button[data-f="planillaPagar"]').click({ timeout: 10000 });
     await expect(page.locator('#toast')).toContainText('Failed to fetch');
+    console.log('Ronda 5B UI: confirmada la pérdida de respuesta del primer pago');
     await page.reload({ waitUntil: 'domcontentloaded' });
     await expect(page.getByText('Alumnos activos')).toBeVisible({ timeout: 30000 });
     await page.getByText('Personal y Planillas', { exact: true }).first().click();
@@ -621,8 +624,9 @@ test.describe('Pruebas funcionales del ERP Consorcio Deportivo', () => {
     await page.locator('#pp_pago_fecha').fill(fecha);
     await page.locator('#pp_pago_sede').selectOption('SED-LOCAL-LEGADO');
     await page.locator('#pp_pago_ref').fill('QA-UI-PLANILLA');
-    await page.locator('#per_pay_data button[data-f="planillaPagar"]').click();
+    await page.locator('#per_pay_data button[data-f="planillaPagar"]').click({ timeout: 10000 });
     await expect(page.locator('#toast')).toContainText('Pago registrado junto con su egreso de Caja');
+    console.log('Ronda 5B UI: reintento idempotente confirmado');
     expect(solicitudesPago).toHaveLength(2);
     expect(solicitudesPago[0].p_operacion_id).toBe(solicitudesPago[1].p_operacion_id);
     await expect(page.locator('#per_pay_data')).toContainText('Parcialmente pagada');
