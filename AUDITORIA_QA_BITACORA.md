@@ -808,3 +808,24 @@ Los controles comunes de aceptación son Auth/RLS ADM en superficies internas, r
 1. Acordar el modelo de vigencia tarifaria, salario fijo, emisión de planilla y vínculo entre lote emitido y Caja antes de certificar integridad histórica/anti-duplicidad de pagos.
 2. Vercel sigue limitado por builds (`build-rate-limit`); no se forzó despliegue. Orden requerido: integrar PR #7, aprobar su regresión post-fusión, esperar que Vercel libere builds y valide Preview, y recién entonces fusionar PR #8.
 3. PR #8 permanece abierto contra `auditoria/codex-horarios-categorias`. No fusionar antes de completar el orden anterior; no tocar `main`, producción, QA alojado ni datos reales.
+
+## Ronda 3A — Controles técnicos, concurrencia, UI y contratos — 2026-12-08
+
+### Hallazgos y correcciones
+
+- La revisión de la versión optimista encontró un bypass: el trigger anterior aceptaba un UPDATE sin `version` y luego incrementaba el valor por su cuenta. La migración `20261208090000_exigir_version_personal_y_proteger_multisede.sql` exige que todo UPDATE envíe explícitamente `OLD.version + 1`; omitir el campo o enviar un token incorrecto devuelve `PT409`. Se comprobó por REST y por `erp_persistir_lote`; la política RLS no se modificó. El cliente ahora prepara el siguiente token en el lote RPC.
+- Se verificó revocar `permite_varias_sedes` con dos sedes: se rechaza con `23514` y conserva ambas asignaciones. Un constraint trigger diferido comprueba también el estado final para cerrar la carrera entre asignar una sede y revocar el permiso; la prueba con dos conexiones confirmó el rechazo de la revocación concurrente y la conservación de las filas.
+- La prueba de UI real detuvo la primera RPC de guardado, reabrió el registro mientras seguía pendiente y realizó una segunda edición. Ambas escrituras se confirmaron en orden con versiones 2 y 3; nombre y teléfono quedaron en PostgreSQL y persistieron después de recargar. La UI solo muestra éxito al terminar el último guardado de la cola. El snapshot local ahora refleja el lote efectivamente confirmado, sin absorber ediciones posteriores.
+- Regresiones de contrato cubren contrato vigente hasta hoy en `America/Lima`, fechas invertidas, vencido activo rechazado, contrato futuro, historial inactivo y campos nulos legacy; tarifas negativas/precisión inválida y cambio de tarifa conservando asistencia histórica. Playwright confirmó que horas de asistencia futuras no se incluyen en la estimación semanal. No se añadieron reglas sobre sueldo fijo, emisión, tarifas retroactivas ni importes financieros históricos.
+
+### Verificación
+
+- GitHub Actions [47958860804](https://github.com/jeanpiercamposcruz-creator/consorciodeportivomadridtrujillo/actions/runs/47958860804), job `147115710889`, commit de código `d2b46def15b4a3964a1908db6937c2b014e0cdab`: `success`; 121 migraciones, todas las regresiones SQL, build Next.js y Playwright **51/51 aprobadas**. Se conservaron las **49 pruebas previas** y se sumaron la UI concurrente y la regresión de horas futuras. El job de `ERP Quality Checks` quedó `skipped` por aislamiento; no se usó Docker local, Supabase QA alojado, producción ni datos reales.
+- ESLint `--quiet`, TypeScript, verificación de los 18 módulos, sintaxis de regresiones SQL y `git diff --check` aprobaron localmente.
+- Corridas intermedias no contadas: `47956754581` detectó el acceso a un campo de trigger no disponible en `personal_sedes`; `47957081375` y `47958034856` encontraron respectivamente una fila RPC de prueba incompleta y el cierre del formulario al guardar. Se corrigieron esos casos y el run verde final confirmó la migración, los controles REST/RPC y el flujo visual.
+- La consulta del timeline de PR #8 devolvió comentarios automáticos de `vercel[bot]`, sin comentario ni revisión de ChatGPT. Los checks Vercel siguen sujetos al límite gratuito diario; no se solicitó ni pagó otro servicio.
+
+### Estado
+
+- PR #8 permanece abierto contra `auditoria/codex-horarios-categorias`; PR #7 permanece separado y abierto. No se fusionaron ramas, no se tocó `main` y no se inició el octavo módulo.
+- Siguiente bloque propuesto: definición financiera de planillas con ejemplos numéricos de sueldo fijo, tarifa por hora, cambios de tarifa y emisión/conciliación.
