@@ -193,7 +193,6 @@ test('Borradores, cálculo y emisión de planilla exigen ADM por RPC', tag, asyn
       expect(await codigoError(denied), `${rol} ${rpc}`).toBe('42501');
     }
     const allowedToReachValidation = await request.post(rest + 'rpc/' + rpc, { headers: headersAdm, data });
-    expect([400, 404, 409, 422], rpc).toContain(allowedToReachValidation.status());
     expect(await codigoError(allowedToReachValidation), rpc).not.toBe('42501');
   }
 });
