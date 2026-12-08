@@ -1994,19 +1994,7 @@ test.describe('Pruebas funcionales del ERP Consorcio Deportivo', () => {
       if (!api) throw new Error('No está habilitada la espera de planillas del Dashboard QA.');
       await api.esperarPlanillasQA();
     });
-    const capturarExportacion = async () => page.evaluate(() => {
-      const captura = { texto: '' };
-      Object.defineProperty(navigator, 'clipboard', {
-        configurable: true,
-        value: {
-          async write(items: ClipboardItem[]) { captura.texto = await (await items[0].getType('text/plain')).text(); },
-          async writeText(texto: string) { captura.texto = texto; },
-          async readText() { return captura.texto; },
-        },
-      });
-    });
     await esperarPlanillas();
-    await capturarExportacion();
     expect(await sede.locator('option').count()).toBeGreaterThanOrEqual(3);
     await anio.selectOption({ index: 0 });
     await mes.selectOption('10');
@@ -2014,11 +2002,17 @@ test.describe('Pruebas funcionales del ERP Consorcio Deportivo', () => {
     await expect(sede).toHaveValue('*');
     const anioSeleccionado = await anio.inputValue();
 
-    const exportar = page.getByRole('button', { name: 'Copiar para Excel', exact: true });
+    const exportar = page.getByRole('button', { name: 'Descargar TSV', exact: true });
     const leerTsv = async () => {
+      const descarga = page.waitForEvent('download');
       await exportar.click();
-      await expect.poll(() => page.evaluate(() => navigator.clipboard.readText())).toContain('Total global');
-      return page.evaluate(() => navigator.clipboard.readText());
+      const archivo = await descarga;
+      expect(archivo.suggestedFilename()).toMatch(/^dashboard-gerencial-.*\.tsv$/);
+      const stream = await archivo.createReadStream();
+      if (!stream) throw new Error('No se pudo leer el TSV descargado.');
+      const fragmentos: Buffer[] = [];
+      for await (const fragmento of stream) fragmentos.push(Buffer.from(fragmento));
+      return Buffer.concat(fragmentos).toString('utf8').replace(/^\uFEFF/, '');
     };
     const global = await leerTsv();
     const filasGlobales = global.split('\n').map((fila) => fila.split('\t'));
@@ -2048,7 +2042,6 @@ test.describe('Pruebas funcionales del ERP Consorcio Deportivo', () => {
     await page.locator('select[data-ch="setGMm"]').selectOption('10');
     await page.locator('select[data-ch="setGers"]').selectOption('*');
     await esperarPlanillas();
-    await capturarExportacion();
     const trasRecarga = await leerTsv();
     const filasRecarga = trasRecarga.split('\n').map((fila) => fila.split('\t'));
     expect(filasRecarga.slice(1).map((fila) => fila[1])).toEqual(filasGlobales.slice(1).map((fila) => fila[1]));

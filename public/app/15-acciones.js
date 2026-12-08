@@ -252,7 +252,7 @@ function applyDynamicStyles(root) {
   root.querySelectorAll("[data-dx]").forEach((e) => e.style.setProperty("--i", e.dataset.dx));
 }
 Object.assign(FN, {
-  gerExport: () => cp("ger"),
+  gerDownload: () => descargarTsv("ger", `dashboard-gerencial-${GM}-${GS === "*" ? "global" : GS}`),
   adjAbrir: () => modal(adjHtml()),
   adjFoto: () => adjCamb("foto"),
   limpiarMat: () => go("mat"),
