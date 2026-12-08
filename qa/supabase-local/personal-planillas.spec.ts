@@ -133,6 +133,41 @@ test('Personal rechaza un snapshot desactualizado entre dos sesiones ADM', tag, 
   }
 });
 
+test('Vigencias tarifarias bloquean parámetros ausentes y restringen REST/RPC a ADM', tag, async ({ request }) => {
+  const id = 'QA-PP-TARIFA-' + randomUUID();
+  const hoy = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Lima' }).format(new Date());
+  const headersAdm = await autenticar(request);
+  const headersRec = await autenticar(request, 'rec@integracion.invalid');
+  const path = rest + 'personal?id=eq.' + encodeURIComponent(id);
+  const alta = await request.post(rest + 'personal', {
+    headers: headersAdm,
+    data: { id, nombres: 'QA Vigencia Tarifaria', rol: 'ENT', activo: 0, precio_hora: 0, sueldo_fijo: null, tipo_contrato: 'Por horas', fecha_inicio: hoy },
+  });
+  expect(alta.status(), await alta.text()).toBe(201);
+  try {
+    const sinConfigurar = await request.post(rest + 'rpc/erp_exigir_vigencia_tarifaria_personal', {
+      headers: headersAdm, data: { p_personal_id: id, p_fecha_servicio: hoy },
+    });
+    expect([400, 409]).toContain(sinConfigurar.status());
+    expect(await codigoError(sinConfigurar)).toBe('PT422');
+
+    const configRec = await request.post(rest + 'rpc/erp_registrar_vigencia_tarifaria_personal', {
+      headers: headersRec,
+      data: { p_personal_id: id, p_modalidad: 'POR_HORAS', p_vigente_desde: hoy, p_moneda: 'PEN', p_tarifa_hora: 25 },
+    });
+    expect([400, 401, 403]).toContain(configRec.status());
+    expect(await codigoError(configRec)).toBe('42501');
+
+    const accesoTabla = await request.get(rest + 'personal_vigencias_tarifarias?select=*', { headers: headersAdm });
+    expect([400, 404, 406]).toContain(accesoTabla.status());
+  } finally {
+    const removed = await request.delete(path, { headers: headersAdm });
+    expect([200, 204]).toContain(removed.status());
+    const residue = await request.get(path + '&select=id', { headers: headersAdm });
+    expect(await residue.json()).toEqual([]);
+  }
+});
+
 test('Una edición hecha durante el guardado sigue pendiente y se persiste después', tag, async ({ page, request }) => {
   const headers = await autenticar(request);
   const id = 'QA-PP-UI-RACE-' + randomUUID();

@@ -18,13 +18,13 @@ fechaFutura.setUTCDate(fechaFutura.getUTCDate() + 30);
 const finFuturo = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Lima' }).format(fechaFutura);
 const exigir = (ok, mensaje) => { if (!ok) throw new Error(mensaje); };
 
-async function debeRechazar(sql, args, descripcion) {
+async function debeRechazar(sql, args, descripcion, codigo = '23514') {
   await db.query('SAVEPOINT caso_personal');
   let error;
   try { await db.query(sql, args); } catch (e) { error = e; }
   await db.query('ROLLBACK TO SAVEPOINT caso_personal');
   await db.query('RELEASE SAVEPOINT caso_personal');
-  exigir(error?.code === '23514', `${descripcion}: se esperaba SQLSTATE 23514 y se obtuvo ${error?.code || 'éxito'}`);
+  exigir(error?.code === codigo, `${descripcion}: se esperaba SQLSTATE ${codigo} y se obtuvo ${error?.code || 'éxito'}`);
 }
 
 const alta = `INSERT INTO public.personal
@@ -44,6 +44,46 @@ try {
     VALUES ($1,'QA Personal Legacy Nulo','91000011','ENT',0,NULL,NULL,NULL,NULL,NULL,NULL)`, [`${key}-nulo`]);
   await db.query('ALTER TABLE public.personal ENABLE TRIGGER trg_validar_contrato_personal_en_cambios');
   await db.query(`UPDATE public.personal SET nombres='QA Personal Legacy Editado',version=version+1 WHERE id=$1`, [`${key}-nulo`]);
+
+  // Las vigencias nuevas comienzan hoy o en una fecha futura. El registro
+  // legado no recibe tarifa retroactiva ni se usa para completar parámetros.
+  const { rows: [adm] } = await db.query("SELECT user_id FROM public.perfiles WHERE rol='ADM' ORDER BY user_id LIMIT 1");
+  exigir(adm?.user_id, 'Se requiere ADM sintético para las RPC de vigencia tarifaria.');
+  await db.query("SELECT set_config('request.jwt.claim.sub',$1,true)", [adm.user_id]);
+  const nuevo = `SELECT public.erp_registrar_vigencia_tarifaria_personal($1,'POR_HORAS',$2,'PEN',25.50,NULL,NULL,NULL,NULL) AS id`;
+  const { rows: [primera] } = await db.query(nuevo, [`${key}-vigente`, hoy]);
+  await debeRechazar(
+    'SELECT public.erp_exigir_vigencia_tarifaria_personal($1,$2)', [`${key}-nulo`, hoy],
+    'La operación sin configuración individual debe bloquearse', 'PT422');
+  await debeRechazar(
+    "SELECT public.erp_registrar_vigencia_tarifaria_personal($1,'MIXTA',$2,'PEN',NULL,NULL,NULL,NULL,NULL)", [`${key}-vigente`, finFuturo],
+    'La modalidad mixta requiere sus parámetros explícitos');
+  const { rows: [segunda] } = await db.query(
+    "SELECT public.erp_registrar_vigencia_tarifaria_personal($1,'SUELDO_FIJO',$2,'PEN',NULL,1200,'MES',NULL,NULL) AS id",
+    [`${key}-vigente`, inicioFuturo]);
+  const anterior = await db.query('SELECT modalidad,tarifa_hora,vigente_hasta::text FROM private.personal_vigencias_tarifarias WHERE id=$1', [primera.id]);
+  exigir(anterior.rows[0]?.modalidad === 'POR_HORAS' && anterior.rows[0]?.tarifa_hora === '25.50'
+    && anterior.rows[0]?.vigente_hasta === inicioFuturo, 'El encadenamiento debe cerrar la vigencia anterior sin cambiar sus términos.');
+  const actual = await db.query('SELECT modalidad,sueldo_fijo FROM public.erp_exigir_vigencia_tarifaria_personal($1,$2)', [`${key}-vigente`, inicioFuturo]);
+  exigir(actual.rows.length === 1 && actual.rows[0].modalidad === 'SUELDO_FIJO'
+    && actual.rows[0].sueldo_fijo === '1200.00', 'La fecha de corte debe resolver la versión nueva sin solape.');
+  await debeRechazar(
+    "SELECT public.erp_registrar_vigencia_tarifaria_personal($1,'POR_HORAS',$2,'PEN',30,NULL,NULL,NULL,NULL)", [`${key}-vigente`, hoy],
+    'No se permite una vigencia superpuesta o fuera de orden', '23P01');
+  await debeRechazar(
+    'UPDATE private.personal_vigencias_tarifarias SET tarifa_hora=99 WHERE id=$1', [primera.id],
+    'No se permite alterar una tarifa histórica', '55000');
+  exigir((await db.query('SELECT has_function_privilege(\'authenticated\',\'public.erp_registrar_vigencia_tarifaria_personal(text,text,date,text,numeric,numeric,text,numeric,text)\',\'EXECUTE\') AS adm_rpc, has_function_privilege(\'anon\',\'public.erp_registrar_vigencia_tarifaria_personal(text,text,date,text,numeric,numeric,text,numeric,text)\',\'EXECUTE\') AS anon_rpc')).rows[0].adm_rpc === true
+    && (await db.query('SELECT has_function_privilege(\'anon\',\'public.erp_exigir_vigencia_tarifaria_personal(text,date)\',\'EXECUTE\') AS anon_rpc')).rows[0].anon_rpc === false,
+    'Las RPC tarifarias deben estar disponibles a autenticados y denegadas a anon.');
+  exigir((await db.query("SELECT relrowsecurity FROM pg_class WHERE oid='private.personal_vigencias_tarifarias'::regclass")).rows[0].relrowsecurity,
+    'La tabla privada debe tener RLS activa.');
+  const { rows: [rec] } = await db.query("SELECT user_id FROM public.perfiles WHERE rol='REC' ORDER BY user_id LIMIT 1");
+  await db.query("SELECT set_config('request.jwt.claim.sub',$1,true)", [rec.user_id]);
+  await debeRechazar(
+    "SELECT public.erp_registrar_vigencia_tarifaria_personal($1,'POR_HORAS',$2,'PEN',25,NULL,NULL,NULL,NULL)", [`${key}-futuro`, finFuturo],
+    'Un rol REC no puede configurar tarifas', '42501');
+  await db.query("SELECT set_config('request.jwt.claim.sub',$1,true)", [adm.user_id]);
 
   await debeRechazar(alta, [`${key}-fin`, 'QA Fin Inválido', '91000003', 1, 'Por horas', hoy, fechaAyer, 20, 0], 'Fecha de fin anterior al inicio');
   await debeRechazar(alta, [`${key}-tarifa`, 'QA Tarifa Negativa', '91000004', 1, 'Por horas', hoy, null, -1, 0], 'Tarifa negativa');
