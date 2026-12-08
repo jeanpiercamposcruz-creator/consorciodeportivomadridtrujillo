@@ -51,7 +51,7 @@ CREATE OR REPLACE FUNCTION public.erp_dashboard_planillas(p_mes date)
 RETURNS jsonb LANGUAGE plpgsql SECURITY DEFINER
 SET search_path = pg_catalog, public, private
 AS $function$
-DECLARE v date; v_fin date; d jsonb; cierre numeric; actual numeric; ajuste_mes numeric;
+DECLARE v date; v_fin date; d jsonb; cierre numeric; actual numeric; saldo_periodo numeric; ajuste_mes numeric;
   devengo_pen numeric; egresos_pen numeric; recuperaciones_pen numeric;
 BEGIN
   IF public.rol_actual() IS DISTINCT FROM 'ADM' THEN
@@ -77,6 +77,12 @@ BEGIN
     LEFT JOIN LATERAL (SELECT sum(x.monto-coalesce(r.monto,0)) neto FROM private.planilla_pagos x
       LEFT JOIN private.planilla_pago_reversiones r ON r.pago_id=x.id WHERE x.planilla_id=p.id) pg ON true
     WHERE p.moneda='PEN' AND p.estado='EMITIDA';
+  SELECT coalesce(sum(p.total+coalesce(a.ajuste,0)-coalesce(pg.neto,0)),0) INTO saldo_periodo
+    FROM private.planillas p
+    LEFT JOIN LATERAL (SELECT sum(x.monto) ajuste FROM private.planilla_ajustes x WHERE x.planilla_id=p.id) a ON true
+    LEFT JOIN LATERAL (SELECT sum(x.monto-coalesce(r.monto,0)) neto FROM private.planilla_pagos x
+      LEFT JOIN private.planilla_pago_reversiones r ON r.pago_id=x.id WHERE x.planilla_id=p.id) pg ON true
+    WHERE p.moneda='PEN' AND p.estado='EMITIDA' AND p.periodo>=v AND p.periodo<v_fin;
 
   -- El cierre acumula obligaciones ya contabilizadas al corte. La fecha de
   -- servicio no permite incorporar una emisión realizada después del cierre.
@@ -95,7 +101,7 @@ BEGIN
   d:=jsonb_set(d,'{ajustes_contables}',to_jsonb(ajuste_mes));
   d:=jsonb_set(d,'{saldo_al_cierre}',to_jsonb(cierre));
   d:=jsonb_set(d,'{saldo_actual}',to_jsonb(actual));
-  d:=jsonb_set(d,'{saldo_periodo}',to_jsonb(actual));
+  d:=jsonb_set(d,'{saldo_periodo}',to_jsonb(saldo_periodo));
   d:=jsonb_set(d,'{formalizado}',to_jsonb(EXISTS(SELECT 1 FROM private.planillas p
     WHERE p.estado='EMITIDA' AND p.periodo>=v AND p.periodo<v_fin)));
   d:=jsonb_set(d,'{vigencia_configurada}',to_jsonb(EXISTS(SELECT 1 FROM private.personal_vigencias_tarifarias t
