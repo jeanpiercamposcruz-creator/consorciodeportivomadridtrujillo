@@ -1032,3 +1032,34 @@ Quedan pendientes de definición y aprobación por el propietario y, cuando corr
 - Verificación local: lint 0 errores/282 avisos, TypeScript, build, seis unitarias, sintaxis JS/SQL-test, 18 módulos y `git diff --check` pasaron. El cambio añade la 128.ª migración del repositorio, conservando las 127 anteriores.
 - PR #9 abierto contra `auditoria/codex-personal-planillas`; PR #7 y PR #8 siguen abiertos, separados y sin fusionar. No se tocó `main` ni se inició un módulo adicional.
 - Siguiente bloque: Ronda 2 — filtros, exportaciones, persistencia tras recarga y seguridad ADM/RLS.
+
+## Ronda 2 — Dashboard Gerencial: filtros, exportación, persistencia y ADM/RLS — 2026-12-08
+
+### Reproducción antes de corregir
+
+- Run de reproducción [48170634924](https://github.com/jeanpiercamposcruz-creator/consorciodeportivomadridtrujillo/actions/runs/48170634924), commit `55a609bfe1e53c7fed78ea4bde4c92a5040ff81a`, sobre el código previo del PR #9: **58 pasaron y 1 falló**. La regresión encontró cero opciones para elegir sede en Dashboard Gerencial; el filtro mensual/año y el gráfico anual/últimos 12 meses ya existían. Tampoco había botón ni tabla de exportación gerencial.
+- En la misma reproducción, la regresión SQL nueva pasó: Auth/RLS permitió lectura al ADM, no devolvió filas de personal a REC/ENT, rechazó sus llamadas RPC con SQLSTATE `42501` y confirmó que el devengo distribuido por sede conciliaba con el global. El script terminó su transacción con `ROLLBACK`.
+
+### Hallazgos y cambios por gravedad
+
+- **Media — faltaba filtro individual de sede y exportación gerencial.** Se agregó selector de sede con “Todas las sedes”, filtrado coherente de la tabla y del gráfico mensual, y copia para Excel del periodo y sede seleccionados. La fila Total global/filtrado suma importes por sede en céntimos para evitar residuos de coma flotante.
+- **Baja — los filtros visuales no sobreviven al reload.** Se comprueba que al volver a elegir el mismo periodo y “Todas las sedes”, la exportación y el total se mantienen. El filtro regresa a su valor inicial al recargar; los datos se vuelven a consultar y no se modifican.
+- **Sin hallazgo de seguridad ADM/RLS.** Playwright crea sesiones Auth independientes ADM, REC y ENT; ADM lee por REST y consulta `erp_dashboard_planillas`; REC/ENT reciben lista vacía por RLS, sus escrituras REST y RPC devuelven `42501`, y anon no accede al RPC. La prueba elimina el registro ADM temporal y verifica cero residuos.
+
+### Conciliación esperada frente al ERP
+
+| Concepto | Importe esperado | Importe ERP | Diferencia |
+|---|---:|---:|---:|
+| Planilla fija multisede, SED-LOCAL-A | `trunc(total_centavos × 60%)` | Dashboard `devengo_sedes` | S/ 0.00 |
+| Planilla fija multisede, SED-LOCAL-B | `total_centavos − SED-LOCAL-A` | Dashboard `devengo_sedes` | S/ 0.00 |
+| Global de planillas | SED-LOCAL-A + SED-LOCAL-B | `devengo` de RPC | S/ 0.00 |
+| Exportación de utilidad | suma por sede, por columna | total exportado | S/ 0.00 |
+
+- El oráculo usa sueldo sintético de S/ 1,000.00 prorrateado por días calendario del mes y reparto 60/40 en céntimos. El script SQL imprime los importes esperados y observados durante Actions; su `SAVEPOINT` se revierte. Playwright compara exportación por sede/global y repite el mismo periodo después de recargar.
+- Se añadieron una regresión Playwright de filtros/exportación/reload, otra de Auth/RLS/REST/RPC y el script SQL `tests/sql/dashboard-gerencial.mjs`. Se conservan las 128 migraciones auditadas, sin adiciones ni cambios; el runner efímero informó 129 filas en `schema_migrations` con baseline/fixtures, y ejecuta su limpieza automática.
+
+### Evidencia, riesgos y orden de integración
+
+- Run `48171657596` ejecutó 129 migraciones/fixtures efímeros, todas las regresiones SQL y build; la regresión SQL R2 pasó y mostró S/464.51/S/309.68 esperado y observado (total S/774.19). Playwright terminó 58 aprobadas y una fallida: Clipboard API conservó el TSV de Caja en Chromium. Se reemplazó la lectura ambiental del portapapeles por una captura determinista del texto que entrega el exportador; queda pendiente el run final.
+- La batería alojada `ERP Quality Checks` se mantiene omitida por aislamiento. No se usaron Docker local, QA alojado, producción ni datos financieros reales. Riesgo conocido: las comprobaciones automáticas de Vercel Preview han informado límite diario de despliegues; ello no sustituye el resultado de la integración efímera.
+- PR #7 y PR #8 siguen abiertos y separados. Orden de integración pendiente: **#7 → #8 → #9**. No fusionar hasta la revisión independiente de ChatGPT ni iniciar el noveno módulo.

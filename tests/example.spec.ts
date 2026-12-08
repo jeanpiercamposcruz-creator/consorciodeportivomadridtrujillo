@@ -1983,7 +1983,6 @@ test.describe('Pruebas funcionales del ERP Consorcio Deportivo', () => {
   });
 
   test('Dashboard gerencial filtra mes, sede/global y exporta cifras persistentes @dashboard-gerencial', async () => {
-    await page.context().grantPermissions(['clipboard-read', 'clipboard-write']);
     await page.getByText('Dashboard Gerencial', { exact: true }).first().click();
     await expect(page.getByRole('heading', { name: 'Balance de utilidad por sede', exact: true })).toBeVisible();
 
@@ -1995,7 +1994,19 @@ test.describe('Pruebas funcionales del ERP Consorcio Deportivo', () => {
       if (!api) throw new Error('No está habilitada la espera de planillas del Dashboard QA.');
       await api.esperarPlanillasQA();
     });
+    const capturarExportacion = async () => page.evaluate(() => {
+      const captura = { texto: '' };
+      Object.defineProperty(navigator, 'clipboard', {
+        configurable: true,
+        value: {
+          async write(items: ClipboardItem[]) { captura.texto = await (await items[0].getType('text/plain')).text(); },
+          async writeText(texto: string) { captura.texto = texto; },
+          async readText() { return captura.texto; },
+        },
+      });
+    });
     await esperarPlanillas();
+    await capturarExportacion();
     expect(await sede.locator('option').count()).toBeGreaterThanOrEqual(3);
     await anio.selectOption({ index: 0 });
     await mes.selectOption('10');
@@ -2037,6 +2048,7 @@ test.describe('Pruebas funcionales del ERP Consorcio Deportivo', () => {
     await page.locator('select[data-ch="setGMm"]').selectOption('10');
     await page.locator('select[data-ch="setGers"]').selectOption('*');
     await esperarPlanillas();
+    await capturarExportacion();
     const trasRecarga = await leerTsv();
     const filasRecarga = trasRecarga.split('\n').map((fila) => fila.split('\t'));
     expect(filasRecarga.slice(1).map((fila) => fila[1])).toEqual(filasGlobales.slice(1).map((fila) => fila[1]));
