@@ -105,7 +105,8 @@ BEGIN
   d:=jsonb_set(d,'{efectivo_egresos_transaccionales}',to_jsonb(egresos_pen));
   d:=jsonb_set(d,'{efectivo_egresos}',to_jsonb(egresos_pen+coalesce((d->>'efectivo_egresos_legacy')::numeric,0)));
   d:=jsonb_set(d,'{efectivo_recuperaciones}',to_jsonb(recuperaciones_pen));
-  d:=jsonb_set(d,'{planillas}',coalesce((SELECT jsonb_agg(x) FROM jsonb_array_elements(d->'planillas') x WHERE x->>'moneda'='PEN'),'[]'::jsonb));
+  d:=jsonb_set(d,'{planillas}',coalesce((SELECT jsonb_agg(x) FROM jsonb_array_elements(d->'planillas') x
+    WHERE x->>'moneda'='PEN' OR x->>'estado'='BORRADOR'),'[]'::jsonb));
   d:=jsonb_set(d,'{planillas}',coalesce((SELECT jsonb_agg(CASE WHEN EXISTS (SELECT 1 FROM private.planilla_ajustes a WHERE a.planilla_id=(x->>'id')::uuid AND a.tipo='ANULACION') THEN jsonb_set(jsonb_set(x,'{estado}',to_jsonb('ANULADA'::text)),'{saldo}',to_jsonb(0::numeric)) ELSE x END) FROM jsonb_array_elements(d->'planillas') x),'[]'::jsonb));
   d:=jsonb_set(d,'{movimientos}',coalesce((SELECT jsonb_agg(x) FROM jsonb_array_elements(d->'movimientos') x
     WHERE x->>'legacy'='true' OR EXISTS (SELECT 1 FROM private.planillas p WHERE p.id=(x->>'planilla_id')::uuid AND p.moneda='PEN')),'[]'::jsonb));
