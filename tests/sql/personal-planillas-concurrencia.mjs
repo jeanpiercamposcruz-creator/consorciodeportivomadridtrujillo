@@ -78,17 +78,16 @@ try {
   exigir(sobrepagos.filter((x) => x.ok).length === 1 && sobrepagos.filter((x) => !x.ok && x.code === 'PT409').length === 1,
     'Pagos concurrentes que superan juntos el saldo solo deben aceptar el primero.');
 
-  const pagoCruce = randomUUID();
-  await invoke(a, 'SELECT public.erp_pagar_planilla($1,$2,40,$3,\'SED-LOCAL-A\',$4) AS resultado', [planillas[0], pagoCruce, fecha, `CROSS-${pagoCruce}`]);
+  const pagoCruce = pagosIdempotentes[0].value.resultado.pago_id;
   const reverso = randomUUID();
   const cruce = await Promise.all([
     intento(a, 'SELECT public.erp_revertir_pago_planilla($1,$2,$3,$4,$5) AS resultado', [pagoCruce, reverso, fecha, 'Cruce concurrente', `REC-${reverso}`]),
-    intento(b, 'SELECT public.erp_pagar_planilla($1,$2,60,$3,\'SED-LOCAL-A\',$4) AS resultado', [planillas[0], randomUUID(), fecha, `PAY-${randomUUID()}`]),
+    intento(b, 'SELECT public.erp_pagar_planilla($1,$2,60,$3,\'SED-LOCAL-A\',$4) AS resultado', [planillas[1], randomUUID(), fecha, `PAY-${randomUUID()}`]),
   ]);
   exigir(cruce.every((x) => x.ok), 'Pago y reversión concurrentes deben serializarse sin saldo negativo ni error parcial.');
   const { rows: [saldo] } = await a.query(`SELECT p.total - coalesce(sum(pg.monto-coalesce(rv.monto,0)),0) AS saldo
     FROM private.planillas p LEFT JOIN private.planilla_pagos pg ON pg.planilla_id=p.id
-    LEFT JOIN private.planilla_pago_reversiones rv ON rv.pago_id=pg.id WHERE p.id=$1 GROUP BY p.id`, [planillas[0]]);
+    LEFT JOIN private.planilla_pago_reversiones rv ON rv.pago_id=pg.id WHERE p.id=$1 GROUP BY p.id`, [planillas[1]]);
   exigir(Number(saldo.saldo) === 40, 'El resultado concurrente pago/reversión debe conservar el saldo neto independiente de su orden.');
   console.log('Concurrencia real con dos ADM: emisión, reintentos, referencias duplicadas manual/transaccional, sobrepago y pago frente a reversión aprobados.');
 } finally {
