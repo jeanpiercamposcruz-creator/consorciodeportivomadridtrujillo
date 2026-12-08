@@ -54,6 +54,7 @@ try {
   // Las vigencias nuevas comienzan hoy o en una fecha futura. El registro
   // legado no recibe tarifa retroactiva ni se usa para completar parámetros.
   const { rows: [adm] } = await db.query("SELECT user_id FROM public.perfiles WHERE rol='ADM' ORDER BY user_id LIMIT 1");
+  const { rows: [rec] } = await db.query("SELECT user_id FROM public.perfiles WHERE rol='REC' ORDER BY user_id LIMIT 1");
   exigir(adm?.user_id, 'Se requiere ADM sintético para las RPC de vigencia tarifaria.');
   await db.query("SELECT set_config('request.jwt.claim.sub',$1,true)", [adm.user_id]);
   const nuevo = `SELECT public.erp_registrar_vigencia_tarifaria_personal($1,'POR_HORAS',$2,'PEN',25.50,NULL,NULL,NULL,NULL) AS id`;
@@ -204,7 +205,6 @@ try {
     'Las RPC tarifarias deben estar disponibles a autenticados y denegadas a anon.');
   exigir((await db.query("SELECT relrowsecurity FROM pg_class WHERE oid='private.personal_vigencias_tarifarias'::regclass")).rows[0].relrowsecurity,
     'La tabla privada debe tener RLS activa.');
-  const { rows: [rec] } = await db.query("SELECT user_id FROM public.perfiles WHERE rol='REC' ORDER BY user_id LIMIT 1");
   await db.query("SELECT set_config('request.jwt.claim.sub',$1,true)", [rec.user_id]);
   await debeRechazar(
     "SELECT public.erp_registrar_vigencia_tarifaria_personal($1,'POR_HORAS',$2,'PEN',25,NULL,NULL,NULL,NULL)", [`${key}-futuro`, finFuturo],
