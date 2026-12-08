@@ -5,17 +5,23 @@ const { Client } = createRequire(import.meta.url)('pg');
 const url = process.env.ERP_SQL_TEST_URL;
 if (!url) throw new Error('Falta ERP_SQL_TEST_URL para las pruebas de Personal y Planillas.');
 
+const fechaCivilLima = (fecha) => {
+  const partes = Object.fromEntries(new Intl.DateTimeFormat('en-US', {
+    timeZone: 'America/Lima', year: 'numeric', month: '2-digit', day: '2-digit',
+  }).formatToParts(fecha).map(({ type, value }) => [type, value]));
+  return `${partes.year}-${partes.month}-${partes.day}`;
+};
 const db = new Client({ connectionString: url });
 const key = `QA-PP-${randomUUID()}`;
-const hoy = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Lima' }).format(new Date());
+const hoy = fechaCivilLima(new Date());
 const ayer = new Date(`${hoy}T12:00:00-05:00`);
 ayer.setUTCDate(ayer.getUTCDate() - 1);
-const fechaAyer = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Lima' }).format(ayer);
+const fechaAyer = fechaCivilLima(ayer);
 const fechaFutura = new Date(`${hoy}T12:00:00-05:00`);
 fechaFutura.setUTCDate(fechaFutura.getUTCDate() + 14);
-const inicioFuturo = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Lima' }).format(fechaFutura);
+const inicioFuturo = fechaCivilLima(fechaFutura);
 fechaFutura.setUTCDate(fechaFutura.getUTCDate() + 30);
-const finFuturo = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Lima' }).format(fechaFutura);
+const finFuturo = fechaCivilLima(fechaFutura);
 const exigir = (ok, mensaje) => { if (!ok) throw new Error(mensaje); };
 
 async function debeRechazar(sql, args, descripcion, codigo = '23514') {

@@ -11,6 +11,12 @@ const codigoError = async (res: { json: () => Promise<unknown>; text: () => Prom
     ? String((body as { code: unknown }).code)
     : 'sin-SQLSTATE';
 };
+const fechaCivilLima = (fecha: Date) => {
+  const partes = Object.fromEntries(new Intl.DateTimeFormat('en-US', {
+    timeZone: 'America/Lima', year: 'numeric', month: '2-digit', day: '2-digit',
+  }).formatToParts(fecha).map(({ type, value }) => [type, value]));
+  return `${partes.year}-${partes.month}-${partes.day}`;
+};
 
 async function autenticar(request: APIRequestContext, email = process.env.ERP_USER!) {
   const res = await request.post(supabase + '/auth/v1/token?grant_type=password', {
@@ -135,7 +141,7 @@ test('Personal rechaza un snapshot desactualizado entre dos sesiones ADM', tag, 
 
 test('Vigencias tarifarias bloquean parámetros ausentes y restringen REST/RPC a ADM', tag, async ({ request }) => {
   const id = 'QA-PP-TARIFA-' + randomUUID();
-  const hoy = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Lima' }).format(new Date());
+  const hoy = fechaCivilLima(new Date());
   const headersAdm = await autenticar(request);
   const headersRec = await autenticar(request, 'rec@integracion.invalid');
   const path = rest + 'personal?id=eq.' + encodeURIComponent(id);
@@ -173,7 +179,7 @@ test('Borradores, cálculo y emisión de planilla exigen ADM por RPC', tag, asyn
   const headersRec = await autenticar(request, 'rec@integracion.invalid');
   const headersEnt = await autenticar(request, 'ent@integracion.invalid');
   const id = randomUUID();
-  const periodo = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Lima' }).format(new Date()).slice(0, 7) + '-01';
+  const periodo = fechaCivilLima(new Date()).slice(0, 7) + '-01';
   const operaciones = [
     ['erp_crear_borrador_planilla', { p_personal_id: 'QA-PP-NO-EXISTE', p_periodo: periodo, p_parametros: {} }],
     ['erp_actualizar_borrador_planilla', { p_planilla_id: id, p_parametros: {} }],
