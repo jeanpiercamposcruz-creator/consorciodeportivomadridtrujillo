@@ -155,6 +155,10 @@ try {
     'SELECT public.erp_pagar_planilla($1,$2,$3,$4,$5,$6) AS resultado',
     [borrador.id, pago1, 10, fechaPago, 'SED-LOCAL-A', `QA ${pago1}`]);
   exigir(pagoParcial.rows[0].resultado.saldo === 15.5, 'El primer pago parcial debe reducir el saldo sin completar la planilla.');
+  await debeRechazar(`INSERT INTO public.caja_movimientos(id,fecha,sede_id,tipo,concepto,detalle,monto,origen)
+    VALUES($1,$2,'SED-LOCAL-A','E','Planilla de entrenadores',$3,1,'manual')`,
+    [randomUUID(), fechaPago, `qa ${pago1}`],
+    'Un pago transaccional previo debe impedir el alta manual con la misma referencia normalizada', 'PT409');
   const reintentoPago = await db.query(
     'SELECT public.erp_pagar_planilla($1,$2,$3,$4,$5,$6) AS resultado',
     [borrador.id, pago1, 10, fechaPago, 'SED-LOCAL-A', `QA ${pago1}`]);
@@ -196,6 +200,9 @@ try {
   const recuperacionPago1 = randomUUID();
   await db.query('SELECT public.erp_revertir_pago_planilla($1,$2,$3,$4,$5)',
     [pago1, recuperacionPago1, fechaPago, 'Recuperación del primer tramo', `REC-${recuperacionPago1}`]);
+  await debeRechazar('SELECT public.erp_anular_planilla($1,$2::date,$3)',
+    [borrador.id, fechaAyer, 'Fecha anterior a la recuperación efectiva'],
+    'La fecha contable no puede preceder la recuperación efectiva del último pago');
   const anulacion = await db.query('SELECT public.erp_anular_planilla($1,$2::date,$3) AS resultado',
     [borrador.id, fechaPago, 'Anulación compensatoria QA']);
   exigir(Number(anulacion.rows[0].resultado.monto) === -25.5
@@ -213,10 +220,44 @@ try {
     && Number(reporte.saldo_actual) === 0 && Number(reporte.saldo_al_cierre) === 0 && reporte.formalizado === true
     && reporte.ajustes.some((x) => x.planilla_id === borrador.id && Number(x.monto) === -25.5),
     'El resumen distingue ajuste por fecha contable, saldo al cierre y saldo actual.');
+  await debeRechazar('SELECT public.erp_anular_planilla($1,$2::date,$3)',
+    [borrador.id, fechaPago, 'Reintento de anulación'],
+    'El reintento de anulación debe ser rechazado sin crear otro ajuste', 'PT409');
   exigir(reporte.movimientos.some((x) => x.pago_id === pago1 && x.tipo === 'E')
     && reporte.movimientos.some((x) => x.pago_id === pago2 && x.tipo === 'E')
     && reporte.movimientos.some((x) => x.tipo === 'I' && x.planilla_id === borrador.id),
     'El detalle del Dashboard debe conservar vínculos a los tramos y sus recuperaciones de Caja.');
+
+  // Planilla emitida previa al mes consultado: debe entrar en el saldo
+  // acumulado de cierre y actual, nunca en el saldo del servicio del mes.
+  const previo = await db.query('SELECT public.erp_emitir_planilla($1) AS resultado', [mixto]);
+  exigir(previo.rows[0].resultado.estado === 'EMITIDA', 'El caso de saldo acumulado debe emitir una planilla sintética adicional.');
+  const inicioMesAnterior = new Date(`${inicioMes}T00:00:00Z`);
+  inicioMesAnterior.setUTCMonth(inicioMesAnterior.getUTCMonth() - 1);
+  const servicioAnterior = inicioMesAnterior.toISOString().slice(0, 10);
+  await db.query('ALTER TABLE private.planillas DISABLE TRIGGER planillas_inmutables');
+  await db.query('UPDATE private.planillas SET periodo=$2::date WHERE id=$1', [mixto, servicioAnterior]);
+  await db.query('ALTER TABLE private.planillas ENABLE TRIGGER planillas_inmutables');
+  const corteAcumulado = (await db.query('SELECT public.erp_dashboard_planillas($1::date) AS datos', [inicioMes])).rows[0].datos;
+  exigir(Number(corteAcumulado.saldo_periodo) === 0
+    && Number(corteAcumulado.saldo_al_cierre) === Number(previo.rows[0].resultado.total)
+    && Number(corteAcumulado.saldo_actual) === Number(previo.rows[0].resultado.total),
+    'El saldo del servicio debe excluir meses previos y el cierre acumulado/actual debe arrastrar su obligación pendiente.');
+
+  const ceroId = `${key}-cero`;
+  await db.query(`INSERT INTO public.personal(id,nombres,dni,rol,activo,tipo_contrato,fecha_inicio,precio_hora,sueldo_fijo,jornada)
+    VALUES($1,'QA planilla cero',$2,'ENT',1,'Por horas',$3,20,0,'Por horas')`,
+  [ceroId, String(93000000 + Math.floor(Math.random() * 69999)), hoy]);
+  await db.query("SELECT public.erp_registrar_vigencia_tarifaria_personal($1,'POR_HORAS',$2,'PEN',20,NULL,NULL,NULL,NULL)", [ceroId, hoy]);
+  const borradorCero = (await db.query('SELECT public.erp_crear_borrador_planilla($1,$2::date,$3::jsonb) AS id',
+    [ceroId, inicioMes, '{}'])).rows[0].id;
+  const emisionCero = (await db.query('SELECT public.erp_emitir_planilla($1) AS resultado', [borradorCero])).rows[0].resultado;
+  exigir(Number(emisionCero.total) === 0, 'El caso sin asistencias debe emitir una planilla de importe cero.');
+  const anulacionCero = (await db.query('SELECT public.erp_anular_planilla($1,$2::date,$3) AS resultado',
+    [borradorCero, fechaPago, 'Anulación de planilla cero'])).rows[0].resultado;
+  exigir(Number(anulacionCero.monto) === 0
+    && (await db.query('SELECT count(*)::int AS n FROM private.planilla_ajustes WHERE planilla_id=$1', [borradorCero])).rows[0].n === 1,
+    'La planilla de importe cero debe anularse mediante un único ajuste de cero.');
   await debeRechazar('SELECT public.erp_dashboard_planillas($1::date)', [`${inicioMes.slice(0, 7)}-02`],
     'La consulta de Dashboard exige un primer día de mes', '23514');
   const permisosDashboard = (await db.query(`SELECT

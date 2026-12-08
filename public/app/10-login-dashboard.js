@@ -133,7 +133,7 @@ function cargarPlanillasUtilidad(meses) {
       });
       const data = await r.json();
       PLANILLA_UTILIDAD[mes] = r.ok && Number.isFinite(+data.devengo)
-        ? { devengo: +data.devengo, formalizado: data.formalizado === true } : null;
+        ? { devengo: +data.devengo, entrenadoresFormalizados: new Set(data.entrenadores_formalizados || []) } : null;
     } catch { PLANILLA_UTILIDAD[mes] = null; }
     finally { PLANILLA_UTILIDAD_PENDIENTE.delete(mes); }
   })).then(() => { if ($("#ch")) rc(); });
@@ -155,8 +155,8 @@ const alquilerMes = (mes) => {
     return total + (contrato ? (+contrato.monto || 0) : 0);
   }, 0);
 };
-const estimacionPlanillaActual = (mes) => S.asis
-  .filter((x) => x.t === "P" && x.ok && x.f.startsWith(mes) && x.f <= today())
+const estimacionPlanillaActual = (mes, formalizados = new Set()) => S.asis
+  .filter((x) => x.t === "P" && x.ok && x.f.startsWith(mes) && x.f <= today() && !formalizados.has(x.ref))
   .reduce((t, x) => {
     const h = S.hor.find((h) => h.id === x.h), p = S.personal.find((p) => p.id === x.ref);
     return h && p ? t + hrs(h) * p.precio : t;
@@ -170,10 +170,12 @@ const uMes = (m) => {
       .reduce((t, x) => t + x.m, 0),
     // Una venta anulada no debe seguir restando su costo de confección a la utilidad.
     kc = S.kits.filter((k) => k.est !== "Anulada" && k.f.startsWith(m)).reduce((t, k) => t + k.c, 0),
-    // Los meses formalizados usan importes congelados y ajustes; los anteriores
-    // conservan su estimación legacy basada en asistencias.
+    // Combina el devengo congelado de entrenadores formalizados con la
+    // estimación legacy de los demás, sin que una vigencia suprima sus horas.
     pl = U?.rol === "ADM"
-      ? (PLANILLA_UTILIDAD[m]?.formalizado ? PLANILLA_UTILIDAD[m].devengo : estimacionPlanillaActual(m))
+      ? (PLANILLA_UTILIDAD[m]
+        ? PLANILLA_UTILIDAD[m].devengo + estimacionPlanillaActual(m, PLANILLA_UTILIDAD[m].entrenadoresFormalizados)
+        : estimacionPlanillaActual(m))
       : 0,
     al = alquilerMes(m);
   return { ing, u: ing - eg - kc - pl - al };

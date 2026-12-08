@@ -60,6 +60,18 @@ try {
   exigir(pagoConRef.filter((x) => x.ok).length === 1 && pagoConRef.filter((x) => !x.ok && x.code === 'PT409').length === 1,
     'Dos UUID distintos no pueden registrar concurrentemente el mismo desembolso.');
 
+  const referenciaCruzada = `MIXED-${randomUUID()}`;
+  const pagoCruzado = randomUUID();
+  const transaccional = intento(a, 'SELECT public.erp_pagar_planilla($1,$2,10,$3,\'SED-LOCAL-A\',$4) AS resultado',
+    [planillas[0], pagoCruzado, fecha, referenciaCruzada]);
+  const manual = intento(b, `INSERT INTO public.caja_movimientos(id,fecha,sede_id,tipo,concepto,detalle,monto,origen)
+    VALUES($1,$2,'SED-LOCAL-A','E','Planilla de entrenadores',$3,10,'manual')`,
+    [randomUUID(), fecha, referenciaCruzada]);
+  const disputa = await Promise.all([transaccional, manual]);
+  exigir(disputa.filter((x) => x.ok).length === 1 && disputa.filter((x) => !x.ok && x.code === 'PT409').length === 1,
+    'Una carrera manual/transaccional con la misma referencia debe aceptar exactamente una ruta.');
+  if (disputa[0].ok) ids.push(planillas[0]);
+
   const sobrepagos = await Promise.all([a, b].map((db) => intento(db,
     'SELECT public.erp_pagar_planilla($1,$2,60,$3,\'SED-LOCAL-A\',$4) AS resultado',
     [planillas[3], randomUUID(), fecha, `OVER-${randomUUID()}`])));
@@ -78,17 +90,20 @@ try {
     FROM private.planillas p LEFT JOIN private.planilla_pagos pg ON pg.planilla_id=p.id
     LEFT JOIN private.planilla_pago_reversiones rv ON rv.pago_id=pg.id WHERE p.id=$1 GROUP BY p.id`, [planillas[0]]);
   exigir(Number(saldo.saldo) === 40, 'El resultado concurrente pago/reversión debe conservar el saldo neto independiente de su orden.');
-  console.log('Concurrencia real con dos ADM: emisión única, reintento idempotente, referencia duplicada, sobrepago y pago frente a reversión aprobados.');
+  console.log('Concurrencia real con dos ADM: emisión, reintentos, referencias duplicadas manual/transaccional, sobrepago y pago frente a reversión aprobados.');
 } finally {
   await a.query('BEGIN');
   const cajaRows = await a.query(`SELECT caja_movimiento_id AS id FROM private.planilla_pagos WHERE planilla_id=ANY($1::uuid[])
     UNION SELECT caja_movimiento_id AS id FROM private.planilla_pago_reversiones WHERE pago_id IN
       (SELECT id FROM private.planilla_pagos WHERE planilla_id=ANY($1::uuid[]))`, [ids]);
+  const manualRows = await a.query(`SELECT id FROM public.caja_movimientos WHERE concepto='Planilla de entrenadores'
+    AND coalesce(origen,'manual')='manual' AND detalle LIKE 'MIXED-%'
+    AND fecha >= $1::date`, [inicio]);
   await a.query('ALTER TABLE private.planilla_lineas DISABLE TRIGGER planilla_lineas_inmutables');
   await a.query('ALTER TABLE private.planillas DISABLE TRIGGER planillas_inmutables');
   await a.query('DELETE FROM private.planilla_pago_reversiones WHERE pago_id IN (SELECT id FROM private.planilla_pagos WHERE planilla_id=ANY($1::uuid[]))', [ids]);
   await a.query('DELETE FROM private.planilla_pagos WHERE planilla_id=ANY($1::uuid[])', [ids]);
-  await a.query('DELETE FROM public.caja_movimientos WHERE id=ANY($1::text[])', [cajaRows.rows.map((x) => x.id)]);
+  await a.query('DELETE FROM public.caja_movimientos WHERE id=ANY($1::text[]) OR id=ANY($2::text[])', [cajaRows.rows.map((x) => x.id), manualRows.rows.map((x) => x.id)]);
   await a.query('DELETE FROM private.planilla_lineas WHERE planilla_id=ANY($1::uuid[])', [ids]);
   await a.query('DELETE FROM private.planillas WHERE id=ANY($1::uuid[])', [ids]);
   await a.query('ALTER TABLE private.planillas ENABLE TRIGGER planillas_inmutables');
