@@ -197,8 +197,12 @@ const XL = {
     ];
   },
 };
+const datosExportacion = (k) => {
+  const datos = XL[k]();
+  return k === "ger" ? [datos[0], datos.slice(1)] : datos;
+};
 function cp(k) {
-  const [h, r0] = XL[k](),
+  const [h, r0] = datosExportacion(k),
     r = r0.map((x) => x.map((c) => (typeof c === "string" && /^[=+\-@]/.test(c) ? "'" + c : c))),
     t = [h, ...r]
       .map((x) => x.map((c) => String(c ?? "").replace(/[\t\r\n]+/g, " ")).join("\t"))
@@ -224,7 +228,7 @@ function cp(k) {
   }
 }
 function urlTsv(k) {
-  const [h, r0] = XL[k](),
+  const [h, r0] = datosExportacion(k),
     r = r0.map((x) => x.map((c) => (typeof c === "string" && /^[=+\-@]/.test(c) ? "'" + c : c))),
     texto = [h, ...r]
       .map((x) => x.map((c) => String(c ?? "").replace(/[\t\r\n]+/g, " ")).join("\t"))
