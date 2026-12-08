@@ -56,7 +56,11 @@ SET search_path = pg_catalog, private
 AS $function$
 DECLARE v_planilla_id uuid;
 BEGIN
-  v_planilla_id := CASE WHEN TG_TABLE_NAME = 'planillas' THEN OLD.id ELSE OLD.planilla_id END;
+  IF TG_TABLE_NAME = 'planillas' THEN
+    v_planilla_id := OLD.id;
+  ELSE
+    v_planilla_id := OLD.planilla_id;
+  END IF;
   IF EXISTS (SELECT 1 FROM private.planillas p WHERE p.id = v_planilla_id AND p.estado = 'EMITIDA') THEN
     RAISE EXCEPTION USING ERRCODE = '55000', MESSAGE = 'Una planilla emitida y sus líneas son inmutables.';
   END IF;
