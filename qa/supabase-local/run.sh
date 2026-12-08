@@ -64,8 +64,13 @@ NODE
 )
 mapfile -t user_ids <<< "$user_ids"
 docker exec -i "supabase_db_$project" psql -U postgres -d postgres -v ON_ERROR_STOP=1 \
-  -v adm="${user_ids[0]}" -v adm2="${user_ids[1]}" <<'SQL'
+  -v adm="${user_ids[0]}" -v adm2="${user_ids[1]}" -v rec="${user_ids[2]}" -v ent="${user_ids[3]}" <<'SQL'
 INSERT INTO public.perfiles (user_id, rol) VALUES (:'adm'::uuid, 'ADM'), (:'adm2'::uuid, 'ADM');
+-- Las identidades no administrativas son perfiles históricos sintéticos del
+-- PostgreSQL efímero. Solo este fixture omite el guard que bloquea altas reales.
+ALTER TABLE public.perfiles DISABLE TRIGGER trg_perfiles_solo_admin;
+INSERT INTO public.perfiles (user_id, rol) VALUES (:'rec'::uuid, 'REC'), (:'ent'::uuid, 'ENT');
+ALTER TABLE public.perfiles ENABLE TRIGGER trg_perfiles_solo_admin;
 SELECT count(*) AS migraciones_aplicadas FROM supabase_migrations.schema_migrations;
 SQL
 
