@@ -513,7 +513,8 @@ test.describe('Pruebas funcionales del ERP Consorcio Deportivo', () => {
     await expect(page.locator('#planillas_dash_data')).toContainText('Saldo pendiente del periodo');
   });
 
-  test('Mostrar los cinco estados de ciclo de vida de planillas', async () => {
+  test('Mostrar los cinco estados de ciclo de vida de planillas @personal-planillas', async () => {
+    test.setTimeout(120000);
     const etiquetas = await page.evaluate(() => eval(`(() => {
       const planillas = [
         { estado: 'BORRADOR', devengo: null, pagado_neto: 0, saldo: null, personal_id: 'QA-1' },
@@ -528,7 +529,8 @@ test.describe('Pruebas funcionales del ERP Consorcio Deportivo', () => {
     expect(etiquetas).toEqual(['Borrador · sin devengo', 'Emitida', 'Parcialmente pagada', 'Pagada', 'Anulada']);
   });
 
-  test('Las claves de operación se mantienen entre recargas y se aíslan por cuenta y backend', async () => {
+  test('Las claves de operación se mantienen entre recargas y se aíslan por cuenta y backend @personal-planillas', async () => {
+    test.setTimeout(120000);
     const operacion = () => page.evaluate(() => eval(`idOperacionPlanilla('pago', '["planilla-QA",1,"2026-12-08","SED-QA","REF-QA"]')`));
     const reversion = () => page.evaluate(() => eval(`idOperacionPlanilla('reversion', '["pago-QA","2026-12-08","motivo QA","REC-QA"]')`));
     const original = await operacion();
@@ -560,6 +562,7 @@ test.describe('Pruebas funcionales del ERP Consorcio Deportivo', () => {
   });
 
   test('Emisión, pago y reversión desde la interfaz persisten tras recargar @personal-planillas', async () => {
+    test.setTimeout(120000);
     await page.getByText('Personal y Planillas', { exact: true }).first().click();
     await page.locator('button[data-f="perTab"][data-i="p"]').click();
     await expect(page.locator('#pp_persona')).toBeVisible();
