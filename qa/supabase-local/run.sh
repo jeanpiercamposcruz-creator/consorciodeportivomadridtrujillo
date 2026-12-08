@@ -113,6 +113,12 @@ ERP_SQL_TEST_URL=postgresql://postgres:postgres@127.0.0.1:54322/postgres \
 echo "SQL regresión: personal-planillas"
 ERP_SQL_TEST_URL=postgresql://postgres:postgres@127.0.0.1:54322/postgres \
   NODE_PATH="$stack/sql-deps/node_modules" node "$root/tests/sql/personal-planillas.mjs"
+echo "SQL concurrencia: personal"
+ERP_SQL_TEST_URL=postgresql://postgres:postgres@127.0.0.1:54322/postgres \
+  NODE_PATH="$stack/sql-deps/node_modules" node "$root/tests/sql/personal-concurrencia.mjs"
+echo "SQL integridad histórica: personal"
+ERP_SQL_TEST_URL=postgresql://postgres:postgres@127.0.0.1:54322/postgres \
+  NODE_PATH="$stack/sql-deps/node_modules" node "$root/tests/sql/personal-historico.mjs"
 
 cd "$root"
 echo "Build Next.js"

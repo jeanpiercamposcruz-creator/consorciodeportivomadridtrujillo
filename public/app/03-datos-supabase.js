@@ -293,6 +293,7 @@ const TB = [
       sf: "sueldo_fijo",
       jor: "jornada",
       mv: "permite_varias_sedes",
+      version: "version",
     }),
     read: async () => {
       if (U?.rol === "ADM") return all("personal");
@@ -622,7 +623,21 @@ async function flush() {
   await r.text().catch(() => "");
 
   // Solo se actualiza el snapshot local después de confirmar el lote completo.
-  for (const [t, ins, upd, m] of W) SN[t.n] = m;
+  for (const [t, ins, upd, m] of W) {
+    if (t.n === "personal") {
+      for (const x of ins) {
+        const persona = S.personal.find((p) => p.id === x.id);
+        if (persona) persona.version = 1;
+      }
+      for (const x of upd) {
+        const persona = S.personal.find((p) => p.id === x.id);
+        if (persona) persona.version = Number(x.version) + 1;
+      }
+      SN[t.n] = new Map(t.rows().map((r) => [r.id, JSON.stringify(r)]));
+    } else {
+      SN[t.n] = m;
+    }
+  }
 }
 let SAVE_OK = true; // resultado del último guardado (lo consultan recibos y borrado de pre-registros)
 let SAVE_ERROR = "";
@@ -644,7 +659,7 @@ function save(mensajeExito = "") {
         }
         console.error(e);
         const duplicado = e === "dup" || String(e).startsWith("dup:");
-        const conflicto = /PT409|40001|La matrícula fue modificada en otra sesión/.test(String(e));
+        const conflicto = /PT409|40001|La matrícula fue modificada en otra sesión|El registro de personal cambió en otra sesión/.test(String(e));
         const cruceHorario = /La categoría ya tiene un horario que se superpone/.test(String(e));
         const poolUnavailable = /PGRST003|PGRST002/.test(String(e));
         toast(
@@ -653,7 +668,9 @@ function save(mensajeExito = "") {
             : cruceHorario
               ? "Otro equipo guardó un horario que se cruza para esa categoría, sede y día. Se recargaron los datos."
             : conflicto
-              ? "La matrícula cambió en otra sesión. Se recargaron los datos; revisa los importes y vuelve a intentarlo."
+              ? /personal cambió en otra sesión/.test(String(e))
+                ? "El registro de personal cambió en otra sesión. Se recargaron los datos; revisa y vuelve a intentarlo."
+                : "La matrícula cambió en otra sesión. Se recargaron los datos; revisa los importes y vuelve a intentarlo."
               : poolUnavailable
                 ? "Supabase no pudo obtener una conexión. El guardado no se confirmó; conserva los cambios en pantalla y reintenta cuando el servicio se recupere."
                 : "No se pudo guardar: revisa la conexión o tus permisos",
