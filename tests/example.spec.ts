@@ -1726,8 +1726,9 @@ test.describe('Pruebas funcionales del ERP Consorcio Deportivo', () => {
       expect(Number(verificado.database.caja[0].monto)).toBe(75);
       expect(verificado.restored.kit?.t).toBe('L');
 
-      page.once('dialog', (dialog) => dialog.accept());
+      const confirmacionAnulacion = page.waitForEvent('dialog').then((dialog) => dialog.accept());
       await page.locator('button[data-f="delKit"][data-i="' + id + '"]').click();
+      await confirmacionAnulacion;
       await expect(page.locator('#toast')).toContainText('Venta anulada y reversión registrada en Caja');
       verificado = await page.evaluate(async (idPrueba) => {
         const api = (window as unknown as { __ERP_QA_PERSISTENCIA__?: HerramientaKit }).__ERP_QA_PERSISTENCIA__;
@@ -1767,8 +1768,9 @@ test.describe('Pruebas funcionales del ERP Consorcio Deportivo', () => {
       const responseRpc = page.waitForResponse((response) =>
         response.url().includes('/rest/v1/rpc/erp_persistir_lote') && response.request().method() === 'POST'
       );
-      page.once('dialog', (dialog) => dialog.accept());
+      const confirmacionAnulacion = page.waitForEvent('dialog').then((dialog) => dialog.accept());
       await anular.click();
+      await confirmacionAnulacion;
       const rpc = await responseRpc;
       expect(rpc.ok()).toBeTruthy();
       const payload = rpc.request().postDataJSON() as { p_payload?: Array<{ name: string; update?: Array<{ id?: string; estado?: string }> }> };
