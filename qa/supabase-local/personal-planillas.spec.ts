@@ -104,9 +104,10 @@ test('Personal rechaza un snapshot desactualizado entre dos sesiones ADM', tag, 
     const restSinVersion = await request.patch(path, { headers: headersA, data: { precio_hora: 25 } });
     expect([400, 409]).toContain(restSinVersion.status());
     expect(await codigoError(restSinVersion)).toBe('PT409');
+    const sinVersion = Object.fromEntries(Object.entries(snapshotA[0]).filter(([key]) => key !== 'version'));
     const rpcSinVersion = await request.post(rest + 'rpc/erp_persistir_lote', {
       headers: headersA,
-      data: { p_payload: [{ name: 'personal', insert: [], update: [{ id, precio_hora: 26 }], delete: [] }] },
+      data: { p_payload: [{ name: 'personal', insert: [], update: [{ ...sinVersion, precio_hora: 26 }], delete: [] }] },
     });
     expect([400, 409]).toContain(rpcSinVersion.status());
     expect(await codigoError(rpcSinVersion)).toBe('PT409');
@@ -166,26 +167,33 @@ test('Una edición hecha durante el guardado sigue pendiente y se persiste despu
 
   try {
     await page.goto(process.env.ERP_URL!, { waitUntil: 'domcontentloaded' });
+    console.log('UI carrera personal: formulario de login abierto');
     await page.locator('#lu').fill(process.env.ERP_USER!);
     await page.locator('#lp').fill(process.env.ERP_PASSWORD!);
     await page.getByRole('button', { name: /Iniciar sesión/i }).click();
+    console.log('UI carrera personal: login enviado');
     await page.getByRole('button', { name: 'Personal y Planillas', exact: true }).click();
     const row = page.getByRole('row').filter({ hasText: id });
     await expect(row).toBeVisible();
     await row.getByRole('button', { name: 'Modificar', exact: true }).click();
+    console.log('UI carrera personal: registro editado');
 
     await page.locator('#p_t').fill('999888777');
     await page.getByRole('button', { name: 'Guardar cambios', exact: true }).click();
     await primeraIniciada;
+    console.log('UI carrera personal: primer RPC detenido');
     await page.locator('#p_n').fill('QA Edición Durante Guardado');
     await page.getByRole('button', { name: 'Guardar cambios', exact: true }).click();
+    console.log('UI carrera personal: segunda edición en cola');
     await expect(page.locator('#toast')).not.toHaveText('Personal actualizado');
 
     liberarPrimera();
     await segundaIniciada;
+    console.log('UI carrera personal: segundo RPC detenido');
     await expect(page.locator('#toast')).not.toHaveText('Personal actualizado');
     liberarSegunda();
     await expect(page.locator('#toast')).toHaveText('Personal actualizado');
+    console.log('UI carrera personal: ambos guardados confirmados');
     await expect.poll(async () => {
       const response = await request.get(personPath + '&select=nombres,telefono,version', { headers });
       expect(response.status()).toBe(200);
