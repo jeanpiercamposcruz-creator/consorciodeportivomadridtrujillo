@@ -133,10 +133,14 @@ function cargarPlanillasUtilidad(meses) {
       });
       const data = await r.json();
       PLANILLA_UTILIDAD[mes] = r.ok && Number.isFinite(+data.devengo)
-        ? { devengo: +data.devengo, asistenciasFormalizadas: new Set(data.asistencias_formalizadas || []) } : null;
+        ? { devengo: +data.devengo, asistenciasFormalizadas: new Set(data.asistencias_formalizadas || []),
+          devengoSedes: new Map((data.devengo_sedes || []).map((x) => [x.sede_id, +x.monto || 0])) } : null;
     } catch { PLANILLA_UTILIDAD[mes] = null; }
     finally { PLANILLA_UTILIDAD_PENDIENTE.delete(mes); }
-  })).then(() => { if ($("#ch")) rc(); });
+  })).then(() => {
+    if ($("#ch")) rc();
+    if (V === "ger") R();
+  });
 }
 /* Usa los periodos contractuales para reconstruir alquileres históricos.
    Si una sede nunca tuvo contratos registrados, conserva su costo legado. */

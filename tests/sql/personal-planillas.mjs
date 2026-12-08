@@ -154,6 +154,17 @@ try {
     && calcFijo.lineas[0].monto === fijoACentimos / 100
     && calcFijo.lineas[1].monto === (totalFijoCentimos - fijoACentimos) / 100,
     'El sueldo fijo debe prorratear por días calendario y repartir multisede 60/40 en céntimos con residuo estable.');
+  const emisionFija = (await db.query('SELECT public.erp_emitir_planilla($1) AS resultado', [fijo])).rows[0].resultado;
+  exigir(emisionFija.estado === 'EMITIDA', 'La planilla fija sintética debe emitirse para probar su asignación contable por sede.');
+  const asistenciaTrasEmision = `${key}-fijo-posterior`;
+  await db.query(`INSERT INTO public.asistencias(id,fecha,tipo,personal_id,horario_id,asistio)
+    VALUES($1,$2,'P',$3,$4,true)`, [asistenciaTrasEmision, hoy, fijoId, horarioEspecial]);
+  const dashboardFijo = (await db.query('SELECT public.erp_dashboard_planillas($1::date) AS datos', [inicioMes])).rows[0].datos;
+  const devengosFijosPorSede = Object.fromEntries((dashboardFijo.devengo_sedes || []).map((x) => [x.sede_id, Number(x.monto)]));
+  exigir((dashboardFijo.asistencias_formalizadas || []).includes(asistenciaTrasEmision)
+    && devengosFijosPorSede['SED-LOCAL-A'] === fijoACentimos / 100
+    && devengosFijosPorSede['SED-LOCAL-B'] === (totalFijoCentimos - fijoACentimos) / 100,
+    'El Dashboard atribuye el sueldo fijo emitido a sus sedes una sola vez y no reestima asistencias registradas después de emitirlo.');
   const paramsMixto = { prorratear_dias_calendario: true,
     asignaciones: [{ sede_id: 'SED-LOCAL-A', porcentaje: 100 }],
     minutos_variables: [{ asistencia_id: asistenciaMixta, minutos: 480 }] };

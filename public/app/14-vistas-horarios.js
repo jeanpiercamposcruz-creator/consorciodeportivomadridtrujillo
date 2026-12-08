@@ -1333,13 +1333,18 @@ function gerRow(s, ym) {
       .filter((x) => x.t === "E" && !gastoCalculadoCaja(x.c))
       .reduce((t, x) => t + x.m, 0),
     kc = S.kits.filter((k) => k.est !== "Anulada" && k.sede === s.id && k.f.startsWith(ym)).reduce((t, k) => t + k.c, 0),
-    pl = S.asis
-      .filter((x) => x.t === "P" && x.ok && x.f.startsWith(ym) && x.f <= today())
+    datosPlanilla = U?.rol === "ADM" ? PLANILLA_UTILIDAD[ym] : null,
+    plEstimado = U?.rol === "ADM" ? S.asis
+      .filter((x) => x.t === "P" && x.ok && x.f.startsWith(ym) && x.f <= today()
+        && !datosPlanilla?.asistenciasFormalizadas.has(x._id))
       .reduce((t, x) => {
         const h = S.hor.find((h) => h.id === x.h);
         const p = S.personal.find((p) => p.id === x.ref);
         return h && p && h.sede === s.id ? t + hrs(h) * p.precio : t;
-      }, 0);
+      }, 0) : 0,
+    pl = datosPlanilla
+      ? (datosPlanilla.devengoSedes.get(s.id) || 0) + plEstimado
+      : plEstimado;
   const al = costoSedeEnMes(s, ym);
   return { s, ing, eg, kc, pl, al, u: ing - eg - kc - pl - al };
 }
@@ -1438,6 +1443,7 @@ VW.ger = () => {
     nets = ms.map((m) => gerNet(m, ini)),
     mats = ms.map((m) => S.alu.filter((a) => (a.fecha || "").startsWith(m)).length),
     aviso = `Datos de ${MFULL[+mm - 1].toLowerCase()} parciales: fin de mes en progreso`;
+  cargarPlanillasUtilidad([...new Set([GM, ...ms])]);
   return `<div class=card><div class="row u-m-0">${fl("Mes a analizar", `<select data-ch=setGMm>${o(MFULL.map((n, i) => [String(i + 1).padStart(2, "0"), n]), mm)}</select>`)}${fl("Año", `<select data-ch=setGMy>${o(yrs.map((n) => [String(n), String(n)]), yy)}</select>`)}<p class=mu>Utilidad neta = Ingresos − Alquileres − Planilla − Costo de kits − Otros egresos</p></div></div><div class=card><h3>Balance de utilidad por sede</h3>${tbl(
     ["Sede", "Ingresos", "Alquiler", "Planilla", "Costo kits", "Otros egresos", "Utilidad neta", "Rendimiento"],
     rows.map(
