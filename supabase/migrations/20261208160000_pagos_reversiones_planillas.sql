@@ -12,7 +12,7 @@ CREATE TABLE private.planilla_pagos (
   solicitud jsonb NOT NULL,
   caja_movimiento_id text NOT NULL UNIQUE REFERENCES public.caja_movimientos(id) ON DELETE RESTRICT DEFERRABLE INITIALLY DEFERRED,
   creado_por uuid NOT NULL DEFAULT auth.uid(),
-  creado_en timestamptz NOT NULL DEFAULT now(),
+  creado_en timestamptz NOT NULL DEFAULT now()
 );
 CREATE INDEX planilla_pagos_planilla_idx ON private.planilla_pagos(planilla_id);
 
@@ -25,7 +25,7 @@ CREATE TABLE private.planilla_pago_reversiones (
   solicitud jsonb NOT NULL,
   caja_movimiento_id text NOT NULL UNIQUE REFERENCES public.caja_movimientos(id) ON DELETE RESTRICT DEFERRABLE INITIALLY DEFERRED,
   creado_por uuid NOT NULL DEFAULT auth.uid(),
-  creado_en timestamptz NOT NULL DEFAULT now(),
+  creado_en timestamptz NOT NULL DEFAULT now()
 );
 
 ALTER TABLE private.planilla_pagos ENABLE ROW LEVEL SECURITY;
