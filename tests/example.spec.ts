@@ -1990,9 +1990,16 @@ test.describe('Pruebas funcionales del ERP Consorcio Deportivo', () => {
     const mes = page.locator('select[data-ch="setGMm"]');
     const anio = page.locator('select[data-ch="setGMy"]');
     const sede = page.locator('select[data-ch="setGers"]');
+    const esperarPlanillas = async () => page.evaluate(async () => {
+      const api = (window as unknown as { __ERP_QA_GERENCIAL__?: { esperarPlanillasQA: () => Promise<void> } }).__ERP_QA_GERENCIAL__;
+      if (!api) throw new Error('No está habilitada la espera de planillas del Dashboard QA.');
+      await api.esperarPlanillasQA();
+    });
+    await esperarPlanillas();
     expect(await sede.locator('option').count()).toBeGreaterThanOrEqual(3);
     await anio.selectOption({ index: 0 });
     await mes.selectOption('10');
+    await esperarPlanillas();
     await expect(sede).toHaveValue('*');
     const anioSeleccionado = await anio.inputValue();
 
@@ -2009,6 +2016,10 @@ test.describe('Pruebas funcionales del ERP Consorcio Deportivo', () => {
     expect(filasGlobales.slice(1).map((fila) => fila[1])).toContain('Sede sintética B');
     expect(filasGlobales.at(-1)?.[1]).toBe('Total global');
     expect(filasGlobales.slice(1).every((fila) => fila[0] === `${anioSeleccionado}-10`)).toBeTruthy();
+    for (let columna = 2; columna < 8; columna++) {
+      const sumaSedes = filasGlobales.slice(1, -1).reduce((suma, fila) => suma + Math.round(Number(fila[columna]) * 100), 0);
+      expect(sumaSedes).toBe(Math.round(Number(filasGlobales.at(-1)?.[columna]) * 100));
+    }
 
     await sede.selectOption('SED-LOCAL-A');
     const unaSede = await leerTsv();
@@ -2025,6 +2036,7 @@ test.describe('Pruebas funcionales del ERP Consorcio Deportivo', () => {
     await page.locator('select[data-ch="setGMy"]').selectOption(anioSeleccionado);
     await page.locator('select[data-ch="setGMm"]').selectOption('10');
     await page.locator('select[data-ch="setGers"]').selectOption('*');
+    await esperarPlanillas();
     const trasRecarga = await leerTsv();
     const filasRecarga = trasRecarga.split('\n').map((fila) => fila.split('\t'));
     expect(filasRecarga.slice(1).map((fila) => fila[1])).toEqual(filasGlobales.slice(1).map((fila) => fila[1]));

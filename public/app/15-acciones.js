@@ -198,6 +198,10 @@ const ON_CHANGE = {
     GM = el.value + GM.slice(4);
     R();
   },
+  setGers: (el) => {
+    GS = el.value;
+    R();
+  },
   csV: (el) => {
     CS.v = el.value;
     CS.m = null;

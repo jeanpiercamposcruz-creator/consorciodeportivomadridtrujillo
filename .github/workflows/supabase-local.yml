@@ -19,6 +19,7 @@ on:
       - 'tests/example.spec.ts'
       - 'tests/financial-math.spec.ts'
       - 'tests/sql/**'
+      - 'qa/supabase-local/personal-planillas.spec.ts'
 
 permissions:
   contents: read

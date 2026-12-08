@@ -168,6 +168,7 @@ try {
     && Math.round(((devengosFijosPorSede['SED-LOCAL-A'] || 0) - (devengosAntesFijo['SED-LOCAL-A'] || 0)) * 100) === fijoACentimos
     && Math.round(((devengosFijosPorSede['SED-LOCAL-B'] || 0) - (devengosAntesFijo['SED-LOCAL-B'] || 0)) * 100) === totalFijoCentimos - fijoACentimos,
     'El Dashboard atribuye el sueldo fijo emitido a sus sedes una sola vez y no reestima asistencias registradas después de emitirlo.');
+  console.log(`Conciliación multisede esperado / ERP: SED-LOCAL-A S/${(fijoACentimos / 100).toFixed(2)} / S/${(((devengosFijosPorSede['SED-LOCAL-A'] || 0) - (devengosAntesFijo['SED-LOCAL-A'] || 0)).toFixed(2))}; SED-LOCAL-B S/${((totalFijoCentimos - fijoACentimos) / 100).toFixed(2)} / S/${(((devengosFijosPorSede['SED-LOCAL-B'] || 0) - (devengosAntesFijo['SED-LOCAL-B'] || 0)).toFixed(2))}; total S/${(totalFijoCentimos / 100).toFixed(2)}.`);
   await db.query('ROLLBACK TO SAVEPOINT dashboard_fijo_multisede');
   await db.query('RELEASE SAVEPOINT dashboard_fijo_multisede');
   const paramsMixto = { prorratear_dias_calendario: true,
