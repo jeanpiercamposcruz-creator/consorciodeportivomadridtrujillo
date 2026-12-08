@@ -110,6 +110,8 @@ try {
   await db.query(`INSERT INTO public.horarios(id,sede_id,deporte_id,categoria,hora_inicio,hora_fin,dia_semana,estado)
     VALUES($1,'SED-LOCAL-A','DEP-LOCAL',2011,'19:00','20:00',$2,'Activo')`,
     [horarioParcial, String(diaHoy)]);
+  await db.query('INSERT INTO public.horario_profesores(id,horario_id,personal_id) VALUES ($1,$2,$3)',
+    [`${key}-horario-parcial-prof`, horarioParcial, `${key}-vigente`]);
   await db.query(`INSERT INTO public.asistencias(id,fecha,tipo,personal_id,horario_id,asistio)
     VALUES($1,$2,'P',$3,$4,true)`, [asistenciaPendiente, hoy, `${key}-vigente`, horarioParcial]);
   const despuesEmision = (await db.query('SELECT public.erp_dashboard_planillas($1::date) AS datos', [inicioMes])).rows[0].datos;

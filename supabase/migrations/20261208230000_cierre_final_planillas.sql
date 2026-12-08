@@ -120,6 +120,7 @@ BEGIN
     EXISTS(SELECT 1 FROM private.planillas p WHERE p.estado='EMITIDA' AND p.periodo>=v AND p.periodo<v_fin)
     AND EXISTS(SELECT 1 FROM public.asistencias a
       WHERE a.tipo='P' AND a.asistio IS TRUE AND a.fecha>=v AND a.fecha<v_fin
+        AND a.fecha<=(now() AT TIME ZONE 'America/Lima')::date
         AND NOT EXISTS(SELECT 1 FROM private.planilla_lineas l JOIN private.planillas p ON p.id=l.planilla_id
           WHERE p.estado='EMITIDA' AND p.moneda='PEN' AND p.periodo>=v AND p.periodo<v_fin
             AND l.asistencia_id=a.id)
