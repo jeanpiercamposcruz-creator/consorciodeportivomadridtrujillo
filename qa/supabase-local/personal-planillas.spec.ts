@@ -101,9 +101,18 @@ test('Personal rechaza un snapshot desactualizado entre dos sesiones ADM', tag, 
       request.get(path, { headers: headersB }).then((r) => r.json()),
     ]);
     expect(snapshotA[0].version).toBe(1);
+    const restSinVersion = await request.patch(path, { headers: headersA, data: { precio_hora: 25 } });
+    expect([400, 409]).toContain(restSinVersion.status());
+    expect(await codigoError(restSinVersion)).toBe('PT409');
+    const rpcSinVersion = await request.post(rest + 'rpc/erp_persistir_lote', {
+      headers: headersA,
+      data: { p_payload: [{ name: 'personal', insert: [], update: [{ id, precio_hora: 26 }], delete: [] }] },
+    });
+    expect([400, 409]).toContain(rpcSinVersion.status());
+    expect(await codigoError(rpcSinVersion)).toBe('PT409');
     const saved = await request.post(rest + 'rpc/erp_persistir_lote', {
       headers: headersA,
-      data: { p_payload: [{ name: 'personal', insert: [], update: [{ ...snapshotA[0], precio_hora: 40 }], delete: [] }] },
+      data: { p_payload: [{ name: 'personal', insert: [], update: [{ ...snapshotA[0], precio_hora: 40, version: 2 }], delete: [] }] },
     });
     expect([200, 204]).toContain(saved.status());
     const stale = await request.post(rest + 'rpc/erp_persistir_lote', {
@@ -120,5 +129,80 @@ test('Personal rechaza un snapshot desactualizado entre dos sesiones ADM', tag, 
     const residue = await request.get(rest + 'personal?id=eq.' + encodeURIComponent(id) + '&select=id', { headers: headersA });
     expect(residue.status()).toBe(200);
     expect(await residue.json()).toEqual([]);
+  }
+});
+
+test('Una edición hecha durante el guardado sigue pendiente y se persiste después', tag, async ({ page, request }) => {
+  const headers = await autenticar(request);
+  const id = 'QA-PP-UI-RACE-' + randomUUID();
+  const personPath = rest + 'personal?id=eq.' + encodeURIComponent(id);
+  const dni = String(Math.floor(10000000 + Math.random() * 89999999));
+  const seed = {
+    id, nombres: 'QA Personal Inicial', dni, rol: 'ENT', activo: 1,
+    precio_hora: 20, sueldo_fijo: 0, tipo_contrato: 'Por horas',
+    fecha_inicio: '2023-01-01', jornada: 'Por horas', version: 1,
+  };
+  const created = await request.post(rest + 'personal', { headers, data: seed });
+  expect(created.status(), await created.text()).toBe(201);
+
+  let liberarPrimera!: () => void;
+  let liberarSegunda!: () => void;
+  let avisarPrimera!: () => void;
+  let avisarSegunda!: () => void;
+  const primeraIniciada = new Promise<void>((resolve) => { avisarPrimera = resolve; });
+  const segundaIniciada = new Promise<void>((resolve) => { avisarSegunda = resolve; });
+  const compuerta = new Promise<void>((resolve) => { liberarPrimera = resolve; });
+  const compuertaSegunda = new Promise<void>((resolve) => { liberarSegunda = resolve; });
+  const payloads: Array<{ update?: Array<Record<string, unknown>> }> = [];
+  await page.route('**/rest/v1/rpc/erp_persistir_lote', async (route) => {
+    const body = route.request().postDataJSON() as { p_payload?: Array<{ name: string; update?: Array<Record<string, unknown>> }> };
+    const personal = body.p_payload?.find((item) => item.name === 'personal');
+    const update = personal?.update?.find((item) => item.id === id);
+    if (update) payloads.push({ update: [update] });
+    if (payloads.length === 1) { avisarPrimera(); await compuerta; }
+    if (payloads.length === 2) { avisarSegunda(); await compuertaSegunda; }
+    await route.continue();
+  });
+
+  try {
+    await page.goto(process.env.ERP_URL!, { waitUntil: 'domcontentloaded' });
+    await page.locator('#lu').fill(process.env.ERP_USER!);
+    await page.locator('#lp').fill(process.env.ERP_PASSWORD!);
+    await page.getByRole('button', { name: /Iniciar sesión/i }).click();
+    await page.getByRole('button', { name: 'Personal y Planillas', exact: true }).click();
+    const row = page.getByRole('row').filter({ hasText: id });
+    await expect(row).toBeVisible();
+    await row.getByRole('button', { name: 'Modificar', exact: true }).click();
+
+    await page.locator('#p_t').fill('999888777');
+    await page.getByRole('button', { name: 'Guardar cambios', exact: true }).click();
+    await primeraIniciada;
+    await page.locator('#p_n').fill('QA Edición Durante Guardado');
+    await page.getByRole('button', { name: 'Guardar cambios', exact: true }).click();
+    await expect(page.locator('#toast')).not.toHaveText('Personal actualizado');
+
+    liberarPrimera();
+    await segundaIniciada;
+    await expect(page.locator('#toast')).not.toHaveText('Personal actualizado');
+    liberarSegunda();
+    await expect(page.locator('#toast')).toHaveText('Personal actualizado');
+    await expect.poll(async () => {
+      const response = await request.get(personPath + '&select=nombres,telefono,version', { headers });
+      expect(response.status()).toBe(200);
+      return response.json();
+    }).toEqual([expect.objectContaining({ nombres: 'QA Edición Durante Guardado', telefono: '999888777', version: 3 })]);
+
+    expect(payloads).toHaveLength(2);
+    expect(payloads.map((entry) => entry.update?.[0]?.version)).toEqual([2, 3]);
+    await page.reload({ waitUntil: 'domcontentloaded' });
+    await page.getByRole('button', { name: 'Personal y Planillas', exact: true }).click();
+    await expect(page.getByRole('row').filter({ hasText: 'QA Edición Durante Guardado' })).toBeVisible();
+  } finally {
+    liberarPrimera();
+    liberarSegunda();
+    await new Promise((resolve) => setTimeout(resolve, 300));
+    const removed = await request.delete(personPath, { headers });
+    expect([200, 204]).toContain(removed.status());
+    expect(await (await request.get(personPath + '&select=id', { headers })).json()).toEqual([]);
   }
 });

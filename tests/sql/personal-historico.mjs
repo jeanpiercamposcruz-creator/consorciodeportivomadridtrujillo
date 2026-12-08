@@ -13,7 +13,7 @@ try {
     FROM public.personal p JOIN public.asistencias a ON a.personal_id=p.id
     WHERE p.id='ZZ-PER-REPORTES' AND a.id='ZZ-ASI-REPORTES'`);
   exigir(antes.rowCount === 1, 'Debe existir la asistencia histórica sintética vinculada al entrenador.');
-  await db.query("UPDATE public.personal SET precio_hora = 9 WHERE id='ZZ-PER-REPORTES'");
+  await db.query("UPDATE public.personal SET precio_hora = 9, version = version + 1 WHERE id='ZZ-PER-REPORTES'");
   const despues = await db.query(`SELECT p.precio_hora, a.id AS asistencia_id, a.fecha::text AS fecha
     FROM public.personal p JOIN public.asistencias a ON a.personal_id=p.id
     WHERE p.id='ZZ-PER-REPORTES' AND a.id='ZZ-ASI-REPORTES'`);

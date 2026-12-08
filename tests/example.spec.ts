@@ -1445,7 +1445,7 @@ test.describe('Pruebas funcionales del ERP Consorcio Deportivo', () => {
     }
   });
 
-  test('Personal excluye asistencias futuras de las horas semanales', async () => {
+  test('Personal excluye asistencias futuras de las horas semanales @personal-planillas', async () => {
     type DiagnosticoPersonalQA = {
       probarHorasFuturasQA: () => { hoy: string; fecha: string; diferencia: number };
     };

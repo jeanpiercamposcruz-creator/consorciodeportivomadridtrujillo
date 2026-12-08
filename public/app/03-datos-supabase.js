@@ -574,7 +574,9 @@ async function flush() {
     // Para alumnos se adjunta el importe visto al cargar el registro.
     // La RPC lo compara bajo bloqueo antes de aceptar cualquier actualización.
     // jsonb_populate_recordset ignora esta propiedad auxiliar.
-    update: t.n === "alumnos"
+    update: t.n === "personal"
+      ? upd.map((r) => ({ ...r, version: Number(r.version) + 1 }))
+      : t.n === "alumnos"
       ? upd.map((r) => ({
           ...r,
           __expected_finanzas: (() => {
@@ -625,15 +627,23 @@ async function flush() {
   // Solo se actualiza el snapshot local después de confirmar el lote completo.
   for (const [t, ins, upd, m] of W) {
     if (t.n === "personal") {
+      const confirmado = new Map(m);
       for (const x of ins) {
         const persona = S.personal.find((p) => p.id === x.id);
         if (persona) persona.version = 1;
+        const fila = { ...x, version: 1 };
+        confirmado.set(x.id, JSON.stringify(fila));
       }
       for (const x of upd) {
         const persona = S.personal.find((p) => p.id === x.id);
         if (persona) persona.version = Number(x.version) + 1;
+        const fila = { ...x, version: Number(x.version) + 1 };
+        confirmado.set(x.id, JSON.stringify(fila));
       }
-      SN[t.n] = new Map(t.rows().map((r) => [r.id, JSON.stringify(r)]));
+      for (const id of delByTable.get(t.n) || []) confirmado.delete(id);
+      // No marcar como persistidos los cambios de pantalla hechos mientras
+      // este lote esperaba respuesta. La cola los enviará con el token nuevo.
+      SN[t.n] = confirmado;
     } else {
       SN[t.n] = m;
     }
@@ -650,7 +660,9 @@ function save(mensajeExito = "") {
         SAVE_OK = true;
         SAVE_ERROR = "";
         await ver();
-        if (mensajeExito) toast(mensajeExito);
+        // Un guardado anterior no debe anunciar éxito mientras la cola tenga
+        // cambios posteriores esperando persistencia.
+        if (mensajeExito && busy === 1) toast(mensajeExito);
       } catch (e) {
         SAVE_OK = false;
         SAVE_ERROR = String(e);

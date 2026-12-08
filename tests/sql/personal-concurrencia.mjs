@@ -37,7 +37,7 @@ try {
   await db.query('RELEASE SAVEPOINT reproducir_sin_guardia');
 
   const base = (await db.query('SELECT to_jsonb(p) AS fila FROM public.personal p WHERE id=$1', [id])).rows[0].fila;
-  const cambioA = { ...base, precio_hora: 40 };
+  const cambioA = { ...base, precio_hora: 40, version: Number(base.version) + 1 };
   const cambioB = { ...base, nombres: 'Cambio concurrente rechazado' };
   await db.query('SELECT public.erp_persistir_lote($1::jsonb)', [JSON.stringify(lote('update', cambioA))]);
   await db.query('SAVEPOINT guardar_snapshot_antiguo');
@@ -52,6 +52,40 @@ try {
   exigir(final.nombres === 'QA Personal concurrencia' && final.precio_hora === '40' && final.version === '2',
     'El cambio confirmado debe permanecer y aumentar la versión exactamente una vez.');
 
+  await db.query('SAVEPOINT omitir_version');
+  let versionAusente;
+  try { await db.query('UPDATE public.personal SET nombres=$2 WHERE id=$1', [id, 'Actualización sin token']); }
+  catch (error) { versionAusente = error; }
+  await db.query('ROLLBACK TO SAVEPOINT omitir_version');
+  await db.query('RELEASE SAVEPOINT omitir_version');
+  exigir(versionAusente?.code === 'PT409', `UPDATE SQL sin token debe recibir PT409, se recibió ${versionAusente?.code || 'éxito'}.`);
+
+  await db.query('SAVEPOINT token_incorrecto');
+  let versionIncorrecta;
+  try { await db.query('UPDATE public.personal SET nombres=$2,version=99 WHERE id=$1', [id, 'Token incorrecto']); }
+  catch (error) { versionIncorrecta = error; }
+  await db.query('ROLLBACK TO SAVEPOINT token_incorrecto');
+  await db.query('RELEASE SAVEPOINT token_incorrecto');
+  exigir(versionIncorrecta?.code === 'PT409', 'UPDATE con token distinto a OLD.version + 1 debe recibir PT409.');
+
+  // Revocar multisede con más de una asignación falla y conserva todo.
+  await db.query(`UPDATE public.personal SET permite_varias_sedes=true,version=version+1 WHERE id=$1`, [id]);
+  await db.query(`INSERT INTO public.personal_sedes(id,personal_id,sede_id) VALUES ($1,$2,'SED-LOCAL-A'),($3,$2,'SED-LOCAL-B')`, [id + '-A', id, id + '-B']);
+  await db.query('SAVEPOINT revocar_multisede');
+  let revocacion;
+  try { await db.query('UPDATE public.personal SET permite_varias_sedes=false,version=version+1 WHERE id=$1', [id]); }
+  catch (error) { revocacion = error; }
+  if (!revocacion) {
+    try { await db.query('SET CONSTRAINTS trg_personal_multisede_consistente IMMEDIATE'); }
+    catch (error) { revocacion = error; }
+  }
+  await db.query('ROLLBACK TO SAVEPOINT revocar_multisede');
+  await db.query('RELEASE SAVEPOINT revocar_multisede');
+  exigir(revocacion?.code === '23514', 'No se debe revocar multisede con varias asignaciones.');
+  exigir((await db.query('SELECT count(*)::int AS n FROM public.personal_sedes WHERE personal_id=$1', [id])).rows[0].n === 2,
+    'El rechazo de revocación debe preservar las dos sedes.');
+  await db.query('DELETE FROM public.personal_sedes WHERE personal_id=$1', [id]);
+
   await db.query('SAVEPOINT duplicado_personal');
   let duplicado;
   try {
@@ -64,9 +98,38 @@ try {
 
   await db.query('DELETE FROM public.personal WHERE id=$1', [id]);
   await db.query('COMMIT');
+
+  const carreraId = id + '-SEDE-RACE';
+  await db.query(`INSERT INTO public.personal(id,nombres,rol,activo,precio_hora,tipo_contrato,fecha_inicio,permite_varias_sedes)
+    VALUES ($1,'QA permiso concurrente','ENT',1,20,'Por horas',CURRENT_DATE,true)`, [carreraId]);
+  await db.query('INSERT INTO public.personal_sedes(id,personal_id,sede_id) VALUES ($1,$2,\'SED-LOCAL-A\')', [carreraId + '-A', carreraId]);
+  const asigna = new Client({ connectionString: url });
+  const revoca = new Client({ connectionString: url });
+  await Promise.all([asigna.connect(), revoca.connect()]);
+  try {
+    await asigna.query('BEGIN');
+    await asigna.query('INSERT INTO public.personal_sedes(id,personal_id,sede_id) VALUES ($1,$2,\'SED-LOCAL-B\')', [carreraId + '-B', carreraId]);
+    await revoca.query('BEGIN');
+    const intento = revoca.query('UPDATE public.personal SET permite_varias_sedes=false,version=version+1 WHERE id=$1', [carreraId]);
+    await new Promise((resolve) => setTimeout(resolve, 150));
+    await asigna.query('COMMIT');
+    let carreraError;
+    try { await intento; await revoca.query('COMMIT'); } catch (error) { carreraError = error; }
+    await revoca.query('ROLLBACK').catch(() => {});
+    exigir(carreraError?.code === '23514', `La revocación concurrente debe ver la nueva sede y recibir 23514, recibió ${carreraError?.code || 'éxito'}.`);
+    const conservadas = await db.query('SELECT count(*)::int AS n FROM public.personal_sedes WHERE personal_id=$1', [carreraId]);
+    exigir(conservadas.rows[0].n === 2, 'La carrera no debe perder asignaciones de sede.');
+  } finally {
+    await asigna.end();
+    await revoca.end();
+  }
+  await db.query('DELETE FROM public.personal_sedes WHERE personal_id=$1', [carreraId]);
+  await db.query('DELETE FROM public.personal WHERE id=$1', [carreraId]);
   const residuos = await db.query('SELECT count(*)::int AS total FROM public.personal WHERE id=$1', [id]);
   exigir(residuos.rows[0].total === 0, 'La prueba concurrente dejó personal sintético residual.');
-  console.log('Personal: reproducción del sobrescrito previo, conflicto PT409, duplicate key 23505 y limpieza aprobados.');
+  exigir((await db.query('SELECT count(*)::int AS total FROM public.personal WHERE id=$1', [carreraId])).rows[0].total === 0,
+    'La prueba de revocación concurrente dejó personal sintético residual.');
+  console.log('Personal: omisión/versiones PT409, concurrencia, duplicados, revocación multisede y limpieza aprobados.');
 } catch (error) {
   await db.query('ROLLBACK').catch(() => {});
   throw error;
