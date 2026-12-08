@@ -598,6 +598,7 @@ test.describe('Pruebas funcionales del ERP Consorcio Deportivo', () => {
     const solicitudesPago: Array<{ p_operacion_id: string }> = [];
     let perderPrimeraRespuesta = true;
     await page.route('**/rest/v1/rpc/erp_pagar_planilla', async (route) => {
+      if (route.request().method() !== 'POST') return route.continue();
       solicitudesPago.push(route.request().postDataJSON() as { p_operacion_id: string });
       const respuesta = await route.fetch();
       if (perderPrimeraRespuesta) {
