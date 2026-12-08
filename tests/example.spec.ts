@@ -1982,6 +1982,55 @@ test.describe('Pruebas funcionales del ERP Consorcio Deportivo', () => {
     await expect(page.getByText(/Balance de utilidad por sede/)).toBeVisible();
   });
 
+  test('Dashboard gerencial filtra mes, sede/global y exporta cifras persistentes @dashboard-gerencial', async () => {
+    await page.context().grantPermissions(['clipboard-read', 'clipboard-write']);
+    await page.getByText('Dashboard Gerencial', { exact: true }).first().click();
+    await expect(page.getByRole('heading', { name: 'Balance de utilidad por sede', exact: true })).toBeVisible();
+
+    const mes = page.locator('select[data-ch="setGMm"]');
+    const anio = page.locator('select[data-ch="setGMy"]');
+    const sede = page.locator('select[data-ch="setGers"]');
+    expect(await sede.locator('option').count()).toBeGreaterThanOrEqual(3);
+    await anio.selectOption({ index: 0 });
+    await mes.selectOption('10');
+    await expect(sede).toHaveValue('*');
+    const anioSeleccionado = await anio.inputValue();
+
+    const exportar = page.getByRole('button', { name: 'Copiar para Excel', exact: true });
+    const leerTsv = async () => {
+      await exportar.click();
+      await expect.poll(() => page.evaluate(() => navigator.clipboard.readText())).toContain('Total global');
+      return page.evaluate(() => navigator.clipboard.readText());
+    };
+    const global = await leerTsv();
+    const filasGlobales = global.split('\n').map((fila) => fila.split('\t'));
+    expect(filasGlobales[0]).toEqual(['Periodo', 'Sede', 'Ingresos (S/)', 'Alquiler (S/)', 'Planilla (S/)', 'Costo kits (S/)', 'Otros egresos (S/)', 'Utilidad neta (S/)']);
+    expect(filasGlobales.slice(1).map((fila) => fila[1])).toContain('Sede sintética A');
+    expect(filasGlobales.slice(1).map((fila) => fila[1])).toContain('Sede sintética B');
+    expect(filasGlobales.at(-1)?.[1]).toBe('Total global');
+    expect(filasGlobales.slice(1).every((fila) => fila[0] === `${anioSeleccionado}-10`)).toBeTruthy();
+
+    await sede.selectOption('SED-LOCAL-A');
+    const unaSede = await leerTsv();
+    const filasSede = unaSede.split('\n').map((fila) => fila.split('\t'));
+    expect(filasSede.slice(1).map((fila) => fila[1])).toEqual(['Sede sintética A', 'Total filtrado']);
+    expect(filasSede[1].slice(2)).toEqual(filasSede[2].slice(2));
+
+    await page.getByRole('button', { name: 'Filtrar', exact: true }).click();
+    await expect(page.getByText('Filtro de fecha: Últimos 12 meses', { exact: true })).toHaveCount(2);
+    await page.reload();
+    await expect(page.getByText('Alumnos activos')).toBeVisible({ timeout: 60000 });
+    await page.getByText('Dashboard Gerencial', { exact: true }).first().click();
+    await expect(page.getByRole('heading', { name: 'Balance de utilidad por sede', exact: true })).toBeVisible();
+    await page.locator('select[data-ch="setGMy"]').selectOption(anioSeleccionado);
+    await page.locator('select[data-ch="setGMm"]').selectOption('10');
+    await page.locator('select[data-ch="setGers"]').selectOption('*');
+    const trasRecarga = await leerTsv();
+    const filasRecarga = trasRecarga.split('\n').map((fila) => fila.split('\t'));
+    expect(filasRecarga.slice(1).map((fila) => fila[1])).toEqual(filasGlobales.slice(1).map((fila) => fila[1]));
+    expect(filasRecarga.slice(1).map((fila) => fila.slice(2))).toEqual(filasGlobales.slice(1).map((fila) => fila.slice(2)));
+  });
+
 
   test('Consultar pre-registros y filtrar sin aceptar ni eliminar solicitudes', async () => {
     await page.getByRole('button', { name: /PRE-REGISTRO/ }).click();

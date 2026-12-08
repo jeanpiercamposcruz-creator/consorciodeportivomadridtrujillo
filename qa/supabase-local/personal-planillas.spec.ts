@@ -230,6 +230,67 @@ test('Dashboard de planillas separa devengo, efectivo y saldo y protege salarios
   expect([400, 401, 403]).toContain(anon.status());
 });
 
+test('Dashboard gerencial exige ADM por Auth, RLS, REST y RPC y deja limpio el fixture', { tag: '@dashboard-gerencial' }, async ({ request }) => {
+  const headersAdm = await autenticar(request);
+  const headersRec = await autenticar(request, 'rec@integracion.invalid');
+  const headersEnt = await autenticar(request, 'ent@integracion.invalid');
+  const periodo = fechaCivilLima(new Date()).slice(0, 7) + '-01';
+  const rowId = 'QA-GER-AUTH-' + randomUUID();
+  const path = rest + 'personal?id=eq.' + encodeURIComponent(rowId);
+  const datos = {
+    id: rowId, nombres: 'QA Seguridad Dashboard', dni: String(Math.floor(10000000 + Math.random() * 89999999)),
+    rol: 'ENT', activo: 1, precio_hora: 20, sueldo_fijo: 0,
+    tipo_contrato: 'Por horas', fecha_inicio: '2023-01-01',
+  };
+  const alta = await request.post(rest + 'personal', { headers: headersAdm, data: datos });
+  expect(alta.status(), await alta.text()).toBe(201);
+  try {
+    const admLectura = await request.get(path + '&select=id,nombres', { headers: headersAdm });
+    expect(admLectura.status()).toBe(200);
+    expect(await admLectura.json()).toEqual([{ id: rowId, nombres: 'QA Seguridad Dashboard' }]);
+
+    const reporteAdm = await request.post(rest + 'rpc/erp_dashboard_planillas', {
+      headers: headersAdm, data: { p_mes: periodo },
+    });
+    expect(reporteAdm.status(), await reporteAdm.text()).toBe(200);
+    expect(await reporteAdm.json()).toEqual(expect.objectContaining({
+      periodo, devengo_sedes: expect.any(Array), asistencias_formalizadas: expect.any(Array),
+    }));
+
+    for (const [rol, headers] of [['REC', headersRec], ['ENT', headersEnt]] as const) {
+      const lectura = await request.get(path + '&select=id', { headers });
+      expect(lectura.status(), rol).toBe(200);
+      expect(await lectura.json(), rol).toEqual([]);
+      const escrituraRest = await request.post(rest + 'personal', {
+        headers, data: { ...datos, id: rowId + '-' + rol, nombres: 'No autorizado' },
+      });
+      expect([400, 401, 403], rol).toContain(escrituraRest.status());
+      expect(await codigoError(escrituraRest), rol).toBe('42501');
+      const dashboardRpc = await request.post(rest + 'rpc/erp_dashboard_planillas', {
+        headers, data: { p_mes: periodo },
+      });
+      expect([400, 401, 403], rol).toContain(dashboardRpc.status());
+      expect(await codigoError(dashboardRpc), rol).toBe('42501');
+    }
+
+    const anon = await request.post(rest + 'rpc/erp_dashboard_planillas', {
+      headers: { apikey, Authorization: 'Bearer ' + apikey }, data: { p_mes: periodo },
+    });
+    expect([400, 401, 403]).toContain(anon.status());
+    const invalidMonth = await request.post(rest + 'rpc/erp_dashboard_planillas', {
+      headers: headersAdm, data: { p_mes: periodo.slice(0, 8) + '02' },
+    });
+    expect([400, 409, 422]).toContain(invalidMonth.status());
+    expect(await codigoError(invalidMonth)).toBe('23514');
+  } finally {
+    const removed = await request.delete(path, { headers: headersAdm });
+    expect([200, 204]).toContain(removed.status());
+    const residue = await request.get(path + '&select=id', { headers: headersAdm });
+    expect(residue.status()).toBe(200);
+    expect(await residue.json()).toEqual([]);
+  }
+});
+
 test('Una edición hecha durante el guardado sigue pendiente y se persiste después', tag, async ({ page, request }) => {
   const headers = await autenticar(request);
   const id = 'QA-PP-UI-RACE-' + randomUUID();
