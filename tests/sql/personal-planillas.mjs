@@ -98,10 +98,59 @@ try {
   const { rows: [emision] } = await db.query('SELECT public.erp_emitir_planilla($1) AS resultado', [borrador.id]);
   exigir(emision.resultado.estado === 'EMITIDA' && emision.resultado.total === 25.50,
     'La emisión debe congelar la tarifa y el importe calculado.');
+  // Oráculo numérico independiente: prorrateo fijo diario y reparto 60/40.
+  const fijoId = `${key}-fijo`;
+  const mixtoId = `${key}-mixto`;
+  await db.query(`INSERT INTO public.personal(id,nombres,dni,rol,activo,tipo_contrato,fecha_inicio,precio_hora,sueldo_fijo,jornada,permite_varias_sedes)
+    VALUES($1,'QA Fijo multisede',$2,'ENT',1,'Planilla',$3,1,0,'Por horas',true),
+      ($4,'QA Mixto prorrateado',$5,'ENT',1,'Planilla',$3,1,0,'Planilla',false)`,
+    [fijoId, String(91010000 + Math.floor(Math.random() * 89999)), hoy,
+      mixtoId, String(92010000 + Math.floor(Math.random() * 79999))]);
+  await db.query(`INSERT INTO public.personal_sedes(id,personal_id,sede_id) VALUES
+    ($1,$2,'SED-LOCAL-A'),($3,$2,'SED-LOCAL-B'),($4,$5,'SED-LOCAL-A')`,
+    [`${key}-fijo-a`, fijoId, `${key}-fijo-b`, `${key}-mixto-a`, mixtoId]);
+  const horarioEspecial = `${key}-8h`;
+  await db.query(`INSERT INTO public.horarios(id,sede_id,deporte_id,categoria,hora_inicio,hora_fin,dia_semana,estado)
+    VALUES($1,'SED-LOCAL-A','DEP-LOCAL',2010,'08:00','16:00',$2,'Activo')`,
+    [horarioEspecial, String(new Date(`${hoy}T00:00:00-05:00`).getUTCDay() === 0 ? 7 : new Date(`${hoy}T00:00:00-05:00`).getUTCDay())]);
+  await db.query('INSERT INTO public.horario_profesores(id,horario_id,personal_id) VALUES ($1,$2,$3),($4,$2,$5)',
+    [`${key}-fijo-h`, horarioEspecial, fijoId, `${key}-mixto-h`, mixtoId]);
+  const asistenciaMixta = `${key}-mixto-asistencia`;
+  await db.query(`INSERT INTO public.asistencias(id,fecha,tipo,personal_id,horario_id,asistio)
+    VALUES($1,$2,'P',$3,$4,true)`, [asistenciaMixta, hoy, mixtoId, horarioEspecial]);
+  await db.query("SELECT public.erp_registrar_vigencia_tarifaria_personal($1,'SUELDO_FIJO',$2,'PEN',NULL,1000,'MES',NULL,NULL)", [fijoId, hoy]);
+  await db.query("SELECT public.erp_registrar_vigencia_tarifaria_personal($1,'MIXTA',$2,'PEN',40,1000,'MES',40,'MES')", [mixtoId, hoy]);
+  const paramsFijo = { prorratear_dias_calendario: true, asignaciones: [
+    { sede_id: 'SED-LOCAL-A', porcentaje: 60 }, { sede_id: 'SED-LOCAL-B', porcentaje: 40 },
+  ] };
+  const fijo = (await db.query('SELECT public.erp_crear_borrador_planilla($1,$2::date,$3::jsonb) AS id', [fijoId, inicioMes, JSON.stringify(paramsFijo)])).rows[0].id;
+  const calcFijo = (await db.query('SELECT public.erp_calcular_borrador_planilla($1) AS calculo', [fijo])).rows[0].calculo;
+  const diasMes = new Date(Date.UTC(Number(inicioMes.slice(0, 4)), Number(inicioMes.slice(5, 7)), 0)).getUTCDate();
+  const diasCubiertos = diasMes - Number(hoy.slice(8, 10)) + 1;
+  const totalFijoCentimos = Math.round(100000 * diasCubiertos / diasMes);
+  const fijoACentimos = Math.trunc(totalFijoCentimos * 0.6);
+  exigir(calcFijo.total === totalFijoCentimos / 100
+    && calcFijo.lineas[0].monto === fijoACentimos / 100
+    && calcFijo.lineas[1].monto === (totalFijoCentimos - fijoACentimos) / 100,
+    'El sueldo fijo debe prorratear por días calendario y repartir multisede 60/40 en céntimos con residuo estable.');
+  const paramsMixto = { prorratear_dias_calendario: true,
+    asignaciones: [{ sede_id: 'SED-LOCAL-A', porcentaje: 100 }],
+    minutos_variables: [{ asistencia_id: asistenciaMixta, minutos: 480 }] };
+  const mixto = (await db.query('SELECT public.erp_crear_borrador_planilla($1,$2::date,$3::jsonb) AS id', [mixtoId, inicioMes, JSON.stringify(paramsMixto)])).rows[0].id;
+  const calcMixto = (await db.query('SELECT public.erp_calcular_borrador_planilla($1) AS calculo', [mixto])).rows[0].calculo;
+  exigir(calcMixto.total === totalFijoCentimos / 100 + 320
+    && calcMixto.lineas.some((l) => l.tipo === 'HORA' && l.minutos === 480 && l.monto === 320),
+    'La modalidad mixta debe sumar base fija prorrateada y 8 horas variables aprobadas a S/ 40.');
   const pago1 = randomUUID();
   const pago2 = randomUUID();
   const devolucion = randomUUID();
   const fechaPago = hoy;
+  const referenciaLegacy = `LEGACY-${randomUUID()}`;
+  await db.query(`INSERT INTO public.caja_movimientos(id,fecha,sede_id,tipo,concepto,detalle,monto,origen)
+    VALUES($1,$2,'SED-LOCAL-A','E','Planilla de entrenadores',$3,1,'manual')`, [randomUUID(), fechaPago, referenciaLegacy]);
+  await debeRechazar('SELECT public.erp_pagar_planilla($1,$2,$3,$4,$5,$6)',
+    [borrador.id, randomUUID(), 1, fechaPago, 'SED-LOCAL-A', referenciaLegacy],
+    'Una operación transaccional no puede duplicar una referencia manual legada', 'PT409');
   const pagoParcial = await db.query(
     'SELECT public.erp_pagar_planilla($1,$2,$3,$4,$5,$6) AS resultado',
     [borrador.id, pago1, 10, fechaPago, 'SED-LOCAL-A', `QA ${pago1}`]);
@@ -116,33 +165,54 @@ try {
     [borrador.id, pago1, 11, fechaPago, 'SED-LOCAL-A', `QA ${pago1}`],
     'La misma clave de pago no acepta otro contenido', 'PT409');
   await debeRechazar('SELECT public.erp_pagar_planilla($1,$2,$3,$4,$5,$6)',
+    [borrador.id, randomUUID(), 1, fechaPago, 'SED-LOCAL-A', `qa ${pago1}`],
+    'Una referencia de desembolso no puede duplicarse con otro UUID', 'PT409');
+  await debeRechazar('SELECT public.erp_pagar_planilla($1,$2,$3,$4,$5,$6)',
     [borrador.id, pago2, 15.51, fechaPago, 'SED-LOCAL-A', `QA ${pago2}`],
     'Un sobrepago parcial se rechaza', 'PT409');
   const pagoCompleto = await db.query(
     'SELECT public.erp_pagar_planilla($1,$2,$3,$4,$5,$6) AS resultado',
     [borrador.id, pago2, 15.5, fechaPago, 'SED-LOCAL-A', `QA ${pago2}`]);
   exigir(pagoCompleto.rows[0].resultado.saldo === 0, 'El pago del saldo exacto completa el pago neto de la planilla.');
-  const reverso = await db.query('SELECT public.erp_revertir_pago_planilla($1,$2,$3,$4) AS resultado',
-    [pago2, devolucion, fechaPago, 'Devolución QA recibida']);
+  await debeRechazar('SELECT public.erp_revertir_pago_planilla($1,$2,$3,$4,$5)',
+    [pago2, devolucion, fechaPago, 'Devolución QA recibida', ''],
+    'La devolución requiere referencia de recuperación efectiva');
+  const reverso = await db.query('SELECT public.erp_revertir_pago_planilla($1,$2,$3,$4,$5) AS resultado',
+    [pago2, devolucion, fechaPago, 'Devolución QA recibida', `REC-${devolucion}`]);
   exigir(reverso.rows[0].resultado.saldo === 15.5
     && (await db.query('SELECT origen,tipo,monto FROM public.caja_movimientos WHERE id=$1', [reverso.rows[0].resultado.caja_id])).rows[0]?.origen === `planilla-reversion:${devolucion}`,
     'La devolución íntegra debe reabrir saldo y crear un ingreso enlazado al pago en Caja.');
-  const reintentoReversion = await db.query('SELECT public.erp_revertir_pago_planilla($1,$2,$3,$4) AS resultado',
-    [pago2, devolucion, fechaPago, 'Devolución QA recibida']);
+  const reintentoReversion = await db.query('SELECT public.erp_revertir_pago_planilla($1,$2,$3,$4,$5) AS resultado',
+    [pago2, devolucion, fechaPago, 'Devolución QA recibida', `REC-${devolucion}`]);
   exigir(reintentoReversion.rows[0].resultado.repetido === true
     && (await db.query("SELECT count(*)::int AS n FROM public.caja_movimientos WHERE origen=$1", [`planilla-reversion:${devolucion}`])).rows[0].n === 1,
     'Repetir la clave de devolución conserva un único ingreso de Caja.');
-  await debeRechazar('SELECT public.erp_revertir_pago_planilla($1,$2,$3,$4)',
-    [pago2, randomUUID(), fechaPago, 'Devolución duplicada'], 'Un pago no admite dos devoluciones', '23505');
+  await debeRechazar('SELECT public.erp_revertir_pago_planilla($1,$2,$3,$4,$5)',
+    [pago2, randomUUID(), fechaPago, 'Devolución duplicada', 'REC-DUPLICADA'],
+    'Un pago no admite dos devoluciones', '23505');
+  await debeRechazar('SELECT public.erp_anular_planilla($1,$2::date,$3)',
+    [borrador.id, fechaPago, 'No se han recuperado todos los pagos'],
+    'La anulación exige recuperar todos los pagos', 'PT409');
+  const recuperacionPago1 = randomUUID();
+  await db.query('SELECT public.erp_revertir_pago_planilla($1,$2,$3,$4,$5)',
+    [pago1, recuperacionPago1, fechaPago, 'Recuperación del primer tramo', `REC-${recuperacionPago1}`]);
+  const anulacion = await db.query('SELECT public.erp_anular_planilla($1,$2::date,$3) AS resultado',
+    [borrador.id, fechaPago, 'Anulación compensatoria QA']);
+  exigir(Number(anulacion.rows[0].resultado.monto) === -25.5
+    && (await db.query('SELECT estado,total FROM private.planillas WHERE id=$1', [borrador.id])).rows[0].estado === 'EMITIDA'
+    && (await db.query('SELECT count(*)::int AS n FROM private.planilla_ajustes WHERE planilla_id=$1', [borrador.id])).rows[0].n === 1,
+    'La anulación debe crear ajuste compensatorio y conservar intacta la emisión histórica.');
   const conciliacion = await db.query('SELECT public.erp_dashboard_planillas($1::date) AS datos', [inicioMes]);
   const reporte = conciliacion.rows[0].datos;
   const filaReporte = reporte.planillas.find((x) => x.id === borrador.id);
-  exigir(filaReporte?.estado === 'EMITIDA' && Number(filaReporte.devengo) === 25.5
-    && Number(filaReporte.pagado_neto) === 10 && Number(filaReporte.saldo) === 15.5,
-    'El dashboard debe mostrar el devengo del periodo, pagos netos y saldo abierto por planilla.');
-  exigir(Number(reporte.devengo) >= 25.5 && Number(reporte.efectivo_egresos) >= 25.5
-    && Number(reporte.efectivo_recuperaciones) >= 15.5 && Number(reporte.saldo_periodo) >= 15.5,
-    'El resumen debe separar devengo por servicio, egresos y recuperaciones efectivas, y saldo.');
+  exigir(filaReporte?.estado === 'ANULADA' && Number(filaReporte.devengo) === 25.5
+    && Number(filaReporte.pagado_neto) === 0 && Number(filaReporte.saldo) === 0,
+    'El dashboard conserva cifras brutas históricas y marca la anulación compensatoria.');
+  exigir(Number(reporte.devengo) === 0 && Number(reporte.ajustes_contables) === -25.5
+    && Number(reporte.efectivo_egresos) >= 25.5 && Number(reporte.efectivo_recuperaciones) >= 25.5
+    && Number(reporte.saldo_actual) === 0 && Number(reporte.saldo_al_cierre) === 0 && reporte.formalizado === true
+    && reporte.ajustes.some((x) => x.planilla_id === borrador.id && Number(x.monto) === -25.5),
+    'El resumen distingue ajuste por fecha contable, saldo al cierre y saldo actual.');
   exigir(reporte.movimientos.some((x) => x.pago_id === pago1 && x.tipo === 'E')
     && reporte.movimientos.some((x) => x.pago_id === pago2 && x.tipo === 'E')
     && reporte.movimientos.some((x) => x.tipo === 'I' && x.planilla_id === borrador.id),
@@ -168,13 +238,15 @@ try {
       AND has_function_privilege('authenticated','public.erp_calcular_borrador_planilla(uuid)','EXECUTE')
       AND has_function_privilege('authenticated','public.erp_emitir_planilla(uuid)','EXECUTE')
       AND has_function_privilege('authenticated','public.erp_pagar_planilla(uuid,uuid,numeric,date,text,text)','EXECUTE')
-      AND has_function_privilege('authenticated','public.erp_revertir_pago_planilla(uuid,uuid,date,text)','EXECUTE') AS adm,
+      AND has_function_privilege('authenticated','public.erp_revertir_pago_planilla(uuid,uuid,date,text,text)','EXECUTE')
+      AND has_function_privilege('authenticated','public.erp_anular_planilla(uuid,date,text)','EXECUTE') AS adm,
     NOT has_function_privilege('anon','public.erp_crear_borrador_planilla(text,date,jsonb)','EXECUTE')
       AND NOT has_function_privilege('anon','public.erp_actualizar_borrador_planilla(uuid,jsonb)','EXECUTE')
       AND NOT has_function_privilege('anon','public.erp_calcular_borrador_planilla(uuid)','EXECUTE')
       AND NOT has_function_privilege('anon','public.erp_emitir_planilla(uuid)','EXECUTE')
       AND NOT has_function_privilege('anon','public.erp_pagar_planilla(uuid,uuid,numeric,date,text,text)','EXECUTE')
-      AND NOT has_function_privilege('anon','public.erp_revertir_pago_planilla(uuid,uuid,date,text)','EXECUTE') AS anon`)).rows[0];
+      AND NOT has_function_privilege('anon','public.erp_revertir_pago_planilla(uuid,uuid,date,text,text)','EXECUTE')
+      AND NOT has_function_privilege('anon','public.erp_anular_planilla(uuid,date,text)','EXECUTE') AS anon`)).rows[0];
   exigir(permisosPlanillas.adm === true && permisosPlanillas.anon === true,
     'Las RPC de borrador, cálculo y emisión deben ser autenticadas y no estar disponibles para anon.');
   const sinVigencia = await db.query('SELECT public.erp_crear_borrador_planilla($1,$2::date,$3::jsonb) AS id', [`${key}-nulo`, inicioMes, '{}']);
@@ -185,6 +257,9 @@ try {
   await debeRechazar(
     "SELECT public.erp_registrar_vigencia_tarifaria_personal($1,'MIXTA',$2,'PEN',NULL,NULL,NULL,NULL,NULL)", [`${key}-vigente`, finFuturo],
     'La modalidad mixta requiere sus parámetros explícitos');
+  await debeRechazar(
+    "SELECT public.erp_registrar_vigencia_tarifaria_personal($1,'POR_HORAS',$2,'USD',30,NULL,NULL,NULL,NULL)", [`${key}-nulo`, finFuturo],
+    'No se admiten nuevas vigencias en monedas distintas de PEN', '23514');
   const { rows: [segunda] } = await db.query(
     "SELECT public.erp_registrar_vigencia_tarifaria_personal($1,'SUELDO_FIJO',$2,'PEN',NULL,1200,'MES',NULL,NULL) AS id",
     [`${key}-vigente`, inicioFuturo]);

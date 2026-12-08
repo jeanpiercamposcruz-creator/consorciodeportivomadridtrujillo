@@ -121,6 +121,23 @@ function R() {
    ================================================================== */
 const MS = ["Ene", "Feb", "Mar", "Abr", "May", "Jun", "Jul", "Ago", "Sep", "Oct", "Nov", "Dic"];
 let CS = { u: null, m: null, r: 6, v: "d", mo: today().slice(0, 7) };
+const PLANILLA_UTILIDAD = Object.create(null), PLANILLA_UTILIDAD_PENDIENTE = new Set();
+function cargarPlanillasUtilidad(meses) {
+  const faltantes = meses.filter((m) => !(m in PLANILLA_UTILIDAD) && !PLANILLA_UTILIDAD_PENDIENTE.has(m));
+  if (!faltantes.length || U?.rol !== "ADM") return;
+  for (const mes of faltantes) PLANILLA_UTILIDAD_PENDIENTE.add(mes);
+  Promise.all(faltantes.map(async (mes) => {
+    try {
+      const r = await sb("/rest/v1/rpc/erp_dashboard_planillas", {
+        method: "POST", body: JSON.stringify({ p_mes: mes + "-01" }),
+      });
+      const data = await r.json();
+      PLANILLA_UTILIDAD[mes] = r.ok && Number.isFinite(+data.devengo)
+        ? { devengo: +data.devengo, formalizado: data.formalizado === true } : null;
+    } catch { PLANILLA_UTILIDAD[mes] = null; }
+    finally { PLANILLA_UTILIDAD_PENDIENTE.delete(mes); }
+  })).then(() => { if ($("#ch")) rc(); });
+}
 /* Usa los periodos contractuales para reconstruir alquileres históricos.
    Si una sede nunca tuvo contratos registrados, conserva su costo legado. */
 const alquilerMes = (mes) => {
@@ -138,6 +155,12 @@ const alquilerMes = (mes) => {
     return total + (contrato ? (+contrato.monto || 0) : 0);
   }, 0);
 };
+const estimacionPlanillaActual = (mes) => S.asis
+  .filter((x) => x.t === "P" && x.ok && x.f.startsWith(mes) && x.f <= today())
+  .reduce((t, x) => {
+    const h = S.hor.find((h) => h.id === x.h), p = S.personal.find((p) => p.id === x.ref);
+    return h && p ? t + hrs(h) * p.precio : t;
+  }, 0);
 const uMes = (m) => {
   const c = cajaParaUtilidad().filter((x) => x.f?.startsWith(m)),
     ing = c.filter((x) => x.t === "I").reduce((t, x) => t + x.m, 0),
@@ -147,14 +170,11 @@ const uMes = (m) => {
       .reduce((t, x) => t + x.m, 0),
     // Una venta anulada no debe seguir restando su costo de confección a la utilidad.
     kc = S.kits.filter((k) => k.est !== "Anulada" && k.f.startsWith(m)).reduce((t, k) => t + k.c, 0),
-    pl = S.asis
-      // Una asistencia futura no es un servicio realizado ni un gasto devengado.
-      .filter((x) => x.t === "P" && x.ok && x.f.startsWith(m) && x.f <= today())
-      .reduce((t, x) => {
-        const h = S.hor.find((h) => h.id === x.h),
-          p = S.personal.find((p) => p.id === x.ref);
-        return h && p ? t + hrs(h) * p.precio : t;
-      }, 0),
+    // Los meses formalizados usan importes congelados y ajustes; los anteriores
+    // conservan su estimación legacy basada en asistencias.
+    pl = U?.rol === "ADM"
+      ? (PLANILLA_UTILIDAD[m]?.formalizado ? PLANILLA_UTILIDAD[m].devengo : estimacionPlanillaActual(m))
+      : 0,
     al = alquilerMes(m);
   return { ing, u: ing - eg - kc - pl - al };
 };
@@ -200,6 +220,10 @@ function charts() {
         ing: r.ing,
       };
     });
+  cargarPlanillasUtilidad([...Array(CS.r)].map((_, j) => {
+    const d = new Date(n.getFullYear(), n.getMonth() - (CS.r - 1 - j), 1);
+    return d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0");
+  }));
   let md;
   if (CS.v === "d") {
     const [y, m] = CS.mo.split("-").map(Number),

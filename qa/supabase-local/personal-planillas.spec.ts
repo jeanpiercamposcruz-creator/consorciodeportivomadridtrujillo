@@ -186,7 +186,8 @@ test('Borradores, cálculo y emisión de planilla exigen ADM por RPC', tag, asyn
     ['erp_calcular_borrador_planilla', { p_planilla_id: id }],
     ['erp_emitir_planilla', { p_planilla_id: id }],
     ['erp_pagar_planilla', { p_planilla_id: id, p_operacion_id: id, p_monto: 1, p_fecha: periodo, p_sede_caja_id: 'SED-LOCAL-A', p_referencia: 'QA' }],
-    ['erp_revertir_pago_planilla', { p_pago_id: id, p_operacion_id: id, p_fecha: periodo, p_motivo: 'QA' }],
+    ['erp_revertir_pago_planilla', { p_pago_id: id, p_operacion_id: id, p_fecha: periodo, p_motivo: 'QA', p_referencia_recuperacion: 'QA-RECUPERACION' }],
+    ['erp_anular_planilla', { p_planilla_id: id, p_fecha_contable: periodo, p_motivo: 'QA' }],
   ] as const;
   for (const [rpc, data] of operaciones) {
     for (const [rol, headers] of [['REC', headersRec], ['ENT', headersEnt]] as const) {

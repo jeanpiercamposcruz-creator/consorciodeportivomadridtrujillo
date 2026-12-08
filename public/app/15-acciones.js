@@ -13,6 +13,7 @@ const FN = {
   planillaEmitir: (i) => emitirBorradorPlanilla(i),
   planillaPagar: (i) => pagarPlanilla(i),
   planillaRevertir: (i) => revertirPagoPlanilla(i),
+  planillaAnular: (i) => anularPlanilla(i),
   nav: (i) => go(i),
   kSel: (i) => {
     KSEL = i;
