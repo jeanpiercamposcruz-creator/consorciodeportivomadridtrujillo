@@ -62,12 +62,10 @@ AS $function$
 DECLARE
   v_personal_id text;
 BEGIN
-  IF TG_TABLE_NAME = 'personal'
-     AND OLD.permite_varias_sedes IS NOT DISTINCT FROM NEW.permite_varias_sedes THEN
-    RETURN NULL;
-  END IF;
-
   IF TG_TABLE_NAME = 'personal' THEN
+    IF OLD.permite_varias_sedes IS NOT DISTINCT FROM NEW.permite_varias_sedes THEN
+      RETURN NULL;
+    END IF;
     v_personal_id := NEW.id;
   ELSE
     v_personal_id := NEW.personal_id;
