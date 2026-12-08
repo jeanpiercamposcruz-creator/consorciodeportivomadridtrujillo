@@ -52,6 +52,56 @@ try {
   await db.query("SELECT set_config('request.jwt.claim.sub',$1,true)", [adm.user_id]);
   const nuevo = `SELECT public.erp_registrar_vigencia_tarifaria_personal($1,'POR_HORAS',$2,'PEN',25.50,NULL,NULL,NULL,NULL) AS id`;
   const { rows: [primera] } = await db.query(nuevo, [`${key}-vigente`, hoy]);
+  // Borrador horario: corte [inicio, primer día del siguiente mes), minutos
+  // enteros, redondeo por línea y exclusión de asistencias futuras.
+  const inicioMes = `${hoy.slice(0, 7)}-01`;
+  const inicioMesSiguiente = new Date(Date.UTC(Number(hoy.slice(0, 4)), Number(hoy.slice(5, 7)), 1)).toISOString().slice(0, 10);
+  const diaCorte = ((new Date(`${inicioMesSiguiente}T00:00:00Z`).getUTCDay() + 6) % 7) + 1;
+  await db.query('INSERT INTO public.personal_sedes(id,personal_id,sede_id) VALUES ($1,$2,$3)',
+    [`${key}-sede`, `${key}-vigente`, 'SED-LOCAL-A']);
+  await db.query('INSERT INTO public.horario_profesores(id,horario_id,personal_id) VALUES ($1,$2,$3)',
+    [`${key}-horario-personal`, 'HOR-LOCAL-HOY', `${key}-vigente`]);
+  await db.query(`INSERT INTO public.horarios(id,sede_id,deporte_id,categoria,hora_inicio,hora_fin,dia_semana,estado)
+    VALUES ($1,'SED-LOCAL-A','DEP-LOCAL',$2,'21:00','22:00',$3,'Activo')`,
+  [`${key}-horario-corte`, Number(hoy.slice(0, 4)) - 15, String(diaCorte)]);
+  await db.query('INSERT INTO public.horario_profesores(id,horario_id,personal_id) VALUES ($1,$2,$3)',
+    [`${key}-horario-corte-personal`, `${key}-horario-corte`, `${key}-vigente`]);
+  await db.query(`INSERT INTO public.asistencias(id,fecha,tipo,personal_id,horario_id,asistio) VALUES
+    ($1,$2,'P',$3,'HOR-LOCAL-HOY',true), ($4,$5,'P',$3,'HOR-LOCAL-HOY',true),
+    ($6,$7,'P',$3,$8,true)`, [
+    `${key}-asistencia`, hoy, `${key}-vigente`, `${key}-futura`, fechaFutura,
+    `${key}-corte`, inicioMesSiguiente, `${key}-horario-corte`,
+  ]);
+  const { rows: [borrador] } = await db.query(
+    'SELECT public.erp_crear_borrador_planilla($1,$2::date,$3::jsonb) AS id',
+    [`${key}-vigente`, inicioMes, '{}']);
+  await debeRechazar('SELECT public.erp_crear_borrador_planilla($1,$2::date,$3::jsonb)',
+    [`${key}-vigente`, inicioMes, '{}'], 'Una persona no puede obtener dos borradores/emisiones en el mismo periodo', '23505');
+  const { rows: [calculo] } = await db.query('SELECT public.erp_calcular_borrador_planilla($1) AS calculo', [borrador.id]);
+  exigir(calculo.calculo.moneda === 'PEN' && calculo.calculo.total === 25.50
+    && calculo.calculo.periodo_fin_exclusivo === inicioMesSiguiente
+    && calculo.calculo.lineas.length === 1 && calculo.calculo.lineas[0].minutos === 60,
+    'El borrador debe aplicar el corte mensual exclusivo, minutos enteros, redondeo y excluir fechas futuras.');
+  const { rows: [emision] } = await db.query('SELECT public.erp_emitir_planilla($1) AS resultado', [borrador.id]);
+  exigir(emision.resultado.estado === 'EMITIDA' && emision.resultado.total === 25.50,
+    'La emisión debe congelar la tarifa y el importe calculado.');
+  await debeRechazar('SELECT public.erp_emitir_planilla($1)', [borrador.id], 'La misma planilla no se puede emitir dos veces', 'PT409');
+  await debeRechazar('SELECT public.erp_actualizar_borrador_planilla($1,$2::jsonb)', [borrador.id, '{}'], 'Una emisión confirmada no admite cambiar sus parámetros', 'PT409');
+  exigir((await db.query('SELECT count(*)::int AS n FROM private.planilla_lineas WHERE planilla_id=$1', [borrador.id])).rows[0].n === 1,
+    'La doble emisión no debe crear líneas duplicadas.');
+  const permisosPlanillas = (await db.query(`SELECT
+    has_function_privilege('authenticated','public.erp_crear_borrador_planilla(text,date,jsonb)','EXECUTE')
+      AND has_function_privilege('authenticated','public.erp_actualizar_borrador_planilla(uuid,jsonb)','EXECUTE')
+      AND has_function_privilege('authenticated','public.erp_calcular_borrador_planilla(uuid)','EXECUTE')
+      AND has_function_privilege('authenticated','public.erp_emitir_planilla(uuid)','EXECUTE') AS adm,
+    NOT has_function_privilege('anon','public.erp_crear_borrador_planilla(text,date,jsonb)','EXECUTE')
+      AND NOT has_function_privilege('anon','public.erp_actualizar_borrador_planilla(uuid,jsonb)','EXECUTE')
+      AND NOT has_function_privilege('anon','public.erp_calcular_borrador_planilla(uuid)','EXECUTE')
+      AND NOT has_function_privilege('anon','public.erp_emitir_planilla(uuid)','EXECUTE') AS anon`)).rows[0];
+  exigir(permisosPlanillas.adm === true && permisosPlanillas.anon === true,
+    'Las RPC de borrador, cálculo y emisión deben ser autenticadas y no estar disponibles para anon.');
+  const sinVigencia = await db.query('SELECT public.erp_crear_borrador_planilla($1,$2::date,$3::jsonb) AS id', [`${key}-nulo`, inicioMes, '{}']);
+  await debeRechazar('SELECT public.erp_emitir_planilla($1)', [sinVigencia.rows[0].id], 'La emisión sin tarifas explícitas se bloquea', 'PT422');
   await debeRechazar(
     'SELECT public.erp_exigir_vigencia_tarifaria_personal($1,$2)', [`${key}-nulo`, hoy],
     'La operación sin configuración individual debe bloquearse', 'PT422');

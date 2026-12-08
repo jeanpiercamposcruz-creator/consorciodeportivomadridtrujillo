@@ -168,6 +168,30 @@ test('Vigencias tarifarias bloquean parámetros ausentes y restringen REST/RPC a
   }
 });
 
+test('Borradores, cálculo y emisión de planilla exigen ADM por RPC', tag, async ({ request }) => {
+  const headersAdm = await autenticar(request);
+  const headersRec = await autenticar(request, 'rec@integracion.invalid');
+  const headersEnt = await autenticar(request, 'ent@integracion.invalid');
+  const id = randomUUID();
+  const periodo = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Lima' }).format(new Date()).slice(0, 7) + '-01';
+  const operaciones = [
+    ['erp_crear_borrador_planilla', { p_personal_id: 'QA-PP-NO-EXISTE', p_periodo: periodo, p_parametros: {} }],
+    ['erp_actualizar_borrador_planilla', { p_planilla_id: id, p_parametros: {} }],
+    ['erp_calcular_borrador_planilla', { p_planilla_id: id }],
+    ['erp_emitir_planilla', { p_planilla_id: id }],
+  ] as const;
+  for (const [rpc, data] of operaciones) {
+    for (const [rol, headers] of [['REC', headersRec], ['ENT', headersEnt]] as const) {
+      const denied = await request.post(rest + 'rpc/' + rpc, { headers, data });
+      expect([400, 401, 403], `${rol} ${rpc}`).toContain(denied.status());
+      expect(await codigoError(denied), `${rol} ${rpc}`).toBe('42501');
+    }
+    const allowedToReachValidation = await request.post(rest + 'rpc/' + rpc, { headers: headersAdm, data });
+    expect([400, 404, 409, 422], rpc).toContain(allowedToReachValidation.status());
+    expect(await codigoError(allowedToReachValidation), rpc).not.toBe('42501');
+  }
+});
+
 test('Una edición hecha durante el guardado sigue pendiente y se persiste después', tag, async ({ page, request }) => {
   const headers = await autenticar(request);
   const id = 'QA-PP-UI-RACE-' + randomUUID();
