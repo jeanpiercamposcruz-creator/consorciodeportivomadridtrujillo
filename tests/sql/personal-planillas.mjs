@@ -57,10 +57,16 @@ try {
   const inicioMes = `${hoy.slice(0, 7)}-01`;
   const inicioMesSiguiente = new Date(Date.UTC(Number(hoy.slice(0, 4)), Number(hoy.slice(5, 7)), 1)).toISOString().slice(0, 10);
   const diaCorte = ((new Date(`${inicioMesSiguiente}T00:00:00Z`).getUTCDay() + 6) % 7) + 1;
+  const diaFutura = ((new Date(`${fechaFutura}T00:00:00Z`).getUTCDay() + 6) % 7) + 1;
   await db.query('INSERT INTO public.personal_sedes(id,personal_id,sede_id) VALUES ($1,$2,$3)',
     [`${key}-sede`, `${key}-vigente`, 'SED-LOCAL-A']);
   await db.query('INSERT INTO public.horario_profesores(id,horario_id,personal_id) VALUES ($1,$2,$3)',
     [`${key}-horario-personal`, 'HOR-LOCAL-HOY', `${key}-vigente`]);
+  await db.query(`INSERT INTO public.horarios(id,sede_id,deporte_id,categoria,hora_inicio,hora_fin,dia_semana,estado)
+    VALUES ($1,'SED-LOCAL-A','DEP-LOCAL',$2,'20:00','20:30',$3,'Activo')`,
+  [`${key}-horario-futuro`, Number(hoy.slice(0, 4)) - 16, String(diaFutura)]);
+  await db.query('INSERT INTO public.horario_profesores(id,horario_id,personal_id) VALUES ($1,$2,$3)',
+    [`${key}-horario-futuro-personal`, `${key}-horario-futuro`, `${key}-vigente`]);
   await db.query(`INSERT INTO public.horarios(id,sede_id,deporte_id,categoria,hora_inicio,hora_fin,dia_semana,estado)
     VALUES ($1,'SED-LOCAL-A','DEP-LOCAL',$2,'21:00','22:00',$3,'Activo')`,
   [`${key}-horario-corte`, Number(hoy.slice(0, 4)) - 15, String(diaCorte)]);
@@ -69,7 +75,7 @@ try {
   await db.query(`INSERT INTO public.asistencias(id,fecha,tipo,personal_id,horario_id,asistio)
     VALUES ($1,$2,'P',$3,'HOR-LOCAL-HOY',true)`, [`${key}-asistencia`, hoy, `${key}-vigente`]);
   await db.query(`INSERT INTO public.asistencias(id,fecha,tipo,personal_id,horario_id,asistio)
-    VALUES ($1,$2,'P',$3,'HOR-LOCAL-HOY',true)`, [`${key}-futura`, fechaFutura, `${key}-vigente`]);
+    VALUES ($1,$2,'P',$3,$4,true)`, [`${key}-futura`, fechaFutura, `${key}-vigente`, `${key}-horario-futuro`]);
   await db.query(`INSERT INTO public.asistencias(id,fecha,tipo,personal_id,horario_id,asistio)
     VALUES ($1,$2,'P',$3,$4,true)`, [`${key}-corte`, inicioMesSiguiente, `${key}-vigente`, `${key}-horario-corte`]);
   const { rows: [borrador] } = await db.query(
