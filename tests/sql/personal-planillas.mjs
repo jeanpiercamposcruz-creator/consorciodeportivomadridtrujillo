@@ -63,7 +63,7 @@ try {
   const inicioMes = `${hoy.slice(0, 7)}-01`;
   const inicioMesSiguiente = new Date(Date.UTC(Number(hoy.slice(0, 4)), Number(hoy.slice(5, 7)), 1)).toISOString().slice(0, 10);
   const diaCorte = ((new Date(`${inicioMesSiguiente}T00:00:00Z`).getUTCDay() + 6) % 7) + 1;
-  const diaFutura = ((new Date(`${fechaFutura}T00:00:00Z`).getUTCDay() + 6) % 7) + 1;
+  const diaFutura = ((new Date(`${inicioFuturo}T00:00:00Z`).getUTCDay() + 6) % 7) + 1;
   await db.query('INSERT INTO public.personal_sedes(id,personal_id,sede_id) VALUES ($1,$2,$3)',
     [`${key}-sede`, `${key}-vigente`, 'SED-LOCAL-A']);
   await db.query('INSERT INTO public.horario_profesores(id,horario_id,personal_id) VALUES ($1,$2,$3)',
@@ -81,7 +81,7 @@ try {
   await db.query(`INSERT INTO public.asistencias(id,fecha,tipo,personal_id,horario_id,asistio)
     VALUES ($1,$2,'P',$3,'HOR-LOCAL-HOY',true)`, [`${key}-asistencia`, hoy, `${key}-vigente`]);
   await db.query(`INSERT INTO public.asistencias(id,fecha,tipo,personal_id,horario_id,asistio)
-    VALUES ($1,$2,'P',$3,$4,true)`, [`${key}-futura`, fechaFutura, `${key}-vigente`, `${key}-horario-futuro`]);
+    VALUES ($1,$2,'P',$3,$4,true)`, [`${key}-futura`, inicioFuturo, `${key}-vigente`, `${key}-horario-futuro`]);
   await db.query(`INSERT INTO public.asistencias(id,fecha,tipo,personal_id,horario_id,asistio)
     VALUES ($1,$2,'P',$3,$4,true)`, [`${key}-corte`, inicioMesSiguiente, `${key}-vigente`, `${key}-horario-corte`]);
   const { rows: [borrador] } = await db.query(
