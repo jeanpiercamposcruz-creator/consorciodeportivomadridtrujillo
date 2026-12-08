@@ -302,7 +302,7 @@ try {
   await db.query('INSERT INTO public.personal_sedes(id,personal_id,sede_id) VALUES ($1,$2,$3),($4,$2,$5)', [`${key}-ps-multi-a`, `${key}-multi-sede`, 'SED-LOCAL-A', `${key}-ps-multi-b`, 'SED-LOCAL-B']);
 
   const filas = await db.query('SELECT id,activo,fecha_inicio::text AS fecha_inicio,fecha_fin::text AS fecha_fin,precio_hora,sueldo_fijo FROM public.personal WHERE id LIKE $1', [`${key}%`]);
-  exigir(filas.rowCount === 6, 'Las condiciones contractuales válidas e históricas deben conservarse.');
+  exigir(filas.rowCount === 8, 'Las condiciones contractuales válidas e históricas deben conservarse.');
   exigir(filas.rows.find((x) => x.id === `${key}-vigente`)?.fecha_fin === hoy, 'La fecha de fin igual a hoy debe seguir vigente en America/Lima.');
   exigir(filas.rows.find((x) => x.id === `${key}-historico`)?.activo === 0, 'El registro vencido debe permanecer inactivo.');
   exigir(filas.rows.find((x) => x.id === `${key}-futuro`)?.fecha_inicio === inicioFuturo, 'El contrato futuro debe conservar su fecha de inicio.');
