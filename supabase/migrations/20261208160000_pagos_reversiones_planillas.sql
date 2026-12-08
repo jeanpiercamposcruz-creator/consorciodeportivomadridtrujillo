@@ -74,7 +74,7 @@ BEGIN
        OR NEW.monto <> round(NEW.monto, 2) OR length(coalesce(NEW.detalle,'')) > 120 THEN
       RAISE EXCEPTION USING ERRCODE = '23514', MESSAGE = 'Importe, fecha, sede o datos inválidos para el movimiento manual.';
     END IF;
-    IF NEW.origen = 'manual' AND (NEW.concepto = 'Otros' OR (NEW.tipo = 'E' AND NEW.concepto IN ('Pago de alquiler','Compras'))) THEN
+    IF NEW.origen = 'manual' AND (NEW.concepto = 'Otros' OR (NEW.tipo = 'E' AND NEW.concepto IN ('Pago de alquiler','Planilla de entrenadores','Compras'))) THEN
       RETURN NEW;
     END IF;
     IF NEW.origen IS NULL OR NEW.origen NOT LIKE 'reversion-manual:%' OR NEW.concepto <> 'Otros' THEN
