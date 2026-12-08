@@ -266,10 +266,19 @@ async function pedirDashboardPlanillas(periodo) {
 const periodoDesdeMes = (mes) => /^\d{4}-\d{2}$/.test(mes || "") ? mes + "-01" : periodoPlanilla();
 function tablaConciliacion(data) {
   const rows = (data?.planillas || []).map((p) => {
-    const state = p.estado === "BORRADOR" ? "Borrador · sin devengo" : p.estado;
-    return `<tr><td>${esc(p.nombre || p.personal_id)}</td><td>${esc(p.personal_id)}</td><td>${esc(p.periodo)}</td><td>${esc(state)}</td><td>${p.estado === "EMITIDA" || p.estado === "ANULADA" ? money(p.devengo) : "—"}</td><td>${p.estado === "EMITIDA" || p.estado === "ANULADA" ? money(p.pagado_neto) : "—"}</td><td>${p.estado === "EMITIDA" || p.estado === "ANULADA" ? money(p.saldo) : "—"}</td><td>${esc((p.sedes || []).map((s) => s.nombre || s.id).join(", ") || "—")}</td></tr>`;
+    const estado = estadoPlanillaUI(p), emitida = estado !== "BORRADOR";
+    const etiquetas = { BORRADOR: "Borrador · sin devengo", EMITIDA: "Emitida", PARCIALMENTE_PAGADA: "Parcialmente pagada", PAGADA: "Pagada", ANULADA: "Anulada" };
+    return `<tr><td>${esc(p.nombre || p.personal_id)}</td><td>${esc(p.personal_id)}</td><td>${esc(p.periodo)}</td><td><span class="b ${estado === "PAGADA" ? "ok" : estado === "ANULADA" ? "no" : ""}">${etiquetas[estado]}</span></td><td>${emitida ? money(p.devengo) : "—"}</td><td>${emitida ? money(p.pagado_neto) : "—"}</td><td>${emitida ? money(p.saldo) : "—"}</td><td>${esc((p.sedes || []).map((s) => s.nombre || s.id).join(", ") || "—")}</td></tr>`;
   });
   return tbl(["Personal", "Código", "Periodo de servicio", "Estado", "Devengo", "Pagado neto acumulado", "Saldo actual", "Sede de imputación"], rows);
+}
+function estadoPlanillaUI(p) {
+  if (p.estado === "ANULADA") return "ANULADA";
+  if (p.estado === "BORRADOR") return "BORRADOR";
+  const total = Number(p.devengo) || 0, neto = Number(p.pagado_neto) || 0, saldo = Number(p.saldo);
+  if ((p.saldo !== null && p.saldo !== "" && Number.isFinite(saldo) && saldo <= 0.009) || (p.devengo !== null && p.devengo !== "" && total - neto <= 0.009)) return "PAGADA";
+  if (neto > 0.009) return "PARCIALMENTE_PAGADA";
+  return "EMITIDA";
 }
 function tablaMovimientosPlanilla(movimientos, permitirReversion = false) {
   return tbl(["Tipo", "Fecha efectiva", "Importe", "Planilla", "Caja", "Referencia", "Acción"],
@@ -292,7 +301,8 @@ async function cargarDashboardPlanillas() {
 }
 function perPay() {
   const personas = S.personal.filter((p) => p.activo).map((p) => [p.id, `${p.nom} (${p.id})`]);
-  return `<div class=card><h3>Vigencias y planillas mensuales</h3><p class=mu>Los importes legacy no se copian como condiciones aprobadas. Registra una vigencia explícita en PEN; la base de datos bloquea otras monedas, modalidades incompletas y fechas retroactivas.</p><div class=fg>${fl("Personal", `<select id=pp_persona>${o(personas, "", "Seleccionar personal...")}</select>`)}${fl("Modalidad", `<select id=pp_modalidad>${o([["POR_HORAS","Por horas"],["SUELDO_FIJO","Sueldo fijo"],["MIXTA","Mixta"]], "POR_HORAS")}</select>`)}${fl("Vigente desde", `<input id=pp_desde type=date value="${today()}" min="${today()}">`)}${fl("Moneda", '<input id=pp_moneda maxlength=3 value="PEN" readonly>')}${fl("Tarifa por hora", '<input id=pp_tarifa type=number min="0.01" step="0.01" placeholder="Obligatoria por horas/mixta">')}${fl("Sueldo mensual", '<input id=pp_fijo type=number min="0.01" step="0.01" placeholder="Obligatorio fijo/mixto">')}${fl("Horas incluidas (mixta)", '<input id=pp_horas type=number min="0" step="0.01">')}${fl("Unidad horas incluidas", '<input id=pp_unidad value="MES">')}</div><button data-f=planillaTarifa>Registrar vigencia tarifaria</button><hr><div class=fg>${fl("Periodo del servicio", `<input id=pp_periodo type=month value="${today().slice(0, 7)}">`)}${fl("Parámetros explícitos (JSON)", '<textarea id=pp_params rows=3>{}</textarea>')}</div><p class=mu>Para sueldo fijo, parámetros: {"prorratear_dias_calendario":true,"asignaciones":[{"sede_id":"…","porcentaje":100}]}. Para mixto añade "minutos_variables":[] o minutos aprobados explícitos. Si falta una condición, calcular y emitir se bloquean.</p><button data-f=planillaCrear>Crear borrador persistido</button><button class=g data-f=planillaCargar>Recargar desde Supabase</button><div id=per_pay_data><p class=mu>Recarga para consultar borradores, emisiones, pagos y saldo persistidos.</p></div></div>`;
+  const sedes = S.sedes.filter((s) => sedEst(s) === "Activa");
+  return `<div class=card><h3>Vigencias y planillas mensuales</h3><p class=mu>Los importes legacy no se copian como condiciones aprobadas. Registra una vigencia explícita en PEN; la base de datos bloquea otras monedas, modalidades incompletas y fechas retroactivas.</p><div class=fg>${fl("Personal", `<select id=pp_persona>${o(personas, "", "Seleccionar personal...")}</select>`)}${fl("Modalidad", `<select id=pp_modalidad>${o([["POR_HORAS","Por horas"],["SUELDO_FIJO","Sueldo fijo"],["MIXTA","Mixta"]], "POR_HORAS")}</select>`)}${fl("Vigente desde", `<input id=pp_desde type=date value="${today()}" min="${today()}">`)}${fl("Moneda", '<input id=pp_moneda maxlength=3 value="PEN" readonly>')}${fl("Tarifa por hora", '<input id=pp_tarifa type=number min="0.01" step="0.01" placeholder="Obligatoria por horas/mixta">')}${fl("Sueldo mensual", '<input id=pp_fijo type=number min="0.01" step="0.01" placeholder="Obligatorio fijo/mixto">')}${fl("Horas incluidas (mixta)", '<input id=pp_horas type=number min="0" step="0.01">')}${fl("Unidad horas incluidas", '<input id=pp_unidad value="MES">')}</div><button data-f=planillaTarifa>Registrar vigencia tarifaria</button><hr><div class=fg>${fl("Periodo del servicio", `<input id=pp_periodo type=month value="${today().slice(0, 7)}">`)}</div><fieldset class="u-mt-12"><legend>Distribución del sueldo fijo por sede</legend><label class=chk><input id=pp_prorratear type=checkbox><span>Prorratear sueldo por días calendario de vigencia</span></label><p class=mu>Selecciona las sedes aplicables y asigna porcentajes que sumen 100. Para modalidades sin sueldo fijo, deja la distribución vacía.</p><div class=grid t2 id=pp_asignaciones>${sedes.map((s) => `<label class=chk><input type=checkbox data-sede="${esc(s.id)}"><span>${esc(s.nombre)}</span><input aria-label="Porcentaje para ${esc(s.nombre)}" data-porcentaje="${esc(s.id)}" type=number min="0.01" max="100" step="0.01" placeholder="%" disabled></label>`).join("") || '<span class=mu>No hay sedes activas.</span>'}</div></fieldset><fieldset class="u-mt-12"><legend>Horas variables aprobadas (solo modalidad mixta)</legend><p class=mu>Agrega cada asistencia aprobada y sus minutos variables; deja la lista vacía para declarar que no hay horas variables.</p><div id=pp_variables><div class="row pp-variable"><label>ID de asistencia <input data-asistencia placeholder="Identificador de asistencia"></label><label>Minutos aprobados <input data-minutos type=number min="1" step="1" placeholder="Minutos"></label><button class="s g" data-f=planillaVariableQuitar type=button aria-label="Quitar asistencia">Quitar</button></div></div><button class="s g" data-f=planillaVariableAgregar type=button>Agregar asistencia</button></fieldset><button data-f=planillaCrear>Crear borrador persistido</button><button class=g data-f=planillaCargar>Recargar desde Supabase</button><div id=per_pay_data><p class=mu>Recarga para consultar borradores, emisiones, pagos y saldo persistidos.</p></div></div>`;
 }
 async function renderPlanillasEnPersonal() {
   const el = $("#per_pay_data");
@@ -302,17 +312,19 @@ async function renderPlanillasEnPersonal() {
     pintarDashboardPlanillas(PER_PLANILLA_CACHE, "#per_pay_data");
     const cont = $("#per_pay_data");
     if (cont) {
-      cont.insertAdjacentHTML("beforeend", `<div class=fg>${fl("Importe del pago", '<input id=pp_pago_monto type=number min="0.01" step="0.01">')}${fl("Fecha efectiva", `<input id=pp_pago_fecha type=date value="${today()}" max="${today()}">`)}${fl("Sede de Caja", `<select id=pp_pago_sede>${o(S.sedes.filter((s) => sedEst(s) === "Activa").map((s) => [s.id, s.nombre]))}</select>`)}${fl("Referencia", '<input id=pp_pago_ref maxlength=120>')}</div>`);
+      cont.insertAdjacentHTML("beforeend", `<fieldset><legend>Registrar pago</legend><p class=mu>Selecciona una planilla en la lista y confirma un pago dentro del saldo pendiente.</p><div class=fg>${fl("Planilla", `<select id=pp_pago_planilla>${o((PER_PLANILLA_CACHE.planillas || []).filter((p) => ["EMITIDA","PARCIALMENTE_PAGADA"].includes(estadoPlanillaUI(p))).map((p) => [p.id, `${p.nombre || p.personal_id} · ${p.periodo} · saldo ${money(p.saldo)}`]), "", "Seleccionar planilla...")}</select>`)}${fl("Importe del pago", '<input id=pp_pago_monto type=number min="0.01" step="0.01">')}${fl("Fecha efectiva", `<input id=pp_pago_fecha type=date value="${today()}" max="${today()}">`)}${fl("Sede de Caja", `<select id=pp_pago_sede>${o(S.sedes.filter((s) => sedEst(s) === "Activa").map((s) => [s.id, s.nombre]))}</select>`)}${fl("Referencia", '<input id=pp_pago_ref maxlength=120>')}</div><button data-f=planillaPagar>Confirmar pago</button></fieldset><fieldset class="u-mt-12"><legend>Revertir pago recibido</legend><div class=fg>${fl("Pago original", `<select id=pp_reversion_pago>${o((PER_PLANILLA_CACHE.movimientos || []).filter((m) => m.pago_id && m.tipo === "E").map((m) => [m.pago_id, `${m.fecha} · ${money(m.monto)} · ${m.planilla_id}`]), "", "Seleccionar pago...")}</select>`)}${fl("Fecha efectiva de recuperación", `<input id=pp_reversion_fecha type=date value="${today()}" max="${today()}">`)}${fl("Motivo", '<input id=pp_reversion_motivo maxlength=120>')}${fl("Referencia del comprobante de recuperación", '<input id=pp_reversion_ref maxlength=120>')}</div><button data-f=planillaRevertir>Registrar recuperación</button></fieldset><fieldset class="u-mt-12"><legend>Anular planilla emitida</legend><div class=fg>${fl("Planilla", `<select id=pp_anular_id>${o((PER_PLANILLA_CACHE.planillas || []).filter((p) => ["EMITIDA","PAGADA"].includes(estadoPlanillaUI(p))).map((p) => [p.id, `${p.nombre || p.personal_id} · ${p.periodo} · saldo ${money(p.saldo)}`]), "", "Seleccionar planilla...")}</select>`)}${fl("Fecha contable del ajuste", `<input id=pp_anular_fecha type=date value="${today()}" max="${today()}">`)}${fl("Motivo formal", '<input id=pp_anular_motivo maxlength=240>')}</div><button class="s r" data-f=planillaAnular>Confirmar anulación</button></fieldset>`);
+      cont.querySelectorAll("#pp_asignaciones input[type=checkbox]").forEach((check) => check.addEventListener("change", () => { const pct = cont.querySelector(`[data-porcentaje="${CSS.escape(check.dataset.sede)}"]`); if (pct) pct.disabled = !check.checked; }));
       cont.querySelectorAll("tbody tr").forEach((tr) => {
         const row = (PER_PLANILLA_CACHE?.planillas || []).find((p) => tr.textContent.includes(p.personal_id));
         if (!row) return;
         const td = document.createElement("td");
-        td.innerHTML = row.estado === "BORRADOR" ? `<button class="s g" data-f=planillaActualizar data-i="${esc(row.id)}">Guardar parámetros</button> <button class="s g" data-f=planillaCalcular data-i="${esc(row.id)}">Calcular</button> <button class="s" data-f=planillaEmitir data-i="${esc(row.id)}">Emitir</button>` : row.estado === "EMITIDA" ? `<button class="s g" data-f=planillaPagar data-i="${esc(row.id)}">Registrar pago</button> <button class="s r" data-f=planillaAnular data-i="${esc(row.id)}">Anular formalmente</button>` : "—";
+        const estado = estadoPlanillaUI(row);
+        td.innerHTML = estado === "BORRADOR" ? `<button class="s g" data-f=planillaActualizar data-i="${esc(row.id)}">Guardar parámetros</button> <button class="s g" data-f=planillaCalcular data-i="${esc(row.id)}">Calcular</button> <button class="s" data-f=planillaEmitir data-i="${esc(row.id)}">Emitir</button>` : ["EMITIDA","PARCIALMENTE_PAGADA"].includes(estado) ? `<button class="s g" data-f=planillaPagoSeleccionar data-i="${esc(row.id)}">Seleccionar para pago</button>` : "—";
         tr.appendChild(td);
       });
       cont.querySelector("table tr")?.insertAdjacentHTML("beforeend", "<th>Acciones</th>");
       cont.insertAdjacentHTML("beforeend", `<h4>Movimientos de Caja del mes</h4>${tablaMovimientosPlanilla(PER_PLANILLA_CACHE.movimientos, true)}`);
-      if (window.__ERP_PLANILLA_PREVIEW) cont.insertAdjacentHTML("afterbegin", `<div class=card><b>Vista previa calculada</b><pre>${esc(JSON.stringify(window.__ERP_PLANILLA_PREVIEW, null, 2))}</pre><button data-f=planillaEmitir data-i="${esc(window.__ERP_PLANILLA_PREVIEW.planilla_id || "")}">Emitir vista previa</button></div>`);
+      if (window.__ERP_PLANILLA_PREVIEW) cont.insertAdjacentHTML("afterbegin", `<div class=card><b>Vista previa calculada</b><p>${esc(window.__ERP_PLANILLA_PREVIEW.lineas?.length || 0)} conceptos · Total ${money(window.__ERP_PLANILLA_PREVIEW.total)}</p><button data-f=planillaEmitir data-i="${esc(window.__ERP_PLANILLA_PREVIEW.planilla_id || "")}">Emitir planilla calculada</button></div>`);
     }
   } catch (error) { if (el) el.innerHTML = `<p class=bad>${esc(error.message)}</p>`; }
 }
@@ -324,24 +336,38 @@ async function ejecutarPlanillaRpc(nombre, parametros, aviso) {
   return body;
 }
 async function anularPlanilla(id) {
-  const fecha = prompt("Fecha contable del ajuste compensatorio (AAAA-MM-DD):", today());
-  if (fecha === null) return;
-  const motivo = prompt("Motivo formal de anulación:");
-  if (motivo === null) return;
-  if (!fechaOk(fecha) || fecha > today() || !limpiar(motivo, 240)) return toast("La anulación requiere fecha contable válida y motivo.");
+  id = id || v("pp_anular_id");
+  const fecha = v("pp_anular_fecha"), motivo = limpiar(v("pp_anular_motivo"), 240);
+  if (!id || !fechaOk(fecha) || fecha > today() || !motivo) return toast("Selecciona una planilla e ingresa fecha contable y motivo válidos.");
   try {
     await ejecutarPlanillaRpc("erp_anular_planilla", { p_planilla_id: id, p_fecha_contable: fecha, p_motivo: limpiar(motivo, 240) }, "Anulación registrada mediante ajuste compensatorio.");
     await renderPlanillasEnPersonal();
   } catch (error) { toast(error.message); }
 }
-function idOperacionPlanilla(tipo, huella) {
-  const key = `erp-planilla-op:${tipo}`;
-  let previa;
-  try { previa = JSON.parse(sessionStorage.getItem(key) || "null"); } catch { previa = null; }
-  if (previa?.huella === huella && previa.id) return { id: previa.id, key };
-  const actual = { id: crypto.randomUUID(), huella };
-  sessionStorage.setItem(key, JSON.stringify(actual));
-  return { ...actual, key };
+async function derivarIdOperacionPlanilla(backend, usuario, tipo, huella) {
+  if (!usuario || !crypto.subtle) throw new Error("No se pudo crear una clave segura; vuelve a iniciar sesión en una conexión segura.");
+  const bytes = new TextEncoder().encode(`${backend}|${usuario}|${tipo}|${huella}`);
+  const digest = new Uint8Array(await crypto.subtle.digest("SHA-256", bytes)).slice(0, 16);
+  digest[6] = (digest[6] & 0x0f) | 0x80;
+  digest[8] = (digest[8] & 0x3f) | 0x80;
+  const hex = [...digest].map((b) => b.toString(16).padStart(2, "0")).join("");
+  return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20)}`;
+}
+const idOperacionPlanilla = (tipo, huella) => derivarIdOperacionPlanilla(SB, UID, tipo, huella);
+function parametrosPlanillaDesdeFormulario() {
+  const asignaciones = [...document.querySelectorAll("#pp_asignaciones input[type=checkbox]:checked")].map((check) => {
+    const porcentaje = Number(document.querySelector(`[data-porcentaje="${CSS.escape(check.dataset.sede)}"]`)?.value);
+    return { sede_id: check.dataset.sede, porcentaje };
+  });
+  if (asignaciones.some((x) => !Number.isFinite(x.porcentaje) || x.porcentaje <= 0 || x.porcentaje > 100)) throw new Error("Completa el porcentaje válido de cada sede seleccionada.");
+  if (asignaciones.length && Math.abs(asignaciones.reduce((suma, x) => suma + x.porcentaje, 0) - 100) > 0.01) throw new Error("Los porcentajes de imputación deben sumar 100%.");
+  const variables = [...document.querySelectorAll("#pp_variables .pp-variable")].map((row) => ({ asistencia_id: limpiar(row.querySelector("[data-asistencia]")?.value, 120), minutos: Number(row.querySelector("[data-minutos]")?.value) })).filter((x) => x.asistencia_id || x.minutos);
+  if (variables.some((x) => !x.asistencia_id || !Number.isInteger(x.minutos) || x.minutos < 1)) throw new Error("Cada hora variable requiere asistencia y minutos enteros aprobados.");
+  const parametros = {};
+  if (asignaciones.length) parametros.asignaciones = asignaciones;
+  if (["SUELDO_FIJO", "MIXTA"].includes(v("pp_modalidad"))) parametros.prorratear_dias_calendario = $("#pp_prorratear")?.checked || false;
+  if (v("pp_modalidad") === "MIXTA") parametros.minutos_variables = variables;
+  return parametros;
 }
 async function registrarTarifaPlanilla() {
   const modalidad = v("pp_modalidad"), id = v("pp_persona"), desde = v("pp_desde"), moneda = v("pp_moneda").toUpperCase();
@@ -366,21 +392,16 @@ async function registrarTarifaPlanilla() {
 async function crearBorradorPlanilla() {
   const id = v("pp_persona"), periodo = periodoDesdeMes(v("pp_periodo"));
   if (!id || !fechaOk(periodo)) return toast("Selecciona personal y periodo mensual.");
-  let parametros;
-  try { parametros = JSON.parse(v("pp_params") || "{}"); }
-  catch { return toast("Los parámetros deben ser un objeto JSON válido."); }
-  if (!parametros || Array.isArray(parametros) || typeof parametros !== "object") return toast("Los parámetros deben ser un objeto JSON.");
   try {
+    const parametros = parametrosPlanillaDesdeFormulario();
     await ejecutarPlanillaRpc("erp_crear_borrador_planilla", { p_personal_id: id, p_periodo: periodo, p_parametros: parametros }, "Borrador guardado en Supabase.");
     await renderPlanillasEnPersonal();
   } catch (error) { toast(error.message); }
 }
 async function actualizarBorradorPlanilla(id) {
-  let parametros;
-  try { parametros = JSON.parse(v("pp_params") || "{}"); }
-  catch { return toast("Los parámetros deben ser un objeto JSON válido."); }
-  if (!id || !parametros || Array.isArray(parametros) || typeof parametros !== "object") return toast("Elige el borrador y proporciona un objeto JSON.");
+  if (!id) return toast("Elige un borrador existente.");
   try {
+    const parametros = parametrosPlanillaDesdeFormulario();
     await ejecutarPlanillaRpc("erp_actualizar_borrador_planilla", { p_planilla_id: id, p_parametros: parametros }, "Parámetros del borrador guardados.");
     await renderPlanillasEnPersonal();
   } catch (error) { toast(error.message); }
@@ -401,32 +422,35 @@ async function emitirBorradorPlanilla(id) {
   } catch (error) { toast(error.message); }
 }
 async function pagarPlanilla(id) {
+  id = id || v("pp_pago_planilla");
   const montoPago = monto(v("pp_pago_monto")), fecha = v("pp_pago_fecha"), sede = v("pp_pago_sede"), referencia = limpiar(v("pp_pago_ref"), 120);
   if (!id || montoPago === null || montoPago <= 0 || !fechaOk(fecha) || fecha > today() || !sede || !referencia) return toast("Planilla, importe, fecha efectiva, sede de Caja y referencia son obligatorios.");
   try {
     const huella = JSON.stringify([id, montoPago, fecha, sede, referencia]);
-    const operacion = idOperacionPlanilla("pago", huella);
-    await ejecutarPlanillaRpc("erp_pagar_planilla", { p_planilla_id: id, p_operacion_id: operacion.id, p_monto: montoPago, p_fecha: fecha, p_sede_caja_id: sede, p_referencia: referencia }, "Pago registrado junto con su egreso de Caja.");
-    sessionStorage.removeItem(operacion.key);
+    const operacion = await idOperacionPlanilla("pago", huella);
+    await ejecutarPlanillaRpc("erp_pagar_planilla", { p_planilla_id: id, p_operacion_id: operacion, p_monto: montoPago, p_fecha: fecha, p_sede_caja_id: sede, p_referencia: referencia }, "Pago registrado junto con su egreso de Caja.");
     await renderPlanillasEnPersonal();
   } catch (error) { toast(error.message); }
 }
 async function revertirPagoPlanilla(id) {
-  const fecha = prompt("Fecha efectiva de recuperación (AAAA-MM-DD):", today());
-  if (fecha === null) return;
-  const motivo = prompt("Motivo de la devolución:");
-  if (motivo === null) return;
-  const referenciaRecuperacion = prompt("Referencia del comprobante o evidencia de recuperación efectiva:");
-  if (referenciaRecuperacion === null) return;
+  id = id || v("pp_reversion_pago");
+  const selector = $("#pp_reversion_pago"); if (selector && id) selector.value = id;
+  const fecha = v("pp_reversion_fecha"), motivo = limpiar(v("pp_reversion_motivo"), 120), referenciaRecuperacion = limpiar(v("pp_reversion_ref"), 120);
   if (!id || !fechaOk(fecha) || fecha > today() || !limpiar(motivo, 120) || !limpiar(referenciaRecuperacion, 120)) return toast("Pago original, fecha, motivo y referencia de recuperación válidos son obligatorios.");
   try {
     const huella = JSON.stringify([id, fecha, limpiar(motivo, 120), limpiar(referenciaRecuperacion, 120)]);
-    const operacion = idOperacionPlanilla("reversion", huella);
-    await ejecutarPlanillaRpc("erp_revertir_pago_planilla", { p_pago_id: id, p_operacion_id: operacion.id, p_fecha: fecha, p_motivo: limpiar(motivo, 120), p_referencia_recuperacion: limpiar(referenciaRecuperacion, 120) }, "Recuperación registrada en Caja con su evidencia.");
-    sessionStorage.removeItem(operacion.key);
+    const operacion = await idOperacionPlanilla("reversion", huella);
+    await ejecutarPlanillaRpc("erp_revertir_pago_planilla", { p_pago_id: id, p_operacion_id: operacion, p_fecha: fecha, p_motivo: motivo, p_referencia_recuperacion: referenciaRecuperacion }, "Recuperación registrada en Caja con su evidencia.");
     await renderPlanillasEnPersonal();
   } catch (error) { toast(error.message); }
 }
+function seleccionarPlanillaPago(id) { const select = $("#pp_pago_planilla"); if (select) { select.value = id; select.focus(); } }
+function agregarVariablePlanilla() {
+  const host = $("#pp_variables"); if (!host) return;
+  host.insertAdjacentHTML("beforeend", '<div class="row pp-variable"><label>ID de asistencia <input data-asistencia placeholder="Identificador de asistencia"></label><label>Minutos aprobados <input data-minutos type=number min="1" step="1" placeholder="Minutos"></label><button class="s g" data-f=planillaVariableQuitar type=button aria-label="Quitar asistencia">Quitar</button></div>');
+}
+function quitarVariablePlanilla(button) { const rows = document.querySelectorAll("#pp_variables .pp-variable"); if (rows.length > 1) button.closest(".pp-variable")?.remove(); else rows[0]?.querySelectorAll("input").forEach((input) => { input.value = ""; }); }
+const PLANILLA_UI_ACTIONS = { seleccionarPago: seleccionarPlanillaPago, agregarVariable: agregarVariablePlanilla, quitarVariable: quitarVariablePlanilla };
 const togP = (id) => {
   const p = S.personal.find((x) => x.id === id);
   if (!p) return;
