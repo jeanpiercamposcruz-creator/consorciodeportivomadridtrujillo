@@ -97,6 +97,42 @@ try {
   const { rows: [emision] } = await db.query('SELECT public.erp_emitir_planilla($1) AS resultado', [borrador.id]);
   exigir(emision.resultado.estado === 'EMITIDA' && emision.resultado.total === 25.50,
     'La emisión debe congelar la tarifa y el importe calculado.');
+  const pago1 = randomUUID();
+  const pago2 = randomUUID();
+  const devolucion = randomUUID();
+  const fechaPago = hoy;
+  const pagoParcial = await db.query(
+    'SELECT public.erp_pagar_planilla($1,$2,$3,$4,$5,$6) AS resultado',
+    [borrador.id, pago1, 10, fechaPago, 'SED-LOCAL-A', `QA ${pago1}`]);
+  exigir(pagoParcial.rows[0].resultado.saldo === 15.5, 'El primer pago parcial debe reducir el saldo sin completar la planilla.');
+  const reintentoPago = await db.query(
+    'SELECT public.erp_pagar_planilla($1,$2,$3,$4,$5,$6) AS resultado',
+    [borrador.id, pago1, 10, fechaPago, 'SED-LOCAL-A', `QA ${pago1}`]);
+  exigir(reintentoPago.rows[0].resultado.repetido === true
+    && (await db.query("SELECT count(*)::int AS n FROM public.caja_movimientos WHERE origen=$1", [`planilla-pago:${pago1}`])).rows[0].n === 1,
+    'Repetir la clave idempotente debe devolver el mismo egreso único de Caja.');
+  await debeRechazar('SELECT public.erp_pagar_planilla($1,$2,$3,$4,$5,$6)',
+    [borrador.id, pago1, 11, fechaPago, 'SED-LOCAL-A', `QA ${pago1}`],
+    'La misma clave de pago no acepta otro contenido', 'PT409');
+  await debeRechazar('SELECT public.erp_pagar_planilla($1,$2,$3,$4,$5,$6)',
+    [borrador.id, pago2, 15.51, fechaPago, 'SED-LOCAL-A', `QA ${pago2}`],
+    'Un sobrepago parcial se rechaza', 'PT409');
+  const pagoCompleto = await db.query(
+    'SELECT public.erp_pagar_planilla($1,$2,$3,$4,$5,$6) AS resultado',
+    [borrador.id, pago2, 15.5, fechaPago, 'SED-LOCAL-A', `QA ${pago2}`]);
+  exigir(pagoCompleto.rows[0].resultado.saldo === 0, 'El pago del saldo exacto completa el pago neto de la planilla.');
+  const reverso = await db.query('SELECT public.erp_revertir_pago_planilla($1,$2,$3,$4) AS resultado',
+    [pago2, devolucion, fechaPago, 'Devolución QA recibida']);
+  exigir(reverso.rows[0].resultado.saldo === 15.5
+    && (await db.query('SELECT origen,tipo,monto FROM public.caja_movimientos WHERE id=$1', [reverso.rows[0].resultado.caja_id])).rows[0]?.origen === `planilla-reversion:${devolucion}`,
+    'La devolución íntegra debe reabrir saldo y crear un ingreso enlazado al pago en Caja.');
+  const reintentoReversion = await db.query('SELECT public.erp_revertir_pago_planilla($1,$2,$3,$4) AS resultado',
+    [pago2, devolucion, fechaPago, 'Devolución QA recibida']);
+  exigir(reintentoReversion.rows[0].resultado.repetido === true
+    && (await db.query("SELECT count(*)::int AS n FROM public.caja_movimientos WHERE origen=$1", [`planilla-reversion:${devolucion}`])).rows[0].n === 1,
+    'Repetir la clave de devolución conserva un único ingreso de Caja.');
+  await debeRechazar('SELECT public.erp_revertir_pago_planilla($1,$2,$3,$4)',
+    [pago2, randomUUID(), fechaPago, 'Devolución duplicada'], 'Un pago no admite dos devoluciones', '23505');
   await debeRechazar('SELECT public.erp_emitir_planilla($1)', [borrador.id], 'La misma planilla no se puede emitir dos veces', 'PT409');
   await debeRechazar('SELECT public.erp_actualizar_borrador_planilla($1,$2::jsonb)', [borrador.id, '{}'], 'Una emisión confirmada no admite cambiar sus parámetros', 'PT409');
   exigir((await db.query('SELECT count(*)::int AS n FROM private.planilla_lineas WHERE planilla_id=$1', [borrador.id])).rows[0].n === 1,
@@ -105,11 +141,15 @@ try {
     has_function_privilege('authenticated','public.erp_crear_borrador_planilla(text,date,jsonb)','EXECUTE')
       AND has_function_privilege('authenticated','public.erp_actualizar_borrador_planilla(uuid,jsonb)','EXECUTE')
       AND has_function_privilege('authenticated','public.erp_calcular_borrador_planilla(uuid)','EXECUTE')
-      AND has_function_privilege('authenticated','public.erp_emitir_planilla(uuid)','EXECUTE') AS adm,
+      AND has_function_privilege('authenticated','public.erp_emitir_planilla(uuid)','EXECUTE')
+      AND has_function_privilege('authenticated','public.erp_pagar_planilla(uuid,uuid,numeric,date,text,text)','EXECUTE')
+      AND has_function_privilege('authenticated','public.erp_revertir_pago_planilla(uuid,uuid,date,text)','EXECUTE') AS adm,
     NOT has_function_privilege('anon','public.erp_crear_borrador_planilla(text,date,jsonb)','EXECUTE')
       AND NOT has_function_privilege('anon','public.erp_actualizar_borrador_planilla(uuid,jsonb)','EXECUTE')
       AND NOT has_function_privilege('anon','public.erp_calcular_borrador_planilla(uuid)','EXECUTE')
-      AND NOT has_function_privilege('anon','public.erp_emitir_planilla(uuid)','EXECUTE') AS anon`)).rows[0];
+      AND NOT has_function_privilege('anon','public.erp_emitir_planilla(uuid)','EXECUTE')
+      AND NOT has_function_privilege('anon','public.erp_pagar_planilla(uuid,uuid,numeric,date,text,text)','EXECUTE')
+      AND NOT has_function_privilege('anon','public.erp_revertir_pago_planilla(uuid,uuid,date,text)','EXECUTE') AS anon`)).rows[0];
   exigir(permisosPlanillas.adm === true && permisosPlanillas.anon === true,
     'Las RPC de borrador, cálculo y emisión deben ser autenticadas y no estar disponibles para anon.');
   const sinVigencia = await db.query('SELECT public.erp_crear_borrador_planilla($1,$2::date,$3::jsonb) AS id', [`${key}-nulo`, inicioMes, '{}']);
