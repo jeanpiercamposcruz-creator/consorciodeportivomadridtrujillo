@@ -26,7 +26,10 @@ test.describe('Pruebas funcionales del ERP Consorcio Deportivo', () => {
 
     const diagnosticos: string[] = [];
     page = await browser.newPage();
-    page.on('pageerror', (e) => diagnosticos.push('pageerror: ' + e.message));
+    page.on('pageerror', (e) => {
+      diagnosticos.push('pageerror: ' + e.message);
+      console.log('ERP pageerror:', e.stack || e.message);
+    });
     page.on('console', (m) => {
       if (m.type() === 'error') diagnosticos.push('console: ' + m.text());
     });

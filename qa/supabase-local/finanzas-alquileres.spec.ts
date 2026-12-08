@@ -13,6 +13,7 @@ const amount = (text: string) => Number(text.replace(/[^\d.-]/g, ''));
 
 test('Finanzas y Dashboard Gerencial concilian alquiler contractual sin duplicar Caja', { tag: '@finanzas-alquileres' }, async ({ page, request }) => {
   test.setTimeout(60_000);
+  page.on('pageerror', (error) => console.log('Finanzas pageerror:', error.stack || error.message));
   await page.goto('/');
   await page.locator('#lu').fill(process.env.ERP_USER!);
   await page.locator('#lp').fill(process.env.ERP_PASSWORD!);
