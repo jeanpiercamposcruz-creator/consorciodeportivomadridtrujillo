@@ -182,6 +182,7 @@ test('Una edición hecha durante el guardado sigue pendiente y se persiste despu
     await page.getByRole('button', { name: 'Guardar cambios', exact: true }).click();
     await primeraIniciada;
     console.log('UI carrera personal: primer RPC detenido');
+    await page.getByRole('row').filter({ hasText: id }).getByRole('button', { name: 'Modificar', exact: true }).click();
     await page.locator('#p_n').fill('QA Edición Durante Guardado');
     await page.getByRole('button', { name: 'Guardar cambios', exact: true }).click();
     console.log('UI carrera personal: segunda edición en cola');
