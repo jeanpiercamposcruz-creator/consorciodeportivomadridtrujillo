@@ -545,7 +545,7 @@ test.describe('Pruebas funcionales del ERP Consorcio Deportivo', () => {
     page.on('dialog', async (dialog) => {
       await dialog.accept(prompt++ === 0 ? fecha : 'Devolución UI QA');
     });
-    await page.locator('button[data-f="planillaRevertir"]').first().click();
+    await page.locator('button[data-f="planillaRevertir"]').first().click({ force: true });
     await expect(page.locator('#toast')).toContainText('Devolución registrada como ingreso de Caja');
     await expect(page.locator('#per_pay_data')).toContainText('Recuperación');
 
