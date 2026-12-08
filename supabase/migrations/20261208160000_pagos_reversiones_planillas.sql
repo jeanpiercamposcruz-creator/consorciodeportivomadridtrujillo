@@ -159,9 +159,9 @@ BEGIN
   IF NOT FOUND THEN RAISE EXCEPTION USING ERRCODE='P0002', MESSAGE='No existe el pago de planilla original.'; END IF;
   SELECT * INTO v_planilla FROM private.planillas WHERE id=v_pago.planilla_id FOR UPDATE;
   IF p_fecha < v_pago.fecha THEN RAISE EXCEPTION USING ERRCODE='23514', MESSAGE='La devolución no puede preceder al pago original.'; END IF;
+  v_caja := p_operacion_id::text;
   INSERT INTO private.planilla_pago_reversiones(id,pago_id,monto,fecha,motivo,solicitud,caja_movimiento_id)
     VALUES(p_operacion_id,p_pago_id,v_pago.monto,p_fecha,btrim(p_motivo),v_solicitud,v_caja);
-  v_caja := p_operacion_id::text;
   INSERT INTO public.caja_movimientos(id,fecha,sede_id,tipo,concepto,detalle,monto,origen)
     VALUES(v_caja,p_fecha,v_pago.sede_caja_id,'I','Otros',left('Devolución planilla '||v_pago.planilla_id||' / pago '||p_pago_id||' / '||btrim(p_motivo),120),v_pago.monto,'planilla-reversion:'||p_operacion_id);
   SELECT coalesce(sum(p.monto-coalesce(r.monto,0)),0) INTO v_pagado FROM private.planilla_pagos p
