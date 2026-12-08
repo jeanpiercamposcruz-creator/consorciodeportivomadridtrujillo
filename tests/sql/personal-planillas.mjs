@@ -156,6 +156,7 @@ try {
     'El sueldo fijo debe prorratear por días calendario y repartir multisede 60/40 en céntimos con residuo estable.');
   const reporteAntesFijo = (await db.query('SELECT public.erp_dashboard_planillas($1::date) AS datos', [inicioMes])).rows[0].datos;
   const devengosAntesFijo = Object.fromEntries((reporteAntesFijo.devengo_sedes || []).map((x) => [x.sede_id, Number(x.monto)]));
+  await db.query('SAVEPOINT dashboard_fijo_multisede');
   const emisionFija = (await db.query('SELECT public.erp_emitir_planilla($1) AS resultado', [fijo])).rows[0].resultado;
   exigir(emisionFija.estado === 'EMITIDA', 'La planilla fija sintética debe emitirse para probar su asignación contable por sede.');
   const asistenciaTrasEmision = `${key}-fijo-posterior`;
@@ -167,6 +168,8 @@ try {
     && Math.round(((devengosFijosPorSede['SED-LOCAL-A'] || 0) - (devengosAntesFijo['SED-LOCAL-A'] || 0)) * 100) === fijoACentimos
     && Math.round(((devengosFijosPorSede['SED-LOCAL-B'] || 0) - (devengosAntesFijo['SED-LOCAL-B'] || 0)) * 100) === totalFijoCentimos - fijoACentimos,
     'El Dashboard atribuye el sueldo fijo emitido a sus sedes una sola vez y no reestima asistencias registradas después de emitirlo.');
+  await db.query('ROLLBACK TO SAVEPOINT dashboard_fijo_multisede');
+  await db.query('RELEASE SAVEPOINT dashboard_fijo_multisede');
   const paramsMixto = { prorratear_dias_calendario: true,
     asignaciones: [{ sede_id: 'SED-LOCAL-A', porcentaje: 100 }],
     minutos_variables: [{ asistencia_id: asistenciaMixta, minutos: 480 }] };
