@@ -37,5 +37,17 @@ jobs:
         with:
           version: 2.85.0
       - run: npm ci
+      - name: Verificar integridad de las 116 migraciones físicas de Horarios
+        if: github.ref == 'refs/heads/auditoria/codex-horarios-categorias'
+        run: |
+          test "$(find supabase/migrations -maxdepth 1 -type f -name '*.sql' | wc -l)" -eq 116
+          git fetch --no-tags origin 5edb6b252482dcd0e336532c8a0abc09258bec35
+          git diff --exit-code 5edb6b252482dcd0e336532c8a0abc09258bec35 HEAD -- supabase/migrations
+      - name: ESLint
+        run: npm run lint
+      - name: TypeScript
+        run: npx tsc --noEmit
+      - name: Verificación de módulos
+        run: npm run verificar:modulos
       - run: npx playwright install --with-deps chromium
       - run: qa/supabase-local/run.sh
