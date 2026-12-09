@@ -1446,6 +1446,11 @@ VW.ger = () => {
   const clavePreferencias = clavePreferenciasGerencial();
   if (gerPreferenciasCargadas !== clavePreferencias) {
     gerPreferenciasCargadas = clavePreferencias;
+    // Los valores en memoria pertenecen a la sesión anterior. Una cuenta sin
+    // preferencias debe iniciar con los valores predeterminados, no heredarlos.
+    GM = today().slice(0, 7);
+    GS = "*";
+    GR = "anio";
     try {
       const preferencias = JSON.parse(localStorage.getItem(clavePreferencias) || "null");
       if (preferencias && /^\d{4}-(0[1-9]|1[0-2])$/.test(preferencias.GM)) GM = preferencias.GM;

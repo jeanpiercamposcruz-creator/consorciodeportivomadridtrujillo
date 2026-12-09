@@ -2101,6 +2101,51 @@ test.describe('Pruebas funcionales del ERP Consorcio Deportivo', () => {
     expect(filasRecarga.slice(1).map((fila) => fila.slice(2))).toEqual(filasGlobales.slice(1).map((fila) => fila.slice(2)));
   });
 
+  test('Dashboard gerencial no hereda filtros al cambiar a un usuario sin preferencias @dashboard-gerencial', async () => {
+    test.skip(!segundoUsuario, 'La regresión de cambio de usuario requiere dos cuentas ADM sintéticas.');
+    await abrirDashboardGerencial();
+
+    const mes = page.locator('select[data-ch="setGMm"]');
+    const anio = page.locator('select[data-ch="setGMy"]');
+    const sede = page.locator('select[data-ch="setGers"]');
+    await mes.selectOption('10');
+    await anio.selectOption({ index: 0 });
+    await sede.selectOption('SED-LOCAL-A');
+    await page.getByRole('button', { name: 'Filtrar', exact: true }).click();
+    await expect(page.getByText('Filtro de fecha: Últimos 12 meses', { exact: true })).toHaveCount(2);
+
+    const preferenciasDashboard = () => page.evaluate(() => Object.keys(localStorage)
+      .filter((clave) => clave.startsWith('cdmt:dashboard-gerencial:v1:')));
+    expect(await preferenciasDashboard()).toHaveLength(1);
+    await page.getByRole('button', { name: 'Salir', exact: true }).click();
+    await expect(page.locator('#lu')).toBeVisible();
+    await page.locator('#lu').fill(segundoUsuario!);
+    await page.locator('#lp').fill(password!);
+    await page.getByRole('button', { name: /Iniciar sesión/i }).click();
+    await page.locator('#lu').fill('');
+    await page.locator('#lp').fill('');
+    await expect(page.getByText('Alumnos activos')).toBeVisible({ timeout: 90000 });
+
+    await abrirDashboardGerencial();
+    const ahoraLima = await page.evaluate(() => new Intl.DateTimeFormat('en-CA', {
+      timeZone: 'America/Lima', year: 'numeric', month: '2-digit', day: '2-digit',
+    }).format(new Date()));
+    await expect(page.locator('select[data-ch="setGMy"]')).toHaveValue(ahoraLima.slice(0, 4));
+    await expect(page.locator('select[data-ch="setGMm"]')).toHaveValue(ahoraLima.slice(5, 7));
+    await expect(page.locator('select[data-ch="setGers"]')).toHaveValue('*');
+    await expect(page.getByText('Filtro de fecha: Año ' + ahoraLima.slice(0, 4), { exact: true })).toHaveCount(2);
+    expect(await preferenciasDashboard()).toHaveLength(1);
+
+    await page.getByRole('button', { name: 'Salir', exact: true }).click();
+    await expect(page.locator('#lu')).toBeVisible();
+    await page.locator('#lu').fill(usuario!);
+    await page.locator('#lp').fill(password!);
+    await page.getByRole('button', { name: /Iniciar sesión/i }).click();
+    await page.locator('#lu').fill('');
+    await page.locator('#lp').fill('');
+    await expect(page.getByText('Alumnos activos')).toBeVisible({ timeout: 90000 });
+  });
+
   test('Dashboard bloquea cifras definitivas y exportaciones si falla el RPC de devengo @dashboard-gerencial', async () => {
     await page.route('**/rest/v1/rpc/erp_dashboard_planillas', (route) => route.fulfill({ status: 503, contentType: 'application/json', body: '{"message":"QA temporalmente no disponible"}' }));
     await page.reload();
