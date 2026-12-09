@@ -123,10 +123,12 @@ try{
  console.log('OK preregistro-gestion: concurrencia, idempotencia, rollback, Auth/RLS/SQLSTATE y conservación');
 }finally{
  await Promise.all([a,b].map(c=>c.query('ROLLBACK').catch(()=>{})));
+ await db.query('BEGIN');
  await db.query('DELETE FROM public.preregistros WHERE id=ANY($1)',[ids]);
  await db.query('DELETE FROM public.cronograma_cuotas WHERE alumno_id=ANY($1)',[alumnos]);
  await db.query('DELETE FROM public.alumnos WHERE id=ANY($1)',[alumnos]);
  await db.query('DELETE FROM private.documentos_confirmados WHERE ruta=ANY($1)',[paths]);
+ await db.query('COMMIT');
  assert.equal((await db.query('SELECT 1 FROM public.preregistros WHERE id=ANY($1)',[ids])).rowCount,0);
  assert.equal((await db.query('SELECT 1 FROM public.alumnos WHERE id=ANY($1)',[alumnos])).rowCount,0);
  assert.equal((await db.query('SELECT 1 FROM public.cronograma_cuotas WHERE alumno_id=ANY($1)',[alumnos])).rowCount,0);
