@@ -14,3 +14,10 @@ sql_paths = ["./seed.sql"]
 [auth]
 site_url = "http://127.0.0.1:3102"
 enable_signup = false
+
+[functions.preregistro-submit]
+verify_jwt = true
+import_map = "./functions/preregistro-submit/deno.json"
+
+[functions.preregistro-cleanup]
+verify_jwt = true
