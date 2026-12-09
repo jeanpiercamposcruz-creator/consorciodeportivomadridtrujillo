@@ -46,9 +46,9 @@ BEGIN
  IF jsonb_typeof(p_payload) IS DISTINCT FROM 'array' THEN RAISE EXCEPTION USING ERRCODE='22023',MESSAGE='Lote inválido'; END IF;
  SELECT value->'insert'->0 INTO a FROM jsonb_array_elements(p_payload) WHERE value->>'name'='alumnos';
  aid:=a->>'id';
- IF a IS NULL OR aid IS NULL OR a->>'dni' IS DISTINCT FROM p.dni
+ IF a IS NULL OR aid IS NULL OR (p.dni IS NOT NULL AND a->>'dni' IS DISTINCT FROM p.dni)
  OR a->>'nombres' IS DISTINCT FROM p.nombres OR a->>'apellidos' IS DISTINCT FROM p.apellidos
- OR a->>'fecha_nacimiento' IS DISTINCT FROM p.fecha_nacimiento::text
+ OR (p.fecha_nacimiento IS NOT NULL AND a->>'fecha_nacimiento' IS DISTINCT FROM p.fecha_nacimiento::text)
  OR nullif(a->>'doc_dni_frente','') IS DISTINCT FROM nullif(p.doc_dni_frente,'')
  OR nullif(a->>'doc_seguro','') IS DISTINCT FROM nullif(p.doc_seguro,'')
  OR nullif(a->>'doc_ficha','') IS DISTINCT FROM nullif(p.doc_ficha,'')
@@ -81,7 +81,10 @@ BEGIN
  RETURN aid;
 END $$;
 REVOKE ALL ON FUNCTION public.preregistro_convertir(text,jsonb),public.preregistro_rechazar(text) FROM PUBLIC,anon;
-GRANT EXECUTE ON FUNCTION public.preregistro_convertir(text,jsonb),public.preregistro_rechazar(text) TO authenticated;
+-- La entrada anon solo alcanza el guard 42501 anterior a toda lectura/escritura.
+-- Evita el fallo SIGSEGV del motor efímero al denegar EXECUTE de esta RPC JSONB.
+-- No se concede ningún privilegio de tabla a anon.
+GRANT EXECUTE ON FUNCTION public.preregistro_convertir(text,jsonb),public.preregistro_rechazar(text) TO anon,authenticated;
 
 -- Archivo confirmado: se conserva incluso si la ficha cambia o se retira.
 -- No se establece plazo ni se programa una purga sin decisión del propietario.

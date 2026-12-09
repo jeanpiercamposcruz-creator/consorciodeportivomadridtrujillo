@@ -72,6 +72,17 @@ try{
  assert.equal(Number((await a.query('SELECT sum(monto) total FROM public.caja_movimientos WHERE detalle=$1',[paidId])).rows[0].total),15);
  await a.query('ROLLBACK');
  check(!(await db.query('SELECT 1 FROM public.alumnos WHERE id=$1',[paidId])).rowCount,'conversión con pago/cuota parcial validada y revertida sin tocar ledger histórico');
+ // Fuente histórica incompleta: completar alumno sin reescribir solicitud ni exigir horario histórico.
+ const legacy=await seed();
+ await db.query('UPDATE public.preregistros SET dni=NULL,fecha_nacimiento=NULL,horario_id=NULL WHERE id=$1',[legacy.id]);
+ const lp=await payload({...legacy,dni:'81819999'});
+ await a.query('BEGIN');
+ await a.query('SELECT public.preregistro_convertir($1,$2)',[legacy.id,JSON.stringify(lp)]);
+ await a.query('SET CONSTRAINTS ALL IMMEDIATE');
+ const source=(await a.query('SELECT dni,fecha_nacimiento,horario_id FROM public.preregistros WHERE id=$1',[legacy.id])).rows[0];
+ assert.deepEqual(source,{dni:null,fecha_nacimiento:null,horario_id:null});
+ await a.query('ROLLBACK');
+ check(true,'fuente histórica con NULL conservada; alumno completado con horario válido');
  // Error de dominio en un hijo: la transacción no puede dejar al alumno ni cambiar la solicitud.
  const invalid=await seed(),bad=await payload(invalid);bad[1].insert[1].monto=-1;
  await error(a,'SELECT public.preregistro_convertir($1,$2)',[invalid.id,JSON.stringify(bad)],'23514');
