@@ -2038,6 +2038,24 @@ test.describe('Pruebas funcionales del ERP Consorcio Deportivo', () => {
     await page.getByRole('button', { name: 'Copiar para Excel', exact: true }).click();
     await expect.poll(() => page.evaluate(() => (window as unknown as { __dashboardExcel?: string }).__dashboardExcel)).toBe(global);
     const filasGlobales = global.split('\n').map((fila) => fila.split('\t'));
+    const tablaGlobal = await page.getByRole('heading', { name: 'Balance de utilidad por sede', exact: true }).locator('xpath=..').locator('table tr').allInnerTexts();
+    const normalizarImporte = (valor: string) => valor.replace(/[^0-9.-]/g, '');
+    expect(tablaGlobal.slice(1).map((fila) => fila.split('\t')[0])).toEqual(filasGlobales.slice(1, -1).map((fila) => fila[1]));
+    for (let fila = 1; fila < tablaGlobal.length; fila++) {
+      const celdas = tablaGlobal[fila].split('\t');
+      for (let columna = 0; columna < 6; columna++) expect(normalizarImporte(celdas[columna + 1])).toBe(filasGlobales[fila][columna + 2]);
+    }
+    const utilidadTablaGlobal = normalizarImporte(await page.getByText(/Utilidad neta total del mes:/).innerText());
+    expect(utilidadTablaGlobal).toBe(filasGlobales.at(-1)?.[7]);
+    const valorGraficoGlobal = await page.locator(`svg[aria-label="Utilidad neta por mes"] g[data-i="${anioSeleccionado}-10"] title`).innerText();
+    expect(valorGraficoGlobal.endsWith(filasGlobales.at(-1)?.[7] || '')).toBeTruthy();
+    const leerMatriculasGrafico = async () => {
+      const titulo = await page.locator(`svg[aria-label="Matrículas registradas por mes"] g[data-i="${anioSeleccionado}-10"] title`).innerText();
+      const coincidencia = titulo.match(/: (\d+) matrículas$/);
+      if (!coincidencia) throw new Error(`Tooltip de matrículas inesperado: ${titulo}`);
+      return Number(coincidencia[1]);
+    };
+    const matriculasGlobalesGrafico = await leerMatriculasGrafico();
     expect(filasGlobales[0]).toEqual(['Periodo', 'Sede', 'Ingresos (S/)', 'Alquiler (S/)', 'Planilla (S/)', 'Costo kits (S/)', 'Otros egresos (S/)', 'Utilidad neta (S/)']);
     expect(filasGlobales.slice(1).map((fila) => fila[1])).toContain('Sede sintética A');
     expect(filasGlobales.slice(1).map((fila) => fila[1])).toContain('Sede sintética B');
@@ -2047,12 +2065,22 @@ test.describe('Pruebas funcionales del ERP Consorcio Deportivo', () => {
       const sumaSedes = filasGlobales.slice(1, -1).reduce((suma, fila) => suma + Math.round(Number(fila[columna]) * 100), 0);
       expect(sumaSedes).toBe(Math.round(Number(filasGlobales.at(-1)?.[columna]) * 100));
     }
+    let sumaMatriculasPorSede = 0;
+    for (const sedeId of await sede.locator('option').evaluateAll((opciones) => opciones.map((opcion) => (opcion as HTMLOptionElement).value).filter((valor) => valor !== '*'))) {
+      await sede.selectOption(sedeId);
+      sumaMatriculasPorSede += await leerMatriculasGrafico();
+    }
+    expect(sumaMatriculasPorSede).toBe(matriculasGlobalesGrafico);
 
     await sede.selectOption('SED-LOCAL-A');
     const unaSede = await leerTsv();
     const filasSede = unaSede.split('\n').map((fila) => fila.split('\t'));
     expect(filasSede.slice(1).map((fila) => fila[1])).toEqual(['Sede sintética A', 'Total filtrado']);
     expect(filasSede[1].slice(2)).toEqual(filasSede[2].slice(2));
+    const tablaSede = await page.getByRole('heading', { name: 'Balance de utilidad por sede', exact: true }).locator('xpath=..').locator('table tr').allInnerTexts();
+    expect(tablaSede[1].split('\t').slice(1, 7).map(normalizarImporte)).toEqual(filasSede[1].slice(2));
+    const valorGraficoSede = await page.locator(`svg[aria-label="Utilidad neta por mes"] g[data-i="${anioSeleccionado}-10"] title`).innerText();
+    expect(valorGraficoSede.endsWith(filasSede[1][7])).toBeTruthy();
 
     await page.getByRole('button', { name: 'Filtrar', exact: true }).click();
     await expect(page.getByText('Filtro de fecha: Últimos 12 meses', { exact: true })).toHaveCount(2);
