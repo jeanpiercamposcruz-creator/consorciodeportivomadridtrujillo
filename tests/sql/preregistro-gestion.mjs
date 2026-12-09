@@ -38,6 +38,7 @@ try{
  await asRole(a,adm[0].user_id);await asRole(b,adm[1].user_id);
  // Dos identidades y conexiones reales: la segunda espera el bloqueo de la solicitud.
  const p=await seed(),pa=await payload(p),pb=await payload(p);
+ pb[0].insert[0].costo_matricula=99;
  await a.query('BEGIN');
  const first=(await a.query('SELECT public.preregistro_convertir($1,$2) id',[p.id,JSON.stringify(pa)])).rows[0].id;
  let finished=false;
@@ -52,6 +53,7 @@ try{
  await a.query('COMMIT');
  assert.equal((await second).rows[0].id,first);
  assert.equal((await a.query('SELECT public.preregistro_convertir($1,$2) id',[p.id,'null'])).rows[0].id,first);
+ assert.equal(Number((await db.query('SELECT costo_matricula FROM public.alumnos WHERE id=$1',[first])).rows[0].costo_matricula),10);
  check((await db.query('SELECT count(*)::int n FROM public.alumnos WHERE dni=$1',[p.dni])).rows[0].n===1,'una matrícula ante concurrencia y pérdida de respuesta');
  check((await db.query('SELECT count(*)::int n FROM public.cronograma_cuotas WHERE alumno_id=$1',[first])).rows[0].n===2,'dos cuotas persistidas, sin duplicación');
  const state=(await db.query('SELECT * FROM public.preregistros WHERE id=$1',[p.id])).rows[0];
@@ -90,12 +92,20 @@ try{
   const uid=(await db.query('SELECT user_id FROM public.perfiles WHERE rol=$1',[role])).rows[0].user_id;
   await b.query('RESET ROLE');await asRole(b,uid);
   for(const [sql,args] of [['SELECT public.preregistro_convertir($1,$2)',[p.id,'null']],['SELECT public.preregistro_rechazar($1)',[p.id]]]) await error(b,sql,args,'42501');
+  await error(b,'SELECT public.documento_temporal_eliminable($1)',[p.doc_dni_frente],'42501');
   check(!(await b.query('SELECT * FROM public.preregistros')).rowCount,role+' sin lectura RLS');
   await error(b,'UPDATE public.preregistros SET estado=\'Pendiente\' WHERE id=$1',[p.id],'42501');
  }
- await b.query('RESET ROLE');await asRole(b,'','anon');
- await error(b,'SELECT public.preregistro_convertir($1,$2)',[p.id,'null'],'42501');
- await error(b,'SELECT public.preregistro_rechazar($1)',[p.id],'42501');
+ // Contexto transaccional igual al de PostgREST; cada denegación revierte a savepoint.
+ await db.query('BEGIN');
+ await db.query('SET LOCAL ROLE anon');
+ await db.query("SELECT set_config('request.jwt.claim.role','anon',true)");
+ for(const [sql,args] of [['SELECT public.preregistro_convertir($1,$2)',[p.id,'null']],['SELECT public.preregistro_rechazar($1)',[p.id]]]){
+  await db.query('SAVEPOINT denegado');
+  await error(db,sql,args,'42501');
+  await db.query('ROLLBACK TO denegado');
+ }
+ await db.query('ROLLBACK');
  check((await a.query('SELECT public.documento_temporal_eliminable($1) ok',[p.doc_dni_frente])).rows[0].ok===false,'documento confirmado protegido');
  check((await a.query('SELECT public.documento_temporal_eliminable($1) ok',['preregistro/temporal/dni-1796800000000.png'])).rows[0].ok===true,'temporal sin confirmación eliminable por ADM');
  await error(a,'DELETE FROM public.preregistros WHERE id=$1',[p.id],'42501');

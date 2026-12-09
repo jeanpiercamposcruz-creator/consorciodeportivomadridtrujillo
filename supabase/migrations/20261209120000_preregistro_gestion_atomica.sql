@@ -105,10 +105,13 @@ REVOKE ALL ON FUNCTION private.conservar_documentos_confirmados() FROM PUBLIC,an
 CREATE TRIGGER conservar_documentos AFTER INSERT OR UPDATE ON public.alumnos FOR EACH ROW EXECUTE FUNCTION private.conservar_documentos_confirmados();
 CREATE TRIGGER conservar_documentos AFTER INSERT OR UPDATE ON public.preregistros FOR EACH ROW EXECUTE FUNCTION private.conservar_documentos_confirmados();
 CREATE FUNCTION public.documento_temporal_eliminable(p_ruta text) RETURNS boolean
-LANGUAGE sql STABLE SECURITY DEFINER SET search_path='' AS $$
- SELECT auth.role()='authenticated' AND public.rol_actual()='ADM'
- AND NOT EXISTS(SELECT 1 FROM private.documentos_confirmados WHERE ruta=p_ruta)
-$$;
+LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path='' AS $$
+BEGIN
+ IF auth.role() IS DISTINCT FROM 'authenticated' OR public.rol_actual() IS DISTINCT FROM 'ADM' THEN
+  RAISE EXCEPTION USING ERRCODE='42501',MESSAGE='Solo ADM puede consultar temporales';
+ END IF;
+ RETURN NOT EXISTS(SELECT 1 FROM private.documentos_confirmados WHERE ruta=p_ruta);
+END $$;
 REVOKE ALL ON FUNCTION public.documento_temporal_eliminable(text) FROM PUBLIC,anon;
 GRANT EXECUTE ON FUNCTION public.documento_temporal_eliminable(text) TO authenticated;
 CREATE POLICY documentos_preservar_confirmados ON storage.objects AS RESTRICTIVE FOR DELETE TO authenticated
