@@ -2047,10 +2047,10 @@ test.describe('Pruebas funcionales del ERP Consorcio Deportivo', () => {
     }
     const utilidadTablaGlobal = normalizarImporte(await page.getByText(/Utilidad neta total del mes:/).innerText());
     expect(utilidadTablaGlobal).toBe(normalizarImporte(filasGlobales.at(-1)?.[7] || '0'));
-    const valorGraficoGlobal = await page.locator(`svg[aria-label="Utilidad neta por mes"] g[data-i="${anioSeleccionado}-10"] title`).innerText();
+    const valorGraficoGlobal = (await page.locator(`svg[aria-label="Utilidad neta por mes"] g[data-i="${anioSeleccionado}-10"] title`).textContent()) || '';
     expect(valorGraficoGlobal.endsWith(normalizarImporte(filasGlobales.at(-1)?.[7] || '0'))).toBeTruthy();
     const leerMatriculasGrafico = async () => {
-      const titulo = await page.locator(`svg[aria-label="Matrículas registradas por mes"] g[data-i="${anioSeleccionado}-10"] title`).innerText();
+      const titulo = (await page.locator(`svg[aria-label="Matrículas registradas por mes"] g[data-i="${anioSeleccionado}-10"] title`).textContent()) || '';
       const coincidencia = titulo.match(/: (\d+) matrículas$/);
       if (!coincidencia) throw new Error(`Tooltip de matrículas inesperado: ${titulo}`);
       return Number(coincidencia[1]);
@@ -2079,7 +2079,7 @@ test.describe('Pruebas funcionales del ERP Consorcio Deportivo', () => {
     expect(filasSede[1].slice(2)).toEqual(filasSede[2].slice(2));
     const tablaSede = await page.getByRole('heading', { name: 'Balance de utilidad por sede', exact: true }).locator('xpath=..').locator('table tr').allInnerTexts();
     expect(tablaSede[1].split('\t').slice(1, 7).map(normalizarImporte)).toEqual(filasSede[1].slice(2).map(normalizarImporte));
-    const valorGraficoSede = await page.locator(`svg[aria-label="Utilidad neta por mes"] g[data-i="${anioSeleccionado}-10"] title`).innerText();
+    const valorGraficoSede = (await page.locator(`svg[aria-label="Utilidad neta por mes"] g[data-i="${anioSeleccionado}-10"] title`).textContent()) || '';
     expect(valorGraficoSede.endsWith(normalizarImporte(filasSede[1][7]))).toBeTruthy();
 
     await page.getByRole('button', { name: 'Filtrar', exact: true }).click();
