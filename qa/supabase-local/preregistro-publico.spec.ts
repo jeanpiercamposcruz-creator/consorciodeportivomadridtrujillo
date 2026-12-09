@@ -1,5 +1,6 @@
 import { test, expect } from '@playwright/test';
 import { PNG } from 'pngjs';
+import { readFileSync } from 'node:fs';
 
 const base='http://127.0.0.1:54321';
 const headers={apikey:process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!,Authorization:'Bearer '+process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!};
@@ -75,16 +76,20 @@ test('formulario público guarda horario y documento privado real y bloquea dobl
     const publicResponse=await request.get(base+'/storage/v1/object/public/documentos/'+rows[0].doc_dni_frente,{headers});
     expect(publicResponse.ok()).toBeFalsy();
   } finally {
+    if (process.env.CI !== 'true' || process.env.GITHUB_ACTIONS !== 'true') throw Error('Solo fixture efímero');
+    const status=JSON.parse(readFileSync(process.env.ERP_LOCAL_STATUS!, 'utf8'));
+    expect(status.API_URL).toBe(base);
+    const fixtureHeaders={apikey:status.SERVICE_ROLE_KEY,Authorization:'Bearer '+status.SERVICE_ROLE_KEY};
     const result=await request.get(base+'/rest/v1/preregistros?dni=eq.80987655',{headers:adm});
     for(const row of await result.json()) {
       expect(row.apoderado).toBe('Tutor Sintético');
       expect(row.id).toMatch(/^[a-f0-9]{32}$/);
       if(row.doc_dni_frente) {
         expect(row.doc_dni_frente).toContain('preregistro/'+row.id+'/');
-        const cleanup=await request.delete(base+'/storage/v1/object/documentos',{headers:adm,data:{prefixes:[row.doc_dni_frente]}});
+        const cleanup=await request.delete(base+'/storage/v1/object/documentos',{headers:fixtureHeaders,data:{prefixes:[row.doc_dni_frente]}});
         expect(cleanup.ok()).toBeTruthy();
       }
-      const deletion=await request.delete(base+'/rest/v1/preregistros?id=eq.'+row.id,{headers:adm});
+      const deletion=await request.delete(base+'/rest/v1/preregistros?id=eq.'+row.id,{headers:fixtureHeaders});
       expect(deletion.ok()).toBeTruthy();
     }
     const remaining=await request.get(base+'/rest/v1/preregistros?dni=eq.80987655',{headers:adm});

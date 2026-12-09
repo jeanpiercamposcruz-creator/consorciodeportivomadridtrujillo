@@ -1,0 +1,101 @@
+import { createRequire } from 'node:module';
+import assert from 'node:assert/strict';
+import { randomBytes,randomUUID } from 'node:crypto';
+const {Client}=createRequire(import.meta.url)('pg');
+const url=process.env.ERP_SQL_TEST_URL;
+if(process.env.CI!=='true'||process.env.GITHUB_ACTIONS!=='true'||url!=='postgresql://postgres:postgres@127.0.0.1:54322/postgres') throw Error('Solo Actions efímero');
+const [db,a,b]=Array.from({length:3},()=>new Client({connectionString:url}));
+await Promise.all([db,a,b].map(c=>c.connect()));
+const ids=[],alumnos=[],paths=[];
+const year=new Date().getUTCFullYear(),today=new Intl.DateTimeFormat('en-CA',{timeZone:'America/Lima'}).format(new Date());
+let n=0;
+const check=(value,label)=>{assert.ok(value,label);console.log('OK ADM SQL: '+label);};
+async function seed(){
+ const id=randomBytes(16).toString('hex'),dni=String(81810000+(++n));ids.push(id);
+ const path=`preregistro/${id}/dni-1796800000000.png`;paths.push(path);
+ await db.query(`INSERT INTO public.preregistros(id,modalidad,nombres,apellidos,dni,sexo,fecha_nacimiento,deporte_id,sede_id,horario_id,apoderado,celular_apoderado,doc_dni_frente)
+ VALUES($1,'Virtual','Persona','Sintética',$2,'F',$3,'DEP-LOCAL','SED-LOCAL-A','HOR-LOCAL-A','Tutor Sintético','987654321',$4)`,[id,dni,`${year-12}-06-15`,path]);
+ return (await db.query('SELECT * FROM public.preregistros WHERE id=$1',[id])).rows[0];
+}
+async function payload(p){
+ const sample=(await db.query("SELECT to_jsonb(a) j FROM public.alumnos a WHERE id='SINT-01'")).rows[0].j;
+ const id='QA-PRE-R2-'+randomBytes(5).toString('hex');alumnos.push(id);
+ const student={...sample,id,nombres:p.nombres,apellidos:p.apellidos,dni:p.dni,sexo:p.sexo,fecha_nacimiento:`${year-12}-06-15`,sede_id:p.sede_id,deporte_id:p.deporte_id,horario_id:p.horario_id,
+ costo_matricula:10,costo_mensualidad:20,meses:2,monto_pagado:0,fecha_registro:today,doc_dni_frente:p.doc_dni_frente,doc_seguro:null,doc_ficha:null,foto:p.foto,qr_token:randomBytes(24).toString('hex'),monto_pagar_hoy:0};
+ const cuotas=[1,2].map(numero=>({id:randomUUID(),alumno_id:id,numero_cuota:numero,fecha_vencimiento:today,monto:20,monto_abonado:0,saldo_pendiente:20,estado:'Pendiente'}));
+ return [{name:'alumnos',insert:[student]},{name:'cronograma_cuotas',insert:cuotas},{name:'caja_movimientos',insert:[]}];
+}
+async function asRole(c,uid,role='authenticated'){
+ await c.query('SET ROLE '+role);
+ await c.query("SELECT set_config('request.jwt.claim.sub',$1,false),set_config('request.jwt.claim.role',$2,false)",[uid,role]);
+}
+async function error(c,sql,args,code){
+ const result=await c.query(sql,args).then(()=>null,e=>e.code);assert.equal(result,code);
+}
+try{
+ const adm=(await db.query("SELECT user_id FROM public.perfiles WHERE rol='ADM' ORDER BY user_id")).rows;
+ await asRole(a,adm[0].user_id);await asRole(b,adm[1].user_id);
+ // Dos identidades y conexiones reales: la segunda espera el bloqueo de la solicitud.
+ const p=await seed(),pa=await payload(p),pb=await payload(p);
+ await a.query('BEGIN');
+ const first=(await a.query('SELECT public.preregistro_convertir($1,$2) id',[p.id,JSON.stringify(pa)])).rows[0].id;
+ let finished=false;
+ const second=b.query('SELECT public.preregistro_convertir($1,$2) id',[p.id,JSON.stringify(pb)]).finally(()=>{finished=true;});
+ for(let i=0;i<100;i++){
+  const waiting=(await db.query("SELECT count(*)::int n FROM pg_stat_activity WHERE pid=$1 AND wait_event_type='Lock'",[b.processID])).rows[0].n;
+  if(waiting)break;
+  if(i===99)throw Error('No se observó espera concurrente');
+  await new Promise(resolve=>setTimeout(resolve,20));
+ }
+ check(!finished,'ADM 2 espera el bloqueo de ADM 1');
+ await a.query('COMMIT');
+ assert.equal((await second).rows[0].id,first);
+ assert.equal((await a.query('SELECT public.preregistro_convertir($1,$2) id',[p.id,'null'])).rows[0].id,first);
+ check((await db.query('SELECT count(*)::int n FROM public.alumnos WHERE dni=$1',[p.dni])).rows[0].n===1,'una matrícula ante concurrencia y pérdida de respuesta');
+ check((await db.query('SELECT count(*)::int n FROM public.cronograma_cuotas WHERE alumno_id=$1',[first])).rows[0].n===2,'dos cuotas persistidas, sin duplicación');
+ const state=(await db.query('SELECT * FROM public.preregistros WHERE id=$1',[p.id])).rows[0];
+ check(state.estado==='Aprobada'&&state.alumno_id===first&&state.gestionado_por===adm[0].user_id,'gestión ADM persistida y atribuida');
+ await error(b,'SELECT public.preregistro_rechazar($1)',[p.id],'PT409');
+ // Error de dominio en un hijo: la transacción no puede dejar al alumno ni cambiar la solicitud.
+ const invalid=await seed(),bad=await payload(invalid);bad[1].insert[1].monto=-1;
+ await error(a,'SELECT public.preregistro_convertir($1,$2)',[invalid.id,JSON.stringify(bad)],'23514');
+ check(!(await db.query('SELECT 1 FROM public.alumnos WHERE dni=$1',[invalid.dni])).rowCount,'rollback integral al rechazar cuota inválida');
+ check((await db.query('SELECT estado FROM public.preregistros WHERE id=$1',[invalid.id])).rows[0].estado==='Pendiente','rollback conserva solicitud pendiente');
+ const foreign=await payload(invalid);foreign.push({name:'sedes',insert:[]});
+ await error(a,'SELECT public.preregistro_convertir($1,$2)',[invalid.id,JSON.stringify(foreign)],'22023');
+ const docs=await payload(invalid);docs[0].insert[0].doc_dni_frente=paths[0];
+ await error(a,'SELECT public.preregistro_convertir($1,$2)',[invalid.id,JSON.stringify(docs)],'23514');
+ // Rechazar frente a convertir: el rechazo confirmado gana y no hay escritura parcial.
+ const rejected=await seed(),rp=await payload(rejected);
+ await a.query('BEGIN');await a.query('SELECT public.preregistro_rechazar($1)',[rejected.id]);
+ const competing=b.query('SELECT public.preregistro_convertir($1,$2)',[rejected.id,JSON.stringify(rp)]).then(()=>null,e=>e.code);
+ await a.query('COMMIT');assert.equal(await competing,'PT409');
+ assert.equal((await a.query('SELECT public.preregistro_rechazar($1) estado',[rejected.id])).rows[0].estado,'Rechazada');
+ check((await db.query('SELECT doc_dni_frente FROM public.preregistros WHERE id=$1',[rejected.id])).rows[0].doc_dni_frente===rejected.doc_dni_frente,'rechazo idempotente conserva documento');
+ for(const role of ['REC','ENT']){
+  const uid=(await db.query('SELECT user_id FROM public.perfiles WHERE rol=$1',[role])).rows[0].user_id;
+  await b.query('RESET ROLE');await asRole(b,uid);
+  for(const [sql,args] of [['SELECT public.preregistro_convertir($1,$2)',[p.id,'null']],['SELECT public.preregistro_rechazar($1)',[p.id]]]) await error(b,sql,args,'42501');
+  check(!(await b.query('SELECT * FROM public.preregistros')).rowCount,role+' sin lectura RLS');
+  await error(b,'UPDATE public.preregistros SET estado=\'Pendiente\' WHERE id=$1',[p.id],'42501');
+ }
+ await b.query('RESET ROLE');await asRole(b,'','anon');
+ await error(b,'SELECT public.preregistro_convertir($1,$2)',[p.id,'null'],'42501');
+ await error(b,'SELECT public.preregistro_rechazar($1)',[p.id],'42501');
+ check((await a.query('SELECT public.documento_temporal_eliminable($1) ok',[p.doc_dni_frente])).rows[0].ok===false,'documento confirmado protegido');
+ check((await a.query('SELECT public.documento_temporal_eliminable($1) ok',['preregistro/temporal/dni-1796800000000.png'])).rows[0].ok===true,'temporal sin confirmación eliminable por ADM');
+ await error(a,'DELETE FROM public.preregistros WHERE id=$1',[p.id],'42501');
+ console.log('OK preregistro-gestion: concurrencia, idempotencia, rollback, Auth/RLS/SQLSTATE y conservación');
+}finally{
+ await Promise.all([a,b].map(c=>c.query('ROLLBACK').catch(()=>{})));
+ await db.query('DELETE FROM public.preregistros WHERE id=ANY($1)',[ids]);
+ await db.query('DELETE FROM public.cronograma_cuotas WHERE alumno_id=ANY($1)',[alumnos]);
+ await db.query('DELETE FROM public.alumnos WHERE id=ANY($1)',[alumnos]);
+ await db.query('DELETE FROM private.documentos_confirmados WHERE ruta=ANY($1)',[paths]);
+ assert.equal((await db.query('SELECT 1 FROM public.preregistros WHERE id=ANY($1)',[ids])).rowCount,0);
+ assert.equal((await db.query('SELECT 1 FROM public.alumnos WHERE id=ANY($1)',[alumnos])).rowCount,0);
+ assert.equal((await db.query('SELECT 1 FROM public.cronograma_cuotas WHERE alumno_id=ANY($1)',[alumnos])).rowCount,0);
+ assert.equal((await db.query('SELECT 1 FROM private.documentos_confirmados WHERE ruta=ANY($1)',[paths])).rowCount,0);
+ console.log('PREREGISTRO_R2_RESIDUOS 0');
+ await Promise.all([db,a,b].map(c=>c.end()));
+}

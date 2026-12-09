@@ -34,7 +34,9 @@ const FN = {
   },
   preOk: (i) => {
     const p = (PR || []).find((x) => x.id === i);
-    if (!p) return;
+    if (!p || U?.rol !== "ADM") return;
+    if (p.estado === "Rechazada") return toast("La solicitud fue rechazada");
+    if (p.estado === "Aprobada") { ED = p.alumno_id; PREID = PRE = null; DWK = null; V = "mat"; R(); return; }
     PRE = p;
     PREID = p.id;
     ED = null;

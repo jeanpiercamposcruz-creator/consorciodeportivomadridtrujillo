@@ -39,6 +39,7 @@ supabase --workdir "$stack" start -x studio,mailpit,imgproxy,postgres-meta,edge-
 supabase --workdir "$stack" functions serve > "$stack/functions.log" 2>&1 &
 functions_pid=$!
 supabase --workdir "$stack" status -o json > "$stack/status.json"
+export ERP_LOCAL_STATUS="$stack/status.json"
 export ERP_URL=http://127.0.0.1:3102
 export NEXT_PUBLIC_SUPABASE_URL=http://127.0.0.1:54321
 export NEXT_PUBLIC_SUPABASE_ANON_KEY
@@ -143,6 +144,10 @@ ERP_SQL_TEST_URL=postgresql://postgres:postgres@127.0.0.1:54322/postgres \
 echo "SQL preregistro público"
 ERP_SQL_TEST_URL=postgresql://postgres:postgres@127.0.0.1:54322/postgres \
   NODE_PATH="$stack/sql-deps/node_modules" node "$root/tests/sql/preregistro-publico.mjs"
+
+echo "SQL gestión ADM/concurrencia/idempotencia: preregistro"
+ERP_SQL_TEST_URL=postgresql://postgres:postgres@127.0.0.1:54322/postgres \
+  NODE_PATH="$stack/sql-deps/node_modules" node "$root/tests/sql/preregistro-gestion.mjs"
 
 echo "HTTP Edge/Storage: preregistro público real"
 ERP_LOCAL_STATUS="$stack/status.json" NODE_PATH="$stack/sql-deps/node_modules" node "$root/qa/supabase-local/preregistro-http.mjs"

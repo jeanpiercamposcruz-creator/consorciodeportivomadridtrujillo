@@ -321,6 +321,9 @@ function distribuirAbonoMatricula(cm, cmen, meses, desde, hasta) {
 }
 
 async function saveAlu() {
+  if (PRE_GUARDANDO) return;
+  PRE_GUARDANDO = true;
+  try {
   const { d, e } = validarAlumno({
       nom: v("m_nom"),
       ape: v("m_ape"),
@@ -432,6 +435,8 @@ async function saveAlu() {
     if (Math.abs(disponible - -delta) > 0.009)
       return toast("No se puede reducir el pago: los ingresos originales disponibles en caja no cubren la reversión.");
   }
+  if (PREID && (Object.keys(DP).length || DW.foto !== (PRE.foto || "")))
+    return toast("Conserva los documentos de la solicitud al convertir. Puedes revisar la ficha después.");
   try {
     await adjCommit(id);
   } catch (e) {
@@ -473,19 +478,12 @@ async function saveAlu() {
       });
     });
   }
+  if (PREID) {
+    await preregistroConvertir(id);
+    return;
+  }
   save();
   const pf = falta(d);
-  if (PREID) {
-    const pid = PREID;
-    PREID = PRE = null;
-    sv.then(() => {
-      if (!SAVE_OK) return; // el alumno no llegó a la BD: el pre-registro (datos + archivos) se conserva
-      return sb("/rest/v1/preregistros?id=eq." + encodeURIComponent(pid), { method: "DELETE" }).then(() => {
-        if (PR) PR = PR.filter((x) => x.id !== pid);
-        PRN = PR ? PR.length : PRN;
-      });
-    }).catch(() => {});
-  }
   sv.then(() => {
     if (!SAVE_OK) return;
     adjLimpiar(id);
@@ -503,6 +501,7 @@ async function saveAlu() {
         : "Matrícula actualizada");
     }
   });
+  } finally { PRE_GUARDANDO = false; }
 }
 const addMes = (f, n) => {
   const [y, m, d] = f.split("-").map(Number),
