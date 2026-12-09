@@ -15,7 +15,7 @@ test('rechazar conserva solicitud/documentos y usa una transición ADM persistid
 });
 test('no oculta solicitud cuando la confirmación administrativa falla',async()=>{
   const file=readFileSync('public/app/14-vistas-horarios.js','utf8');
-  const legacy=file.slice(file.indexOf('  if (PREID) {',file.indexOf('async function saveAlu')),file.indexOf('  sv.then(() => {',file.indexOf('  if (PREID) {',file.indexOf('async function saveAlu'))));
+  const legacy=file.slice(file.indexOf('  if (PREID) {',file.indexOf('async function saveAlu')),file.indexOf('  }\n  sv.then(() => {',file.indexOf('  if (PREID) {',file.indexOf('async function saveAlu')))+4);
   if (!legacy) return assert.ok(file.includes('preregistroConvertir'),'se requiere conversión transaccional');
   const sandbox={PREID:'fixture',PRE:{},PR:[{id:'fixture'}],PRN:1,sv:Promise.resolve(),SAVE_OK:true,sb:async()=>({ok:false,status:403})};
   vm.createContext(sandbox);vm.runInContext(legacy,sandbox);
