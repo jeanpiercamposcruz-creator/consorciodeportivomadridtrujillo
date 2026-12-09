@@ -3,11 +3,19 @@ name: Integración Supabase local
 on:
   workflow_dispatch:
   push:
-    branches: [auditoria/codex-asistencias, auditoria/codex-matriculas, auditoria/codex-finanzas, auditoria/codex-indumentaria, auditoria/codex-sedes-alquileres, auditoria/codex-horarios-categorias, auditoria/codex-personal-planillas, auditoria/codex-dashboard-gerencial, auditoria/primera-revision]
+    branches:
+      - auditoria/codex-asistencias
+      - auditoria/codex-matriculas
+      - auditoria/codex-finanzas
+      - auditoria/codex-indumentaria
+      - auditoria/codex-sedes-alquileres
+      - auditoria/codex-horarios-categorias
+      - auditoria/codex-personal-planillas
+      - auditoria/codex-dashboard-gerencial
+      - auditoria/primera-revision
     paths:
       - '.github/workflows/supabase-local.yml'
       - 'qa/supabase-local/**'
-      - 'tests/sql/horarios-categorias.mjs'
       - 'playwright.local.config.ts'
       - 'supabase/migrations/**'
       - 'public/app/**'
@@ -16,10 +24,11 @@ on:
       - 'next.config.ts'
       - 'package.json'
       - 'package-lock.json'
-      - 'tests/example.spec.ts'
-      - 'tests/financial-math.spec.ts'
-      - 'tests/sql/**'
-      - 'qa/supabase-local/personal-planillas.spec.ts'
+      - 'tests/**'
+      - 'lib/**'
+      - 'scripts/**'
+      - 'eslint.config.*'
+      - 'tsconfig.json'
 
 permissions:
   contents: read
@@ -38,5 +47,32 @@ jobs:
         with:
           version: 2.85.0
       - run: npm ci
+      - name: Verificar integridad de las 116 migraciones físicas de Horarios
+        if: github.ref == 'refs/heads/auditoria/codex-horarios-categorias'
+        run: |
+          test "$(find supabase/migrations -maxdepth 1 -type f -name '*.sql' | wc -l)" -eq 116
+          git fetch --no-tags origin 5edb6b252482dcd0e336532c8a0abc09258bec35
+          git diff --exit-code 5edb6b252482dcd0e336532c8a0abc09258bec35 HEAD -- supabase/migrations
+      - name: Verificar integridad de las 126 migraciones físicas de Personal
+        if: github.ref == 'refs/heads/auditoria/codex-personal-planillas' || github.ref == 'refs/heads/auditoria/primera-revision'
+        run: |
+          test "$(find supabase/migrations -maxdepth 1 -type f -name '*.sql' | wc -l)" -eq 126
+          git fetch --no-tags origin c2ecff485971070b0023e48b48886360b5559e02
+          git diff --exit-code c2ecff485971070b0023e48b48886360b5559e02 HEAD -- supabase/migrations
+      - name: Verificar integridad de las 127 migraciones físicas de Dashboard
+        if: github.ref == 'refs/heads/auditoria/codex-dashboard-gerencial'
+        run: |
+          test "$(find supabase/migrations -maxdepth 1 -type f -name '*.sql' | wc -l)" -eq 127
+          git fetch --no-tags origin 4764791424abe9ecf31098b2a690bba144677184
+          git diff --exit-code 4764791424abe9ecf31098b2a690bba144677184 HEAD -- supabase/migrations
+      - name: ESLint
+        run: npm run lint
+      - name: TypeScript
+        run: npx tsc --noEmit
+      - name: Verificación de módulos
+        run: npm run verificar:modulos
       - run: npx playwright install --with-deps chromium
-      - run: qa/supabase-local/run.sh
+      - name: Regresión completa en Supabase efímero
+        run: qa/supabase-local/run.sh
+        env:
+          ERP_ONLY_AUTH: 'false'
