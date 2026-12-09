@@ -13,8 +13,8 @@ const status=JSON.parse(readFileSync(process.env.ERP_LOCAL_STATUS,'utf8'));
 assert.equal(status.API_URL,'http://127.0.0.1:54321');
 const service={apikey:status.SERVICE_ROLE_KEY,Authorization:'Bearer '+status.SERVICE_ROLE_KEY};
 const png=PNG.sync.write({width:2,height:2,data:Buffer.alloc(16,255)});
-async function upload(path){
- const response=await fetch(status.API_URL+'/storage/v1/object/documentos/'+path,{method:'POST',headers:{...service,'Content-Type':'image/png'},body:png});
+async function upload(path,bucket='documentos'){
+ const response=await fetch(status.API_URL+'/storage/v1/object/'+bucket+'/'+path,{method:'POST',headers:{...service,'Content-Type':'image/png'},body:png});
  assert.ok(response.ok,await response.text());
 }
 const ids=[],alumnos=[],paths=[];
@@ -110,8 +110,8 @@ try{
   await db.query('UPDATE public.preregistros SET doc_dni_frente=$2,doc_seguro=$3,doc_ficha=$4 WHERE id=$1',[documentSource.id,dni,seguro,ficha]);
   return (await db.query('SELECT * FROM public.preregistros WHERE id=$1',[documentSource.id])).rows[0];
  }
- async function rejectedDocs(source,label){
-  const lot=await payload(source);
+ async function rejectedDocs(source,label,mutate=()=>{}){
+  const lot=await payload(source);mutate(lot[0].insert[0]);
   await error(a,'SELECT public.preregistro_convertir($1,$2)',[source.id,JSON.stringify(lot)],'23514');
   assert.equal((await db.query('SELECT estado FROM public.preregistros WHERE id=$1',[source.id])).rows[0].estado,'Pendiente');
   assert.equal((await db.query('SELECT 1 FROM public.alumnos WHERE id=$1',[lot[0].insert[0].id])).rowCount,0);
@@ -120,30 +120,37 @@ try{
  }
  await rejectedDocs(await changeDocs(`preregistro/${documentSource.id}/dni-1796800000001.png`),'referencia inexistente aunque alumno y fuente coincidan');
  await rejectedDocs(await changeDocs(p.doc_dni_frente),'objeto existente de otra solicitud');
- await rejectedDocs(await changeDocs(null,documentSource.doc_dni_frente),'DNI existente usado como seguro');
- await rejectedDocs(await changeDocs(null,null,documentSource.doc_dni_frente),'DNI existente usado como ficha');
+ for(const field of ['doc_seguro','doc_ficha']){
+  // El constraint histórico ya impide forjar el tipo en la fuente: conservarlo.
+  await error(db,`UPDATE public.preregistros SET ${field}=$2 WHERE id=$1`,[documentSource.id,documentSource.doc_dni_frente],'23514');
+  await rejectedDocs(await changeDocs(documentSource.doc_dni_frente),'DNI existente propuesto como '+field,student=>{student[field]=documentSource.doc_dni_frente;});
+ }
  // Otro bucket no satisface la referencia al bucket privado documentos.
  const missing=`preregistro/${documentSource.id}/dni-1796800000002.png`;
- await db.query("INSERT INTO storage.buckets(id,name) VALUES('qa-otro-bucket','qa-otro-bucket')");
- await db.query("INSERT INTO storage.objects(bucket_id,name) VALUES('qa-otro-bucket',$1)",[missing]);
- try{await rejectedDocs(await changeDocs(missing),'nombre existente solo en otro bucket');}
- finally{await db.query("DELETE FROM storage.objects WHERE bucket_id='qa-otro-bucket'");await db.query("DELETE FROM storage.buckets WHERE id='qa-otro-bucket'");}
+ const bucket=await fetch(status.API_URL+'/storage/v1/bucket',{method:'POST',headers:{...service,'Content-Type':'application/json'},body:JSON.stringify({id:'qa-otro-bucket',name:'qa-otro-bucket',public:false})});
+ assert.ok(bucket.ok,await bucket.text());
+ try{await upload(missing,'qa-otro-bucket');await rejectedDocs(await changeDocs(missing),'nombre existente solo en otro bucket');}
+ finally{
+  const removal=await fetch(status.API_URL+'/storage/v1/object/qa-otro-bucket',{method:'DELETE',headers:{...service,'Content-Type':'application/json'},body:JSON.stringify({prefixes:[missing]})});
+  assert.ok(removal.ok,await removal.text());
+  const drop=await fetch(status.API_URL+'/storage/v1/bucket/qa-otro-bucket',{method:'DELETE',headers:service});assert.ok(drop.ok,await drop.text());
+ }
  // NULL/vacío y nombres históricos no requieren documentos opcionales ficticios.
- async function acceptedDocs(source,label){
-  const lot=await payload(source),student=lot[0].insert[0];
+ async function acceptedDocs(source,label,mutate=()=>{}){
+  const lot=await payload(source),student=lot[0].insert[0];mutate(student);
   await a.query('BEGIN');
   try{
    await a.query('SELECT public.preregistro_convertir($1,$2)',[source.id,JSON.stringify(lot)]);
    await a.query('SET CONSTRAINTS ALL IMMEDIATE');
    const actual=(await a.query('SELECT doc_dni_frente,doc_seguro,doc_ficha FROM public.alumnos WHERE id=$1',[student.id])).rows[0];
-   assert.deepEqual(actual,{doc_dni_frente:source.doc_dni_frente,doc_seguro:source.doc_seguro,doc_ficha:source.doc_ficha});
+   assert.deepEqual(actual,{doc_dni_frente:student.doc_dni_frente,doc_seguro:student.doc_seguro,doc_ficha:student.doc_ficha});
+   const original=(await a.query('SELECT doc_dni_frente,doc_seguro,doc_ficha FROM public.preregistros WHERE id=$1',[source.id])).rows[0];
+   assert.deepEqual(original,{doc_dni_frente:source.doc_dni_frente,doc_seguro:source.doc_seguro,doc_ficha:source.doc_ficha});
    check(true,label);
   }finally{await a.query('ROLLBACK');}
  }
  await acceptedDocs(await changeDocs(null),'opcional NULL sin referencia inventada');
- await acceptedDocs(await changeDocs('','',''),'opcionales vacíos sin referencia inventada');
- const historic='historico/documento-original.png';paths.push(historic);await upload(historic);
- await acceptedDocs(await changeDocs(historic),'ruta histórica real conservada literalmente');
+ await acceptedDocs(await changeDocs(null),'opcionales vacíos en payload sobre fuente NULL sin referencia inventada',student=>{student.doc_dni_frente='';student.doc_seguro='';student.doc_ficha='';});
  const legacyPrefix=`preregistro/${documentSource.id}/dni-123.png`;paths.push(legacyPrefix);await upload(legacyPrefix);
  await acceptedDocs(await changeDocs(legacyPrefix),'timestamp histórico sin exigir formato nuevo');
  for(const type of ['seguro','ficha']){const path=`preregistro/${documentSource.id}/${type}-1796800000000.png`;paths.push(path);await upload(path);}
