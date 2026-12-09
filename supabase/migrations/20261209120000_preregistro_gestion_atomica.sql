@@ -92,6 +92,7 @@ INSERT INTO private.documentos_confirmados
  SELECT DISTINCT ruta FROM (
  SELECT unnest(ARRAY[doc_dni_frente,doc_seguro,doc_ficha]) ruta FROM public.alumnos
  UNION SELECT unnest(ARRAY[doc_dni_frente,doc_seguro,doc_ficha]) FROM public.preregistros
+ UNION SELECT name FROM storage.objects WHERE bucket_id='documentos'
  ) d WHERE nullif(ruta,'') IS NOT NULL;
 CREATE FUNCTION private.conservar_documentos_confirmados() RETURNS trigger
 LANGUAGE plpgsql SECURITY DEFINER SET search_path='' AS $$

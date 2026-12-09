@@ -10,7 +10,12 @@ app_pid=
 functions_pid=
 started=false
 cleanup() {
-  if [[ $? -ne 0 && -f "$stack/functions.log" ]]; then tail -80 "$stack/functions.log"; fi
+  local resultado=$?
+  if [[ "$resultado" -ne 0 && "$started" == true ]]; then
+    docker inspect --format 'Postgres OOMKilled={{.State.OOMKilled}} Estado={{.State.Status}}' "supabase_db_$project" 2>/dev/null || true
+    docker logs --tail 25 "supabase_db_$project" 2>&1 || true
+  fi
+  if [[ "$resultado" -ne 0 && -f "$stack/functions.log" ]]; then tail -80 "$stack/functions.log"; fi
   if [[ -n "$functions_pid" ]]; then kill "$functions_pid" 2>/dev/null || true; fi
   if [[ -n "$app_pid" ]]; then kill "$app_pid" 2>/dev/null || true; fi
   if [[ "$started" == true ]]; then

@@ -132,6 +132,22 @@ async function preDel(id) {
     toast("Solicitud rechazada; documentos conservados");
   } catch { toast("No se confirmó el rechazo. Actualiza y reintenta."); }
 }
+async function preregistroRecuperar() {
+  const r = await sb("/rest/v1/preregistros?id=eq." + encodeURIComponent(PREID) + "&select=estado,alumno_id");
+  if (!r.ok) throw new Error(await r.text());
+  const p = (await r.json())[0];
+  if (!p) throw new Error("Solicitud no disponible");
+  if (p.estado === "Rechazada") { toast("La solicitud fue rechazada"); return true; }
+  if (p.estado !== "Aprobada") return false;
+  await pull();
+  ED = p.alumno_id;
+  PREID = PRE = null;
+  DWK = null;
+  SAVE_OK = true;
+  R();
+  toast("Matrícula guardada");
+  return true;
+}
 let PRE_GUARDANDO = false;
 async function preregistroConvertir(id) {
   const pid = PREID;

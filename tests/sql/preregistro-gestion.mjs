@@ -5,6 +5,7 @@ const {Client}=createRequire(import.meta.url)('pg');
 const url=process.env.ERP_SQL_TEST_URL;
 if(process.env.CI!=='true'||process.env.GITHUB_ACTIONS!=='true'||url!=='postgresql://postgres:postgres@127.0.0.1:54322/postgres') throw Error('Solo Actions efímero');
 const [db,a,b]=Array.from({length:3},()=>new Client({connectionString:url}));
+for(const [i,c] of [db,a,b].entries()) c.on('error',error=>console.error('Conexión SQL R2 '+i+': '+error.message));
 await Promise.all([db,a,b].map(c=>c.connect()));
 const ids=[],alumnos=[],paths=[];
 const year=new Date().getUTCFullYear(),today=new Intl.DateTimeFormat('en-CA',{timeZone:'America/Lima'}).format(new Date());
@@ -56,6 +57,19 @@ try{
  const state=(await db.query('SELECT * FROM public.preregistros WHERE id=$1',[p.id])).rows[0];
  check(state.estado==='Aprobada'&&state.alumno_id===first&&state.gestionado_por===adm[0].user_id,'gestión ADM persistida y atribuida');
  await error(b,'SELECT public.preregistro_rechazar($1)',[p.id],'PT409');
+ // Pago y cuota parcial en la MISMA conversión: validar constraints diferidos antes del rollback.
+ const paid=await seed(),pp=await payload(paid),paidId=pp[0].insert[0].id;
+ pp[0].insert[0].monto_pagado=15;
+ Object.assign(pp[1].insert[0],{monto_abonado:5,saldo_pendiente:15,estado:'Parcial'});
+ pp[2].insert=[{id:randomUUID(),fecha:today,sede_id:'SED-LOCAL-A',tipo:'I',concepto:'Matrícula / mensualidad',detalle:paidId,monto:15,
+ origen:'matricula:'+paidId+'|aplicacion:'+encodeURIComponent(JSON.stringify([{tipo:'matricula',monto:10},{tipo:'cuota',numero:1,monto:5}]))}];
+ await a.query('BEGIN');
+ await a.query('SELECT public.preregistro_convertir($1,$2)',[paid.id,JSON.stringify(pp)]);
+ await a.query('SET CONSTRAINTS ALL IMMEDIATE');
+ assert.equal(Number((await a.query('SELECT monto_pagado FROM public.alumnos WHERE id=$1',[paidId])).rows[0].monto_pagado),15);
+ assert.equal(Number((await a.query('SELECT sum(monto) total FROM public.caja_movimientos WHERE detalle=$1',[paidId])).rows[0].total),15);
+ await a.query('ROLLBACK');
+ check(!(await db.query('SELECT 1 FROM public.alumnos WHERE id=$1',[paidId])).rowCount,'conversión con pago/cuota parcial validada y revertida sin tocar ledger histórico');
  // Error de dominio en un hijo: la transacción no puede dejar al alumno ni cambiar la solicitud.
  const invalid=await seed(),bad=await payload(invalid);bad[1].insert[1].monto=-1;
  await error(a,'SELECT public.preregistro_convertir($1,$2)',[invalid.id,JSON.stringify(bad)],'23514');

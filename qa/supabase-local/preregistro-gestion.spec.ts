@@ -5,10 +5,10 @@ import { fixtureConfig,auth,cleanHistory,cleanSolicitud } from './preregistro-fi
 async function login(page:Page){
  await page.goto('/');await page.locator('#lu').fill(process.env.ERP_USER!);await page.locator('#lp').fill(process.env.ERP_PASSWORD!);
  await page.getByRole('button',{name:'Iniciar sesión'}).click();
- await expect(page.getByRole('button',{name:/Pre-registros/})).toBeVisible();
+ await expect(page.getByRole('button',{name:/Pre-registro/})).toBeVisible();
 }
 async function openPre(page:Page,dni:string){
- await page.getByRole('button',{name:/Pre-registros/}).click();
+ await page.getByRole('button',{name:/Pre-registro/}).click();
  await expect(page.locator('#pt tr').filter({hasText:dni})).toBeVisible();
  return page.locator('#pt tr').filter({hasText:dni});
 }
@@ -43,6 +43,8 @@ for(const mode of ['rechazo','conversión','documentos']){
     await expect(page.locator('#toast')).toContainText('Conversión sin confirmar');
     aid=(await get('preregistros?id=eq.'+id))[0].alumno_id;
     expect(aid).toBeTruthy();
+    await page.getByRole('button',{name:'Guardar matrícula',exact:true}).click();
+    await expect(page.getByRole('heading',{name:'Ficha '+aid,exact:false})).toBeVisible();
     // Reintento desde la pantalla original; la clave es la solicitud, aunque se reserve otro código.
     const replay=await request.post(base+'/rest/v1/rpc/preregistro_convertir',{headers:await auth(request,process.env.ERP_SECOND_ADM!),data:{p_id:id,p_payload:null}});
     expect(await replay.json()).toBe(aid);

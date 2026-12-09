@@ -324,6 +324,10 @@ async function saveAlu() {
   if (PRE_GUARDANDO) return;
   PRE_GUARDANDO = true;
   try {
+  if (PREID) {
+    try { if (await preregistroRecuperar()) return; }
+    catch { return toast("No se pudo consultar el resultado. Conserva la solicitud y reintenta."); }
+  }
   const { d, e } = validarAlumno({
       nom: v("m_nom"),
       ape: v("m_ape"),
