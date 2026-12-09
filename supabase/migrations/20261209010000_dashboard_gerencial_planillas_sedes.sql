@@ -115,11 +115,17 @@ BEGIN
     FROM (
       SELECT l.sede_imputacion_id AS sede_id,
         sum(CASE WHEN p.periodo>=v AND p.periodo<v_fin THEN l.monto ELSE 0 END
-          + l.monto * coalesce(a.monto,0) / nullif(t.total,0)) AS monto
-      FROM private.planilla_lineas l JOIN private.planillas p ON p.id=l.planilla_id
+          + CASE WHEN a.monto IS NULL THEN 0
+            WHEN t.total<>0 THEN l.monto * a.monto / t.total
+            WHEN l.nro<t.cantidad THEN round(a.monto / t.cantidad,2)
+            ELSE a.monto-round(a.monto/t.cantidad,2)*(t.cantidad-1) END) AS monto
+      FROM (
+        SELECT pl.*,row_number() OVER (PARTITION BY pl.planilla_id ORDER BY pl.id) AS nro
+        FROM private.planilla_lineas pl
+      ) l JOIN private.planillas p ON p.id=l.planilla_id
       LEFT JOIN LATERAL (SELECT sum(x.monto) AS monto FROM private.planilla_ajustes x
         WHERE x.planilla_id=p.id AND x.fecha_contable>=v AND x.fecha_contable<v_fin) a ON true
-      LEFT JOIN LATERAL (SELECT sum(x.monto) AS total FROM private.planilla_lineas x
+      LEFT JOIN LATERAL (SELECT sum(x.monto) AS total,count(*)::numeric AS cantidad FROM private.planilla_lineas x
         WHERE x.planilla_id=p.id) t ON true
       WHERE p.moneda='PEN' AND p.estado='EMITIDA'
         AND ((p.periodo>=v AND p.periodo<v_fin) OR a.monto IS NOT NULL)

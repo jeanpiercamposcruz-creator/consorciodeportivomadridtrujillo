@@ -1033,6 +1033,14 @@ Quedan pendientes de definición y aprobación por el propietario y, cuando corr
 - PR #9 abierto contra `auditoria/codex-personal-planillas`; PR #7 y PR #8 siguen abiertos, separados y sin fusionar. No se tocó `main` ni se inició un módulo adicional.
 - Siguiente bloque: Ronda 2 — filtros, exportaciones, persistencia tras recarga y seguridad ADM/RLS.
 
+## Ronda 3A — Conciliación financiera integral y controles contables — 2026-12-09
+
+- Revisión previa: PR #9 abierto en `auditoria/codex-dashboard-gerencial` contra `auditoria/codex-personal-planillas`; PR #7 y #8 permanecen separados. La discusión consultada no contiene comentarios/revisiones de ChatGPT; las entradas más recientes son notificaciones Vercel por límite diario gratuito de despliegues. No se usó Vercel Preview.
+- Cambio: `20261209010000_dashboard_gerencial_planillas_sedes.sql` reparte ajustes de planilla de líneas netas cero entre líneas, redondeando a céntimos y asignando el residuo a la última línea para conservar el total; sin división por cero ni sede con importe `null`. No cambia movimientos históricos.
+- Verificación local: `npm run lint` (0 errores, 283 avisos), `npx tsc --noEmit`, `npm run build` y `git diff --check` completados correctamente. No se ejecutó la integración SQL efímera ni hay todavía evidencia de escenarios financieros integrales multisede/multimes contrastados; la doble contabilización y los meses sin operación/pendientes quedan pendientes de validación en el run de CI y no se declaran aprobados.
+- Sin acceso/escritura a Supabase QA alojado ni producción; no se modificaron datos reales ni históricos. Sin servicios adicionales.
+- Próximo bloque solicitado: Ronda 3B — estados de carga/error, filtros/persistencia/exportaciones, Vercel Preview y regresión final. Orden PR #7 → #8 → #9 sin fusionar.
+
 ## Ronda 2 — Dashboard Gerencial: filtros, exportación, persistencia y ADM/RLS — 2026-12-08
 
 ### Reproducción antes de corregir
