@@ -288,7 +288,7 @@ function upHor() {
       : "Fuera de rango (5 a 17 años)"
     : "-";
   c.classList.toggle("u-neg", !!(y && !catOk(y)));
-  const cur = ED ? (S.alu.find((x) => x.id === ED) || {}).hor : "";
+  const cur = ED ? (S.alu.find((x) => x.id === ED) || {}).hor : PRE?.horario_id || "";
   const hs = S.hor.filter(
     (h) => h.est !== "Inactivo" && h.sede === v("m_sed") && h.dep === v("m_dep") && (!y || h.cat === y),
   );

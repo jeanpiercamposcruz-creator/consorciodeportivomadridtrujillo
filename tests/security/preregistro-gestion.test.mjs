@@ -61,3 +61,14 @@ test('emisión de planilla anuncia éxito después de sincronizar el formulario'
  finally{terminar();await tarea;}
  assert.deepEqual(avisos,['Planilla emitida y congelada.']);
 });
+test('horario público permanece preseleccionado al convertir',()=>{
+ const file=readFileSync('public/app/14-vistas-horarios.js','utf8');
+ const action=file.slice(file.indexOf('function upHor()'),file.indexOf('/* Asigna el tramo',file.indexOf('function upHor()')));
+ let selected;
+ const category={classList:{toggle:()=>{}}},horario={innerHTML:''};
+ const values={m_nac:'2014-06-15',m_sed:'sede',m_dep:'deporte',m_hor:''};
+ const sandbox={ED:null,PRE:{horario_id:'oferta-publica'},S:{hor:[{id:'oferta-publica',est:'Activo',sede:'sede',dep:'deporte',cat:2014}]},
+ v:key=>values[key],$:selector=>selector==='#m_cat'?category:horario,catOk:()=>true,age:()=>12,DIAS:[],esc:x=>x,o:(_options,value)=>{selected=value;return'';}};
+ vm.createContext(sandbox);vm.runInContext(action,sandbox);sandbox.upHor();
+ assert.equal(selected,'oferta-publica','la oferta elegida por el apoderado no debe perderse en ADM');
+});
