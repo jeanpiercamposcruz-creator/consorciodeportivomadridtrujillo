@@ -2077,7 +2077,11 @@ test.describe('Pruebas funcionales del ERP Consorcio Deportivo', () => {
     await page.route('**/rest/v1/rpc/erp_dashboard_planillas', (route) => route.fulfill({ status: 503, contentType: 'application/json', body: '{"message":"QA temporalmente no disponible"}' }));
     await page.reload();
     await expect(page.getByText('Alumnos activos')).toBeVisible({ timeout: 60000 });
-    await abrirDashboardGerencial();
+    const menu = page.locator('button[data-f=go][data-i=home]');
+    if (await menu.count()) await menu.first().click();
+    const acceso = page.locator('button.tile[data-f=go][data-i=ger]');
+    await expect(acceso).toBeVisible();
+    await acceso.click();
     await expect(page.getByText(/No se pudo consultar el devengo/)).toBeVisible({ timeout: 30000 });
     await expect(page.getByText(/cifras definitivas y exportaciones están bloqueadas/)).toBeVisible();
     await expect(page.getByRole('link', { name: 'Descargar TSV', exact: true })).toHaveCount(0);

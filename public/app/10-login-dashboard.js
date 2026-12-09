@@ -132,9 +132,15 @@ function cargarPlanillasUtilidad(meses) {
         method: "POST", body: JSON.stringify({ p_mes: mes + "-01" }),
       });
       const data = await r.json();
-      if (!r.ok || !Number.isFinite(+data.devengo) || !Array.isArray(data.devengo_sedes) || !Array.isArray(data.asistencias_formalizadas)) throw new Error("Respuesta financiera incompleta");
-      PLANILLA_UTILIDAD[mes] = { devengo: +data.devengo, asistenciasFormalizadas: new Set(data.asistencias_formalizadas),
-        devengoSedes: new Map(data.devengo_sedes.map((x) => [x.sede_id, Number(x.monto)])) };
+      const devengoSedes = Array.isArray(data.devengo_sedes) ? data.devengo_sedes : [];
+      const devengoSedesCentimos = devengoSedes.reduce((total, x) => total + Math.round(Number(x.monto) * 100), 0);
+      if (!r.ok || data.devengo === null || !Number.isFinite(Number(data.devengo)) || !Array.isArray(data.devengo_sedes)
+        || !Array.isArray(data.asistencias_formalizadas)
+        || devengoSedes.some((x) => !x?.sede_id || !Number.isFinite(Number(x.monto)))
+        || new Set(devengoSedes.map((x) => x.sede_id)).size !== devengoSedes.length
+        || Math.abs(devengoSedesCentimos - Math.round(Number(data.devengo) * 100)) > 1) throw new Error("Respuesta financiera incompleta o no conciliada");
+      PLANILLA_UTILIDAD[mes] = { devengo: Number(data.devengo), asistenciasFormalizadas: new Set(data.asistencias_formalizadas),
+        devengoSedes: new Map(devengoSedes.map((x) => [x.sede_id, Number(x.monto)])) };
     } catch { PLANILLA_UTILIDAD[mes] = null; PLANILLA_UTILIDAD_ERROR.add(mes); }
     finally { PLANILLA_UTILIDAD_PENDIENTE.delete(mes); }
   })).then(() => {
