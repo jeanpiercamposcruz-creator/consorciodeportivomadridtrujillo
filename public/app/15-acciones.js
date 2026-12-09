@@ -188,18 +188,22 @@ const ON_CHANGE = {
   },
   setGM: (el) => {
     GM = el.value;
+    guardarPreferenciasGerencial();
     R();
   },
   setGMm: (el) => {
     GM = GM.slice(0, 5) + el.value;
+    guardarPreferenciasGerencial();
     R();
   },
   setGMy: (el) => {
     GM = el.value + GM.slice(4);
+    guardarPreferenciasGerencial();
     R();
   },
   setGers: (el) => {
     GS = el.value;
+    guardarPreferenciasGerencial();
     R();
   },
   csV: (el) => {
@@ -258,10 +262,17 @@ Object.assign(FN, {
   carnetMat: () => (ED ? carnet(ED) : toast("Guarda la matrícula primero para generar el carnet")),
   gerMes: (i) => {
     GM = i;
+    guardarPreferenciasGerencial();
     R();
+  },
+  gerReintentar: () => {
+    const meses = [...new Set([GM, ...mesesRango(), ...lastMonths(GM, 6)])];
+    for (const mes of meses) { PLANILLA_UTILIDAD_ERROR.delete(mes); delete PLANILLA_UTILIDAD[mes]; }
+    cargarPlanillasUtilidad(meses);
   },
   gerRango: () => {
     GR = GR === "anio" ? "12m" : "anio";
+    guardarPreferenciasGerencial();
     R();
   },
   adjVer: (k) => adjVer(k),

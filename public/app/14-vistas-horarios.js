@@ -1293,6 +1293,15 @@ async function persistirCajaManual(operacion, clave, prefijo, reintento, boton) 
 }
 let GR = "anio";
 let GS = "*";
+let gerPreferenciasCargadas = "";
+function clavePreferenciasGerencial() {
+  const backend = window.__ERP_CONFIG__?.supabaseUrl || "sin-backend";
+  const usuario = typeof UID === "string" && UID ? UID : U?.id || "anonimo";
+  return `cdmt:dashboard-gerencial:v1:${backend}:${usuario}`;
+}
+function guardarPreferenciasGerencial() {
+  try { localStorage.setItem(clavePreferenciasGerencial(), JSON.stringify({ GM, GS, GR })); } catch {}
+}
 const MFULL = ["Enero", "Febrero", "Marzo", "Abril", "Mayo", "Junio", "Julio", "Agosto", "Septiembre", "Octubre", "Noviembre", "Diciembre"];
 const WARN = '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3 2 20h20z"/><path d="M12 10v4M12 17.5v.01"/></svg>';
 
@@ -1432,6 +1441,28 @@ function svgLine(ms, vals) {
     .join("")}</svg>`;
 }
 VW.ger = () => {
+  const clavePreferencias = clavePreferenciasGerencial();
+  if (gerPreferenciasCargadas !== clavePreferencias) {
+    gerPreferenciasCargadas = clavePreferencias;
+    try {
+      const preferencias = JSON.parse(localStorage.getItem(clavePreferencias) || "null");
+      if (preferencias && /^\d{4}-(0[1-9]|1[0-2])$/.test(preferencias.GM)) GM = preferencias.GM;
+      if (typeof preferencias?.GS === "string") GS = preferencias.GS;
+      if (["anio", "12m"].includes(preferencias?.GR)) GR = preferencias.GR;
+    } catch {}
+  }
+  const mesesVista = [...new Set([GM, ...mesesRango(), ...lastMonths(GM, 6)])];
+  if (U?.rol === "ADM") {
+    cargarPlanillasUtilidad(mesesVista);
+    const pendientes = mesesVista.filter((m) => PLANILLA_UTILIDAD_PENDIENTE.has(m));
+    const fallidos = mesesVista.filter((m) => PLANILLA_UTILIDAD_ERROR.has(m));
+    if (pendientes.length || fallidos.length) {
+      const detalle = fallidos.length
+        ? `No se pudo consultar el devengo de ${fallidos.join(", ")}. Las cifras definitivas y exportaciones están bloqueadas.`
+        : "Consultando devengos de planilla; las cifras y exportaciones estarán disponibles al completar la consulta.";
+      return `<div class=card role=status aria-live=polite><h3>Balance de utilidad por sede</h3><p class=${fallidos.length ? "bad" : "mu"}>${esc(detalle)}</p>${fallidos.length ? '<button class=g data-f=gerReintentar>Reintentar consulta financiera</button>' : ""}</div>`;
+    }
+  }
   const mm = GM.slice(5, 7),
     yy = GM.slice(0, 4),
     hoyYm = today().slice(0, 7),
@@ -1453,11 +1484,10 @@ VW.ger = () => {
     tot = rows.reduce((t, r) => t + r.u, 0),
     ms = mesesRango(),
     nets = ms.map((m) => gerNet(m, ini, GS)),
-    mats = ms.map((m) => S.alu.filter((a) => (a.fecha || "").startsWith(m)).length),
+    mats = ms.map((m) => S.alu.filter((a) => (a.fecha || "").startsWith(m) && (GS === "*" || a.sede === GS)).length),
     gerExportUrl = urlTsv("ger"),
     gerExportName = `dashboard-gerencial-${GM}-${GS === "*" ? "global" : GS}.tsv`,
     aviso = `Datos de ${MFULL[+mm - 1].toLowerCase()} parciales: fin de mes en progreso`;
-  cargarPlanillasUtilidad([...new Set([GM, ...ms])]);
   return `<div class=card><div class="row u-m-0">${fl("Mes a analizar", `<select data-ch=setGMm>${o(MFULL.map((n, i) => [String(i + 1).padStart(2, "0"), n]), mm)}</select>`)}${fl("Año", `<select data-ch=setGMy>${o(yrs.map((n) => [String(n), String(n)]), yy)}</select>`)}${fl("Sede", `<select data-ch=setGers>${o([["*", "Todas las sedes"], ...S.sedes.map((s) => [s.id, s.nombre])], GS)}</select>`)}<p class=mu>Utilidad neta = Ingresos − Alquileres − Planilla − Costo de kits − Otros egresos</p></div></div><div class=card><h3>Balance de utilidad por sede</h3>${tbl(
     ["Sede", "Ingresos", "Alquiler", "Planilla", "Costo kits", "Otros egresos", "Utilidad neta", "Rendimiento"],
     rows.map(

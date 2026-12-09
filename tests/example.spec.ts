@@ -2027,6 +2027,16 @@ test.describe('Pruebas funcionales del ERP Consorcio Deportivo', () => {
       return Buffer.concat(fragmentos).toString('utf8').replace(/^\uFEFF/, '');
     };
     const global = await leerTsv();
+    await page.evaluate(() => {
+      Object.defineProperty(navigator, 'clipboard', { configurable: true, value: {
+        write: async (items: ClipboardItem[]) => {
+          const contenido = await items[0].getType('text/plain');
+          (window as unknown as { __dashboardExcel?: string }).__dashboardExcel = await contenido.text();
+        },
+      } });
+    });
+    await page.getByRole('button', { name: 'Copiar para Excel', exact: true }).click();
+    await expect.poll(() => page.evaluate(() => (window as unknown as { __dashboardExcel?: string }).__dashboardExcel)).toBe(global);
     const filasGlobales = global.split('\n').map((fila) => fila.split('\t'));
     expect(filasGlobales[0]).toEqual(['Periodo', 'Sede', 'Ingresos (S/)', 'Alquiler (S/)', 'Planilla (S/)', 'Costo kits (S/)', 'Otros egresos (S/)', 'Utilidad neta (S/)']);
     expect(filasGlobales.slice(1).map((fila) => fila[1])).toContain('Sede sintética A');
@@ -2050,14 +2060,31 @@ test.describe('Pruebas funcionales del ERP Consorcio Deportivo', () => {
     await expect(page.getByText('Alumnos activos')).toBeVisible({ timeout: 60000 });
     await abrirDashboardGerencial();
     await expect(page.getByRole('heading', { name: 'Balance de utilidad por sede', exact: true })).toBeVisible();
-    await page.locator('select[data-ch="setGMy"]').selectOption(anioSeleccionado);
-    await page.locator('select[data-ch="setGMm"]').selectOption('10');
-    await page.locator('select[data-ch="setGers"]').selectOption('*');
+    await expect(page.locator('select[data-ch="setGMy"]')).toHaveValue(anioSeleccionado);
+    await expect(page.locator('select[data-ch="setGMm"]')).toHaveValue('10');
+    await expect(page.locator('select[data-ch="setGers"]')).toHaveValue('SED-LOCAL-A');
+    await expect(page.getByText('Filtro de fecha: Últimos 12 meses', { exact: true })).toHaveCount(2);
     await esperarPlanillas();
+    expect(await leerTsv()).toBe(unaSede);
+    await page.locator('select[data-ch="setGers"]').selectOption('*');
     const trasRecarga = await leerTsv();
     const filasRecarga = trasRecarga.split('\n').map((fila) => fila.split('\t'));
     expect(filasRecarga.slice(1).map((fila) => fila[1])).toEqual(filasGlobales.slice(1).map((fila) => fila[1]));
     expect(filasRecarga.slice(1).map((fila) => fila.slice(2))).toEqual(filasGlobales.slice(1).map((fila) => fila.slice(2)));
+  });
+
+  test('Dashboard bloquea cifras definitivas y exportaciones si falla el RPC de devengo @dashboard-gerencial', async () => {
+    await page.route('**/rest/v1/rpc/erp_dashboard_planillas', (route) => route.fulfill({ status: 503, contentType: 'application/json', body: '{"message":"QA temporalmente no disponible"}' }));
+    await page.reload();
+    await expect(page.getByText('Alumnos activos')).toBeVisible({ timeout: 60000 });
+    await abrirDashboardGerencial();
+    await expect(page.getByText(/No se pudo consultar el devengo/)).toBeVisible({ timeout: 30000 });
+    await expect(page.getByText(/cifras definitivas y exportaciones están bloqueadas/)).toBeVisible();
+    await expect(page.getByRole('link', { name: 'Descargar TSV', exact: true })).toHaveCount(0);
+    await expect(page.getByRole('button', { name: 'Copiar para Excel', exact: true })).toHaveCount(0);
+    await page.unroute('**/rest/v1/rpc/erp_dashboard_planillas');
+    await page.getByRole('button', { name: 'Reintentar consulta financiera', exact: true }).click();
+    await expect(page.getByRole('link', { name: 'Descargar TSV', exact: true })).toBeVisible({ timeout: 30000 });
   });
 
 

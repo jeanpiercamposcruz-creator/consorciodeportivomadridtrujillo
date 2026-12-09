@@ -121,21 +121,21 @@ function R() {
    ================================================================== */
 const MS = ["Ene", "Feb", "Mar", "Abr", "May", "Jun", "Jul", "Ago", "Sep", "Oct", "Nov", "Dic"];
 let CS = { u: null, m: null, r: 6, v: "d", mo: today().slice(0, 7) };
-const PLANILLA_UTILIDAD = Object.create(null), PLANILLA_UTILIDAD_PENDIENTE = new Set();
+const PLANILLA_UTILIDAD = Object.create(null), PLANILLA_UTILIDAD_PENDIENTE = new Set(), PLANILLA_UTILIDAD_ERROR = new Set();
 function cargarPlanillasUtilidad(meses) {
-  const faltantes = meses.filter((m) => !(m in PLANILLA_UTILIDAD) && !PLANILLA_UTILIDAD_PENDIENTE.has(m));
+  const faltantes = meses.filter((m) => (!(m in PLANILLA_UTILIDAD) || PLANILLA_UTILIDAD[m] === null) && !PLANILLA_UTILIDAD_PENDIENTE.has(m) && !PLANILLA_UTILIDAD_ERROR.has(m));
   if (!faltantes.length || U?.rol !== "ADM") return;
-  for (const mes of faltantes) PLANILLA_UTILIDAD_PENDIENTE.add(mes);
+  for (const mes of faltantes) { PLANILLA_UTILIDAD_PENDIENTE.add(mes); PLANILLA_UTILIDAD_ERROR.delete(mes); }
   Promise.all(faltantes.map(async (mes) => {
     try {
       const r = await sb("/rest/v1/rpc/erp_dashboard_planillas", {
         method: "POST", body: JSON.stringify({ p_mes: mes + "-01" }),
       });
       const data = await r.json();
-      PLANILLA_UTILIDAD[mes] = r.ok && Number.isFinite(+data.devengo)
-        ? { devengo: +data.devengo, asistenciasFormalizadas: new Set(data.asistencias_formalizadas || []),
-          devengoSedes: new Map((data.devengo_sedes || []).map((x) => [x.sede_id, +x.monto || 0])) } : null;
-    } catch { PLANILLA_UTILIDAD[mes] = null; }
+      if (!r.ok || !Number.isFinite(+data.devengo) || !Array.isArray(data.devengo_sedes) || !Array.isArray(data.asistencias_formalizadas)) throw new Error("Respuesta financiera incompleta");
+      PLANILLA_UTILIDAD[mes] = { devengo: +data.devengo, asistenciasFormalizadas: new Set(data.asistencias_formalizadas),
+        devengoSedes: new Map(data.devengo_sedes.map((x) => [x.sede_id, Number(x.monto)])) };
+    } catch { PLANILLA_UTILIDAD[mes] = null; PLANILLA_UTILIDAD_ERROR.add(mes); }
     finally { PLANILLA_UTILIDAD_PENDIENTE.delete(mes); }
   })).then(() => {
     if ($("#ch")) rc();
