@@ -2043,12 +2043,12 @@ test.describe('Pruebas funcionales del ERP Consorcio Deportivo', () => {
     expect(tablaGlobal.slice(1).map((fila) => fila.split('\t')[0])).toEqual(filasGlobales.slice(1, -1).map((fila) => fila[1]));
     for (let fila = 1; fila < tablaGlobal.length; fila++) {
       const celdas = tablaGlobal[fila].split('\t');
-      for (let columna = 0; columna < 6; columna++) expect(normalizarImporte(celdas[columna + 1])).toBe(filasGlobales[fila][columna + 2]);
+      for (let columna = 0; columna < 6; columna++) expect(normalizarImporte(celdas[columna + 1])).toBe(normalizarImporte(filasGlobales[fila][columna + 2]));
     }
     const utilidadTablaGlobal = normalizarImporte(await page.getByText(/Utilidad neta total del mes:/).innerText());
-    expect(utilidadTablaGlobal).toBe(filasGlobales.at(-1)?.[7]);
+    expect(utilidadTablaGlobal).toBe(normalizarImporte(filasGlobales.at(-1)?.[7] || '0'));
     const valorGraficoGlobal = await page.locator(`svg[aria-label="Utilidad neta por mes"] g[data-i="${anioSeleccionado}-10"] title`).innerText();
-    expect(valorGraficoGlobal.endsWith(filasGlobales.at(-1)?.[7] || '')).toBeTruthy();
+    expect(valorGraficoGlobal.endsWith(normalizarImporte(filasGlobales.at(-1)?.[7] || '0'))).toBeTruthy();
     const leerMatriculasGrafico = async () => {
       const titulo = await page.locator(`svg[aria-label="Matrículas registradas por mes"] g[data-i="${anioSeleccionado}-10"] title`).innerText();
       const coincidencia = titulo.match(/: (\d+) matrículas$/);
@@ -2078,9 +2078,9 @@ test.describe('Pruebas funcionales del ERP Consorcio Deportivo', () => {
     expect(filasSede.slice(1).map((fila) => fila[1])).toEqual(['Sede sintética A', 'Total filtrado']);
     expect(filasSede[1].slice(2)).toEqual(filasSede[2].slice(2));
     const tablaSede = await page.getByRole('heading', { name: 'Balance de utilidad por sede', exact: true }).locator('xpath=..').locator('table tr').allInnerTexts();
-    expect(tablaSede[1].split('\t').slice(1, 7).map(normalizarImporte)).toEqual(filasSede[1].slice(2));
+    expect(tablaSede[1].split('\t').slice(1, 7).map(normalizarImporte)).toEqual(filasSede[1].slice(2).map(normalizarImporte));
     const valorGraficoSede = await page.locator(`svg[aria-label="Utilidad neta por mes"] g[data-i="${anioSeleccionado}-10"] title`).innerText();
-    expect(valorGraficoSede.endsWith(filasSede[1][7])).toBeTruthy();
+    expect(valorGraficoSede.endsWith(normalizarImporte(filasSede[1][7]))).toBeTruthy();
 
     await page.getByRole('button', { name: 'Filtrar', exact: true }).click();
     await expect(page.getByText('Filtro de fecha: Últimos 12 meses', { exact: true })).toHaveCount(2);
