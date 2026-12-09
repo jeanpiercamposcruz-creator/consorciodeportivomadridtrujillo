@@ -1153,7 +1153,9 @@ function saldoReversibleCaja(x, reversiones) {
 function cajaParaUtilidad() {
   const excluidos = new Set(S.caja.filter((x) => x.t === "E" && gastoCalculadoCaja(x.c))
     .map((x) => origenReversionManual + x._id));
-  return S.caja.filter((x) => !excluidos.has(x.k));
+  // La recuperación de un pago de planilla tampoco es ingreso operativo:
+  // su egreso se excluyó al reconocer el devengo.
+  return S.caja.filter((x) => !excluidos.has(x.k) && !x.k?.startsWith("planilla-reversion:"));
 }
 
 VW.caja = () => {
@@ -1331,6 +1333,11 @@ if (supabaseDashboardUrl === "https://yiredilknlwbzwvwlqyx.supabase.co" || supab
         } finally {
           S.asis = original;
         }
+      },
+      estadoPlanillasQA(mes) {
+        if (U?.rol !== "ADM") throw new Error("Requiere ADM.");
+        const datos = PLANILLA_UTILIDAD[mes];
+        return { revision: PLANILLA_UTILIDAD_REVISION.get(mes) || 0, pendiente: PLANILLA_UTILIDAD_PENDIENTE.has(mes), error: PLANILLA_UTILIDAD_ERROR.has(mes), devengo: datos?.devengo, sedes: datos ? [...datos.devengoSedes] : [] };
       },
       async esperarPlanillasQA() {
         const limite = Date.now() + 15000;

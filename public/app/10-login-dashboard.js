@@ -139,7 +139,7 @@ function cargarPlanillasUtilidad(meses) {
         || !Array.isArray(data.asistencias_formalizadas)
         || devengoSedes.some((x) => !x?.sede_id || !Number.isFinite(Number(x.monto)))
         || new Set(devengoSedes.map((x) => x.sede_id)).size !== devengoSedes.length
-        || Math.abs(devengoSedesCentimos - Math.round(Number(data.devengo) * 100)) > 1) throw new Error("Respuesta financiera incompleta o no conciliada");
+        || devengoSedesCentimos !== Math.round(Number(data.devengo) * 100)) throw new Error("Respuesta financiera incompleta o no conciliada");
       if (PLANILLA_UTILIDAD_REVISION.get(mes) === revision) PLANILLA_UTILIDAD[mes] = { devengo: Number(data.devengo), asistenciasFormalizadas: new Set(data.asistencias_formalizadas),
         devengoSedes: new Map(devengoSedes.map((x) => [x.sede_id, Number(x.monto)])) };
     } catch { if (PLANILLA_UTILIDAD_REVISION.get(mes) === revision) { PLANILLA_UTILIDAD[mes] = null; PLANILLA_UTILIDAD_ERROR.add(mes); } }
