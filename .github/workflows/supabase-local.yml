@@ -3,13 +3,16 @@ name: Integración Supabase local
 on:
   workflow_dispatch:
   push:
-    branches: [auditoria/codex-asistencias, auditoria/codex-matriculas, auditoria/codex-finanzas, auditoria/codex-indumentaria, auditoria/codex-sedes-alquileres, auditoria/codex-horarios-categorias, auditoria/codex-personal-planillas, auditoria/codex-dashboard-gerencial, auditoria/primera-revision]
+    branches: [auditoria/codex-preregistro-publico, auditoria/codex-asistencias, auditoria/codex-matriculas, auditoria/codex-finanzas, auditoria/codex-indumentaria, auditoria/codex-sedes-alquileres, auditoria/codex-horarios-categorias, auditoria/codex-personal-planillas, auditoria/codex-dashboard-gerencial, auditoria/primera-revision]
     paths:
       - '.github/workflows/supabase-local.yml'
       - 'qa/supabase-local/**'
       - 'tests/sql/horarios-categorias.mjs'
       - 'playwright.local.config.ts'
       - 'supabase/migrations/**'
+      - 'supabase/functions/**'
+      - 'tests/security/**'
+      - 'qa/supabase-local/**'
       - 'public/app/**'
       - 'app/**'
       - 'proxy.ts'
@@ -39,4 +42,5 @@ jobs:
           version: 2.85.0
       - run: npm ci
       - run: npx playwright install --with-deps chromium
+      - run: node --test tests/security/*.test.mjs
       - run: qa/supabase-local/run.sh
