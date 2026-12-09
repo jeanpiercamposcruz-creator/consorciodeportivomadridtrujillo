@@ -1097,3 +1097,19 @@ Quedan pendientes de definición y aprobación por el propietario y, cuando corr
 - Verificación local: `npm run lint` (0 errores; 285 avisos preexistentes), `npx tsc --noEmit`, `npm run build`, `npm run verificar:modulos` y `git diff --check` completados. La batería `qa/supabase-local/run.sh` no arrancó: falta Supabase CLI (`supabase: command not found`); no se conectó a QA alojado ni a datos reales.
 - Pendiente de certificar en esta ronda: el escenario nuevo multisede/multimes completo con matrículas, cuotas, abonos/reversiones, campo, indumentaria, contratos, planillas, otros egresos, exportaciones, ajustes, meses vacíos y obligaciones previas; también los casos interactivos de caché con Actions. Por tanto, no se declara conciliación integral aprobada con la verificación local disponible.
 - Rama `auditoria/codex-dashboard-gerencial`; PR #7 y #8 siguen separados y abiertos. Sin cambios a `main`, Producción, QA alojado, datos reales o movimientos históricos, sin despliegue ni servicio contratado. Próximo bloque: completar la batería efímera integral de Ronda 3C-1 antes de iniciar Ronda 3C-2 (aislamiento de filtros al cambiar usuario, regresiones y batería completa en GitHub Actions).
+
+## Ronda 3C-2 — Aislamiento entre usuarios y regresión final — 2026-12-09
+
+- **Aislamiento de filtros:** se reprodujo que una cuenta podía heredar en memoria el periodo, la sede y el rango de la cuenta anterior si su propia clave de preferencias no existía. Al cambiar URL/UID se reinician primero los filtros a mes actual de Lima, todas las sedes y rango anual; después se aplican únicamente las preferencias válidas de la cuenta activa. La regresión inicia sesión como ADM, guarda filtros propios, sale, entra como segundo ADM sin preferencias, comprueba los valores predeterminados y vuelve a la primera cuenta para verificar su persistencia.
+- **Importes del control multisede:**
+
+  | Control sintético | Esperado | Observado en ERP | Diferencia |
+  |---|---:|---:|---:|
+  | Planilla devengada SED-LOCAL-A | S/ 464.51 | S/ 464.51 | S/ 0.00 |
+  | Planilla devengada SED-LOCAL-B | S/ 309.68 | S/ 309.68 | S/ 0.00 |
+  | Global multisede | S/ 774.19 | S/ 774.19 | S/ 0.00 |
+  | Totales TSV por columna | suma de sedes en céntimos | total exportado | S/ 0.00 |
+
+- **Regresión completa:** Actions [48224873709](https://github.com/jeanpiercamposcruz-creator/consorciodeportivomadridtrujillo/actions/runs/48224873709), job `148033968774`, commit de código `95baac0a81c02c86c7971a021150da69026600b7`: `success`; Supabase efímero en runner de GitHub Actions con 129 migraciones/filas de esquema incluyendo baseline y fixtures, 13/13 suites SQL, 6/6 unitarias y 61/61 Playwright. Se conservan las 79 aprobaciones acumuladas anteriores (60 Playwright + 6 unitarias + 13 SQL de Ronda 3B) y se añade una regresión aprobada: **80 aprobaciones totales**, cero fallos/omitidas en la corrida final. `ERP Quality Checks` quedó `skipped`; sin Docker local ni conexión a QA alojado.
+- Run intermedio no contado: [48224221843](https://github.com/jeanpiercamposcruz-creator/consorciodeportivomadridtrujillo/actions/runs/48224221843) aprobó 60 Playwright y las otras suites, pero la nueva prueba alternó accidentalmente a rango anual porque la primera cuenta ya tenía guardado «Últimos 12 meses». Se hizo idempotente la precondición y la corrida final anterior pasó completa.
+- **Vercel Preview:** pendiente por el límite gratuito de despliegues automáticos; sin contratación ni disparo manual/forzado. PR #7 y #8 permanecen abiertos y separados; PR #9 continúa abierto hacia `auditoria/codex-personal-planillas`. No se fusiona ni se modifica `main`, Producción, QA alojado, datos reales o movimientos históricos; no se inicia el noveno módulo. Resultado técnico: octavo módulo listo para cierre técnico, sujeto a mantener el Preview como pendiente.
