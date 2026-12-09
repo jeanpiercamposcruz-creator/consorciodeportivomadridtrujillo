@@ -35,3 +35,12 @@ test('fallo de consulta no vacía el listado ADM confirmado',async()=>{
   await sandbox.cargarPre();
   assert.equal(sandbox.PR.length,1,'una lectura fallida no equivale a lista vacía');
 });
+test('abrir aprobación de otro ADM actualiza Alumnos antes de renderizar',async()=>{
+ const file=readFileSync('public/app/15-acciones.js','utf8');
+ const action=file.slice(file.indexOf('  preOk:'),file.indexOf('  preDel:',file.indexOf('  preOk:')));
+ const sandbox={PR:[{id:'source',estado:'Aprobada',alumno_id:'canonical'}],U:{rol:'ADM'},S:{alu:[]},ED:null,toast:()=>{},
+  pull:async()=>{sandbox.S.alu=[{id:'canonical'}];},R:()=>{assert.ok(sandbox.S.alu.some(a=>a.id===sandbox.ED),'no renderizar ficha ausente en el snapshot');}};
+ vm.createContext(sandbox);
+ const actions=vm.runInContext('({'+action+'})',sandbox);
+ await actions.preOk('source');assert.equal(sandbox.ED,'canonical');
+});

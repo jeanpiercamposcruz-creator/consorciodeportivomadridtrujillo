@@ -32,11 +32,18 @@ const FN = {
     $("#k_u").classList.remove("bad");
     shirtDraw();
   },
-  preOk: (i) => {
+  preOk: async (i) => {
     const p = (PR || []).find((x) => x.id === i);
     if (!p || U?.rol !== "ADM") return;
     if (p.estado === "Rechazada") return toast("La solicitud fue rechazada");
-    if (p.estado === "Aprobada") { ED = p.alumno_id; PREID = PRE = null; DWK = null; V = "mat"; R(); return; }
+    if (p.estado === "Aprobada") {
+      const sesion = U;
+      try { await pull(); }
+      catch { return toast("No se pudo cargar la matrícula. Actualiza y reintenta."); }
+      if (U !== sesion) return;
+      if (!S.alu.some(a => a.id === p.alumno_id)) return toast("Matrícula no disponible");
+      ED = p.alumno_id; PREID = PRE = null; DWK = null; V = "mat"; R(); return;
+    }
     PRE = p;
     PREID = p.id;
     ED = null;
