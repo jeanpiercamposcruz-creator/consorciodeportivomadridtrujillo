@@ -21,13 +21,13 @@ on:
     types: [opened, reopened]
 
 permissions:
-  contents: write
+  contents: read
 
 jobs:
   quality:
-    # Sedes y Horarios se validan con Supabase efímero en supabase-local;
-    # no conectar estas ramas de auditoría a la instancia QA compartida.
-    if: github.ref != 'refs/heads/auditoria/codex-sedes-alquileres' && github.ref != 'refs/heads/auditoria/codex-horarios-categorias' && github.ref != 'refs/heads/auditoria/codex-personal-planillas'
+    # Estas ramas y su base se validan solo con Supabase efímero.
+    # head_ref identifica el origen del PR; ref_name identifica la rama en push.
+    if: ${{ !contains(fromJSON('["auditoria/codex-sedes-alquileres", "auditoria/codex-horarios-categorias", "auditoria/codex-personal-planillas", "auditoria/primera-revision"]'), github.head_ref || github.ref_name) }}
     timeout-minutes: 60
     runs-on: ubuntu-latest
     # La aplicación local se compila exclusivamente contra el proyecto Supabase QA.
@@ -76,47 +76,6 @@ jobs:
         with:
           name: npm-audit-report
           path: npm-audit.json
-          retention-days: 14
-          if-no-files-found: ignore
-
-      - name: Apply safe npm security updates on QA branch
-        if: ${{ github.event_name == 'push' && github.ref == 'refs/heads/auditoria/primera-revision' }}
-        run: |
-          npm audit fix --package-lock-only --ignore-scripts || echo "npm audit fix informó que quedan avisos o no pudo aplicar todos los cambios."
-          if ! git diff --quiet -- package-lock.json; then
-            git config user.name "github-actions[bot]"
-            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-            git add package-lock.json
-            git commit -m "[QA] Actualizar dependencias con parches de seguridad"
-            if ! git push origin HEAD:refs/heads/auditoria/primera-revision; then
-              echo "::warning::No se publicó el parche de dependencias; se probará el commit original sin modificar la rama remota."
-              git show --format= HEAD -- package-lock.json > npm-audit-proposed.patch
-              git reset --hard HEAD^
-            fi
-          else
-            echo "No hay cambios semver-seguros pendientes en package-lock.json."
-          fi
-          npm ci
-          npm audit --json > npm-audit-after.json || true
-          node - <<'NODE'
-          const fs = require('node:fs');
-          try {
-            const report = JSON.parse(fs.readFileSync('npm-audit-after.json', 'utf8'));
-            console.log('Vulnerabilidades tras la remediación:', JSON.stringify(report.metadata?.vulnerabilities || {}));
-          } catch (error) {
-            console.log('No se pudo interpretar el informe posterior:', String(error));
-          }
-          NODE
-          npm audit --audit-level=moderate
-
-      - name: Upload post-remediation npm audit report
-        if: ${{ !cancelled() }}
-        uses: actions/upload-artifact@v4
-        with:
-          name: npm-audit-after-report
-          path: |
-            npm-audit-after.json
-            npm-audit-proposed.patch
           retention-days: 14
           if-no-files-found: ignore
 
