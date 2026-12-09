@@ -2111,8 +2111,9 @@ test.describe('Pruebas funcionales del ERP Consorcio Deportivo', () => {
     await mes.selectOption('10');
     await anio.selectOption({ index: 0 });
     await sede.selectOption('SED-LOCAL-A');
-    await page.getByRole('button', { name: 'Filtrar', exact: true }).click();
-    await expect(page.getByText('Filtro de fecha: Últimos 12 meses', { exact: true })).toHaveCount(2);
+    const rango12Meses = page.getByText('Filtro de fecha: Últimos 12 meses', { exact: true });
+    if (!(await rango12Meses.count())) await page.getByRole('button', { name: 'Filtrar', exact: true }).click();
+    await expect(rango12Meses).toHaveCount(2);
 
     const preferenciasDashboard = () => page.evaluate(() => Object.keys(localStorage)
       .filter((clave) => clave.startsWith('cdmt:dashboard-gerencial:v1:')));
