@@ -35,10 +35,18 @@ VALUES
 -- Una hora devengada en el mismo período que el egreso manual de planilla.
 INSERT INTO public.horarios (id, sede_id, deporte_id, categoria, hora_inicio, hora_fin, dia_semana, estado)
 VALUES ('ZZ-HOR-REPORTES', 'SED-LOCAL-LEGADO', 'DEP-LOCAL', 2014, '16:00', '17:00', '1', 'Activo');
+-- Horario sin matrículas ni asistencias para probar edición y persistencia UI;
+-- ZZ-HOR-REPORTES mantiene su asignación y asistencia histórica inmutables.
+INSERT INTO public.horarios (id, sede_id, deporte_id, categoria, hora_inicio, hora_fin, dia_semana, estado)
+VALUES ('ZZ-HOR-EDITABLE', 'SED-LOCAL-LEGADO', 'DEP-LOCAL',
+        extract(year FROM (now() AT TIME ZONE 'America/Lima'))::int - 8,
+        '23:40', '23:50', '2', 'Activo');
 INSERT INTO public.personal (id, nombres, rol, activo, precio_hora, tipo_contrato, fecha_inicio)
 VALUES ('ZZ-PER-REPORTES', 'Personal sintético de reportes', 'ENT', 1, 8, 'Por horas', '2023-01-01');
 INSERT INTO public.personal_sedes (id, personal_id, sede_id)
 VALUES ('ZZ-SED-REPORTES', 'ZZ-PER-REPORTES', 'SED-LOCAL-LEGADO');
+INSERT INTO public.horario_profesores (id, horario_id, personal_id)
+VALUES ('ZZ-ASIG-EDITABLE', 'ZZ-HOR-EDITABLE', 'ZZ-PER-REPORTES');
 INSERT INTO public.horario_profesores (id, horario_id, personal_id)
 VALUES ('ZZ-ASIG-REPORTES', 'ZZ-HOR-REPORTES', 'ZZ-PER-REPORTES');
 INSERT INTO public.asistencias (id, fecha, tipo, personal_id, horario_id, asistio)

@@ -8,10 +8,14 @@ const nx = (k, p) => {
 };
 const cats = () => {
   const r = [];
-  for (let y = Y - 17; y <= Y - 5; y++) r.push(y);
+  const anio = anioLimaActual();
+  for (let y = anio - 17; y <= anio - 5; y++) r.push(y);
   return r;
 };
-const catOk = (y) => y >= Y - 17 && y <= Y - 5;
+const catOk = (y) => {
+  const anio = anioLimaActual();
+  return y >= anio - 17 && y <= anio - 5;
+};
 const sn = (id) => (S.sedes.find((x) => x.id === id) || {}).nombre || "-",
   dn = (id) => (S.deportes.find((x) => x.id === id) || {}).nombre || "-";
 const hrs = (h) => {

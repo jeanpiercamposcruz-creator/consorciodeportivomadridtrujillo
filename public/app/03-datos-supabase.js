@@ -645,10 +645,13 @@ function save(mensajeExito = "") {
         console.error(e);
         const duplicado = e === "dup" || String(e).startsWith("dup:");
         const conflicto = /PT409|40001|La matrícula fue modificada en otra sesión/.test(String(e));
+        const cruceHorario = /La categoría ya tiene un horario que se superpone/.test(String(e));
         const poolUnavailable = /PGRST003|PGRST002/.test(String(e));
         toast(
           duplicado
             ? "Otro equipo creó el mismo código a la vez. Se recargaron los datos: repite tu registro."
+            : cruceHorario
+              ? "Otro equipo guardó un horario que se cruza para esa categoría, sede y día. Se recargaron los datos."
             : conflicto
               ? "La matrícula cambió en otra sesión. Se recargaron los datos; revisa los importes y vuelve a intentarlo."
               : poolUnavailable
@@ -678,11 +681,31 @@ function save(mensajeExito = "") {
 
 /* Herramienta E2E de persistencia, limitada al proyecto Supabase QA y a administradores.
    No expone el estado interno general ni se habilita contra la base de producción. */
+const diaSemanaLima = (instante = new Date()) => ({
+  Monday: 1, Tuesday: 2, Wednesday: 3, Thursday: 4,
+  Friday: 5, Saturday: 6, Sunday: 7,
+})[new Intl.DateTimeFormat("en-US", {
+  weekday: "long", timeZone: "America/Lima",
+}).format(instante)];
+const diagnosticarHorarioAsistenciaQA = (horarios = S.hor, instante = new Date()) => {
+  const fecha = today();
+  const dia = diaSemanaLima(instante);
+  const horario = horarios.find((h) =>
+    h.est !== "Inactivo" && h.sede && h.dep && Number.isInteger(Number(h.cat)) &&
+    String(h.dia) === String(dia) &&
+    S.sedes.some((s) => s.id === h.sede) && S.deportes.some((d) => d.id === h.dep)
+  );
+  return { fecha, dia, horarioId: horario?.id || null, disponible: Boolean(horario) };
+};
 if (QA_PERSISTENCIA) {
   Object.defineProperty(window, "__ERP_QA_PERSISTENCIA__", {
     configurable: true,
     value: Object.freeze({
       build: "qa-source-audit-20261127-03",
+      diagnosticarHorarioAsistenciaQA(horarios) {
+        if (U?.rol !== "ADM") throw new Error("El diagnóstico requiere una sesión administradora QA.");
+        return diagnosticarHorarioAsistenciaQA(Array.isArray(horarios) ? horarios : S.hor);
+      },
       async prepararIdMatricula(dni) {
         if (U?.rol !== "ADM") throw new Error("La preparación requiere una sesión administradora QA.");
         if (!/^\d{8}$/.test(String(dni))) throw new Error("DNI temporal QA inválido.");
@@ -1233,18 +1256,14 @@ if (QA_PERSISTENCIA) {
         if (U?.rol !== "ADM") throw new Error("La prueba de asistencia requiere una sesión administradora QA.");
         await sv;
         if (!SAVE_OK) throw new Error("Hay una escritura previa pendiente o fallida; no se crea el alumno temporal.");
-        const diaActual = {
-          Monday: 1, Tuesday: 2, Wednesday: 3, Thursday: 4,
-          Friday: 5, Saturday: 6, Sunday: 7,
-        }[new Intl.DateTimeFormat("en-US", {
-          weekday: "long", timeZone: "America/Lima",
-        }).format(new Date())];
-        const horario = S.hor.find((h) =>
-          h.est !== "Inactivo" && h.sede && h.dep && Number.isInteger(Number(h.cat)) &&
-          String(h.dia) === String(diaActual) &&
-          S.sedes.some((s) => s.id === h.sede) && S.deportes.some((d) => d.id === h.dep)
-        );
-        if (!horario) throw new Error("No hay un horario activo de hoy para crear el alumno temporal QA.");
+        const disponibilidad = diagnosticarHorarioAsistenciaQA();
+        const horario = S.hor.find((h) => h.id === disponibilidad.horarioId);
+        if (!horario) {
+          const diaNombre = new Intl.DateTimeFormat("es-PE", {
+            weekday: "long", timeZone: "America/Lima",
+          }).format(new Date());
+          throw new Error(`PRECONDICION_QA_HORARIO: no hay horario activo válido para ${disponibilidad.fecha} (${diaNombre}, día ${disponibilidad.dia}, America/Lima).`);
+        }
         const fecha = today();
         const alumnoId = "QA-ATT-" + crypto.randomUUID();
         let dni = "";

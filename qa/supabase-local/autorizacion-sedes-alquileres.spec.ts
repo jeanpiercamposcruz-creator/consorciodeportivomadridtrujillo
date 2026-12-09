@@ -22,8 +22,16 @@ const sqlstate = async (response: { json: () => Promise<unknown>; text: () => Pr
     : 'sin-SQLSTATE';
 };
 
-const randomCode = () => [...randomUUID().replaceAll('-', '').slice(0, 3)]
-  .map((x) => String.fromCharCode(65 + Number.parseInt(x, 16))).join('');
+const codigosUsados = new Set<string>(['LCA', 'LCB', 'CSJ', 'EST', 'QAR']);
+const randomCode = () => {
+  let code = '';
+  do {
+    code = [...randomUUID().replaceAll('-', '').slice(0, 3)]
+      .map((x) => String.fromCharCode(65 + Number.parseInt(x, 16))).join('');
+  } while (codigosUsados.has(code));
+  codigosUsados.add(code);
+  return code;
+};
 
 test('Sedes y alquileres exigen ADM en Auth, RLS, REST y RPC', { tag: '@autorizacion-sedes-alquileres' }, async ({ request }) => {
   test.setTimeout(60_000);

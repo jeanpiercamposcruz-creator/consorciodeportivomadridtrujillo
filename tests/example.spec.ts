@@ -901,6 +901,9 @@ test.describe('Pruebas funcionales del ERP Consorcio Deportivo', () => {
       restored: { asistio: boolean; pagoCampo: boolean | undefined; caja: number; currentCajaId: string | null };
     };
     type HerramientaAsistenciaQA = {
+      diagnosticarHorarioAsistenciaQA: (horarios?: Array<{
+        id: string; sede: string; dep: string; cat: number; dia: string | number; est: string;
+      }>) => { fecha: string; dia: number; horarioId: string | null; disponible: boolean };
       prepararAsistenciaQA: () => Promise<DatosAsistenciaQA>;
       verificarAsistenciaQA: (
         datos: DatosAsistenciaQA,
@@ -949,6 +952,18 @@ test.describe('Pruebas funcionales del ERP Consorcio Deportivo', () => {
       }
     });
     expect(rechazoLimpiezaReal).toContain('IDs temporales de asistencia o tarifa original inválidos');
+
+    const disponibilidad = await page.evaluate(() => {
+      const api = (window as unknown as {
+        __ERP_QA_PERSISTENCIA__?: HerramientaAsistenciaQA;
+      }).__ERP_QA_PERSISTENCIA__;
+      if (!api) throw new Error('No está habilitado el diagnóstico de asistencia QA.');
+      return api.diagnosticarHorarioAsistenciaQA();
+    });
+    test.skip(
+      !disponibilidad.disponible,
+      `QA alojado sin horario activo para ${disponibilidad.fecha} (día ${disponibilidad.dia}, America/Lima); no se escribirá ningún fixture.`,
+    );
 
     const datos = await page.evaluate(async () => {
       const api = (window as unknown as {
@@ -1067,7 +1082,7 @@ test.describe('Pruebas funcionales del ERP Consorcio Deportivo', () => {
             if (lectura.ok()) expect(await lectura.json()).toEqual([]);
             else expect([401, 403]).toContain(lectura.status());
             const filaIntento = tabla === 'horarios'
-                ? { id: 'QA-ATT-RLS-' + randomUUID(), sede_id: datos.sedeId, deporte_id: datos.grupo.split('|')[0], categoria: Number(datos.grupo.split('|')[1]), hora_inicio: '16:00', hora_fin: '17:00', dia_semana: String(new Date(datos.fecha + 'T12:00:00-05:00').getDay() || 7), estado: 'Activo' }
+                ? { id: 'QA-ATT-RLS-' + randomUUID(), sede_id: datos.sedeId, deporte_id: datos.grupo.split('|')[0], categoria: Number(new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Lima', year: 'numeric' }).format(new Date())) - 17, hora_inicio: '23:00', hora_fin: '23:30', dia_semana: String((new Date(datos.fecha + 'T12:00:00-05:00').getDay() % 7) + 1), estado: 'Activo' }
                 : { id: randomUUID(), fecha: datos.fecha, sede_id: datos.sedeId, tipo: 'I', concepto: 'Otros', detalle: datos.alumnoId, monto: 1, origen: 'manual' };
             const escritura = await request.post(contextoPagoActivo.url + '/rest/v1/' + tabla, {
               headers: { ...headers, 'Content-Type': 'application/json', Prefer: 'return=minimal' },
