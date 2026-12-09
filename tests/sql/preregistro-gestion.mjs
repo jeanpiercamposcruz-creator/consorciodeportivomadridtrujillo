@@ -21,7 +21,7 @@ async function payload(p){
  const sample=(await db.query("SELECT to_jsonb(a) j FROM public.alumnos a WHERE id='SINT-01'")).rows[0].j;
  const id='QA-PRE-R2-'+randomBytes(5).toString('hex');alumnos.push(id);
  const student={...sample,id,nombres:p.nombres,apellidos:p.apellidos,dni:p.dni,sexo:p.sexo,fecha_nacimiento:`${year-12}-06-15`,sede_id:p.sede_id,deporte_id:p.deporte_id,horario_id:p.horario_id,
- costo_matricula:10,costo_mensualidad:20,meses:2,monto_pagado:0,fecha_registro:today,doc_dni_frente:p.doc_dni_frente,doc_seguro:null,doc_ficha:null,foto:p.foto,qr_token:randomBytes(24).toString('hex'),monto_pagar_hoy:0};
+ costo_matricula:10,costo_mensualidad:20,meses:2,monto_pagado:0,fecha_registro:today,doc_dni_frente:p.doc_dni_frente,doc_seguro:null,doc_ficha:null,foto:p.foto,qr_token:randomBytes(8).toString('hex'),monto_pagar_hoy:0};
  const cuotas=[1,2].map(numero=>({id:randomUUID(),alumno_id:id,numero_cuota:numero,fecha_vencimiento:today,monto:20,monto_abonado:0,saldo_pendiente:20,estado:'Pendiente'}));
  return [{name:'alumnos',insert:[student]},{name:'cronograma_cuotas',insert:cuotas},{name:'caja_movimientos',insert:[]}];
 }

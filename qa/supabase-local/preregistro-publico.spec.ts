@@ -1,6 +1,7 @@
 import { test, expect } from '@playwright/test';
 import { PNG } from 'pngjs';
 import { readFileSync } from 'node:fs';
+import { cleanHistory } from './preregistro-fixtures';
 
 const base='http://127.0.0.1:54321';
 const headers={apikey:process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!,Authorization:'Bearer '+process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!};
@@ -91,6 +92,7 @@ test('formulario público guarda horario y documento privado real y bloquea dobl
       }
       const deletion=await request.delete(base+'/rest/v1/preregistros?id=eq.'+row.id,{headers:fixtureHeaders});
       expect(deletion.ok()).toBeTruthy();
+      await cleanHistory([row.doc_dni_frente].filter(Boolean));
     }
     const remaining=await request.get(base+'/rest/v1/preregistros?dni=eq.80987655',{headers:adm});
     expect(await remaining.json()).toEqual([]);

@@ -90,6 +90,7 @@ fi
 
 docker exec "supabase_db_$project" createdb -U postgres erp_reversiones_test
 npm install --prefix "$stack/sql-deps" --no-package-lock --ignore-scripts pg@8.16.3
+export NODE_PATH="$stack/sql-deps/node_modules"
 echo "SQL regresión: reversiones-matricula"
 NODE_PATH="$stack/sql-deps/node_modules" \
   ERP_SQL_TEST_URL=postgresql://postgres:postgres@127.0.0.1:54322/erp_reversiones_test \
@@ -168,3 +169,15 @@ done
 curl -fsS "$ERP_URL" -o /dev/null || { cat "$log"; exit 1; }
 echo "Playwright: regresión completa"
 npx playwright test --config playwright.local.config.ts
+
+echo "Verificación final de residuos de pre-registro"
+docker exec -i "supabase_db_$project" psql -U postgres -d postgres -v ON_ERROR_STOP=1 <<'SQL'
+DO $$ BEGIN
+ IF EXISTS(SELECT 1 FROM public.preregistros)
+ OR EXISTS(SELECT 1 FROM storage.objects WHERE bucket_id='documentos' AND name LIKE 'preregistro/%')
+ OR EXISTS(SELECT 1 FROM private.documentos_confirmados WHERE ruta LIKE 'preregistro/%')
+ OR EXISTS(SELECT 1 FROM public.alumnos WHERE id LIKE 'QA-PRE-R2-%' OR dni IN ('81820001','81820002','81820003'))
+ THEN RAISE EXCEPTION 'Residuos de pre-registro'; END IF;
+ RAISE NOTICE 'PREREGISTRO_FINAL_RESIDUOS 0';
+END $$;
+SQL

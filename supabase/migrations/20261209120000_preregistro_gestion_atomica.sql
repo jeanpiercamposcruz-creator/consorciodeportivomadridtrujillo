@@ -6,6 +6,14 @@ ALTER TABLE public.preregistros
  ADD COLUMN gestionado_en timestamptz,
  ADD CONSTRAINT preregistro_resultado CHECK ((estado='Aprobada')=(alumno_id IS NOT NULL));
 REVOKE UPDATE,DELETE ON public.preregistros FROM authenticated;
+CREATE FUNCTION private.preregistro_estado_inicial() RETURNS trigger
+LANGUAGE plpgsql SET search_path='' AS $$
+BEGIN
+ NEW.estado:='Pendiente'; NEW.alumno_id:=NULL; NEW.gestionado_por:=NULL; NEW.gestionado_en:=NULL;
+ RETURN NEW;
+END $$;
+REVOKE ALL ON FUNCTION private.preregistro_estado_inicial() FROM PUBLIC,anon,authenticated;
+CREATE TRIGGER preregistro_estado_inicial BEFORE INSERT ON public.preregistros FOR EACH ROW EXECUTE FUNCTION private.preregistro_estado_inicial();
 
 CREATE FUNCTION public.preregistro_rechazar(p_id text) RETURNS text
 LANGUAGE plpgsql SECURITY DEFINER SET search_path='' AS $$

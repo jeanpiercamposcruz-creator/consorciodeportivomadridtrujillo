@@ -56,14 +56,19 @@ const contarPre = programarSondeo(async () => {
   if (e) e.textContent = PRN ? " (" + PRN + ")" : "";
 }, 30000);
 async function cargarPre() {
+  const sesion = U;
+  if (sesion?.rol !== "ADM") return;
   try {
     const r = await sb("/rest/v1/preregistros?select=*&order=fecha_hora.asc,id.asc&limit=1000");
-    PR = r.ok ? await r.json() : [];
-  } catch (e) {
-    PR = [];
+    if (!r.ok) throw new Error(await r.text());
+    const filas = await r.json();
+    if (U !== sesion) return;
+    PR = filas;
+    PRN = PR.length;
+    if (V === "pre") R();
+  } catch {
+    if (U === sesion) toast("No se pudo consultar solicitudes. Se conserva el listado anterior; pulsa Actualizar.");
   }
-  PRN = PR.length;
-  if (V === "pre") R();
 }
 const preL = () => {
   const q = PF.q.toLowerCase().trim();
@@ -93,7 +98,7 @@ const preT = () =>
     ],
     preL().map(
       (p, i) =>
-        `<tr><td>${i + 1}</td><td>${esc(new Date(p.fecha_hora).toLocaleString("es-PE", { dateStyle: "short", timeStyle: "short" }))}</td><td><span class="b ${p.modalidad === "Presencial" ? "ok" : "no"}">${esc(p.modalidad)}</span></td><td>${esc(p.nombres + " " + p.apellidos)}</td><td>${esc(p.dni || "")}</td><td>${esc(dn(p.deporte_id))} / ${esc(sn(p.sede_id))}</td><td>${esc(p.apoderado || "")}</td><td>${esc(p.celular_apoderado || "")}</td><td><span class="b ${preN(p) === 4 ? "ok" : "no"}">${preN(p)}/4</span></td><td>${esc(p.estado || "Pendiente")}</td><td><button class=s data-f="preOk" data-i="${esc(p.id)}">${p.estado === "Aprobada" ? "Abrir matrícula" : "Aceptar"}</button> <button class="s r act" data-f="preDel" data-i="${esc(p.id)}" title="Rechazar" aria-label="Rechazar">${iac("trash")}</button></td></tr>`,
+        `<tr><td>${i + 1}</td><td>${esc(new Date(p.fecha_hora).toLocaleString("es-PE", { dateStyle: "short", timeStyle: "short" }))}</td><td><span class="b ${p.modalidad === "Presencial" ? "ok" : "no"}">${esc(p.modalidad)}</span></td><td>${esc(p.nombres + " " + p.apellidos)}</td><td>${esc(p.dni || "")}</td><td>${esc(dn(p.deporte_id))} / ${esc(sn(p.sede_id))}</td><td>${esc(p.apoderado || "")}</td><td>${esc(p.celular_apoderado || "")}</td><td><span class="b ${preN(p) === 4 ? "ok" : "no"}">${preN(p)}/4</span></td><td>${esc(p.estado || "Pendiente")}</td><td><button class=s data-f="preOk" data-i="${esc(p.id)}" ${p.estado === "Rechazada" ? "disabled" : ""}>${p.estado === "Aprobada" ? "Abrir matrícula" : "Aceptar"}</button> <button class="s r act" data-f="preDel" data-i="${esc(p.id)}" ${p.estado && p.estado !== "Pendiente" ? "disabled" : ""} title="Rechazar" aria-label="Rechazar">${iac("trash")}</button></td></tr>`,
     ),
   );
 const preF = () => {
@@ -130,6 +135,7 @@ async function preDel(id) {
 let PRE_GUARDANDO = false;
 async function preregistroConvertir(id) {
   const pid = PREID;
+  SAVE_OK = false;
   const payload = TB.filter(t => ["alumnos", "cronograma_cuotas", "caja_movimientos"].includes(t.n)).map(t => ({
     name: t.n, update: [], delete: [],
     insert: t.rows().filter(r => t.n === "alumnos" ? r.id === id : t.n === "cronograma_cuotas" ? r.alumno_id === id : r.detalle === id),
@@ -140,6 +146,7 @@ async function preregistroConvertir(id) {
     });
     if (!r.ok) throw new Error(await r.text());
     const confirmado = await r.json();
+    SAVE_OK = true;
     await pull();
     PREID = PRE = null;
     ED = confirmado;

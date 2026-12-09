@@ -82,6 +82,7 @@ try {
   const result=await fetch(base+'/storage/v1/object/documentos',{method:'DELETE',headers:{...service,'Content-Type':'application/json'},body:JSON.stringify({prefixes:[path]})});
   check(result.ok,'retirada del único objeto sintético confirmado');
   await db.query('DELETE FROM public.preregistros WHERE id=$1',[saved[0].id]);
+  await db.query('DELETE FROM private.documentos_confirmados WHERE ruta=$1',[path]);
   check((await db.query('SELECT count(*)::int n FROM public.preregistros WHERE id=$1',[saved[0].id])).rows[0].n===0,'cero filas temporales');
   check((await db.query('SELECT count(*)::int n FROM storage.objects WHERE bucket_id=$1 AND name=$2',['documentos',path])).rows[0].n===0,'cero objetos temporales');
   await reset();

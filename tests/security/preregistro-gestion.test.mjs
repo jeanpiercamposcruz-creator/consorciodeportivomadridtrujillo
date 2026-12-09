@@ -16,10 +16,22 @@ test('rechazar conserva solicitud/documentos y usa una transición ADM persistid
 test('no oculta solicitud cuando la confirmación administrativa falla',async()=>{
   const file=readFileSync('public/app/14-vistas-horarios.js','utf8');
   const legacy=file.slice(file.indexOf('  if (PREID) {',file.indexOf('async function saveAlu')),file.indexOf('  }\n  sv.then(() => {',file.indexOf('  if (PREID) {',file.indexOf('async function saveAlu')))+4);
-  if (!legacy) return assert.ok(file.includes('preregistroConvertir'),'se requiere conversión transaccional');
+  if (!legacy) {
+    const sandbox={programarSondeo:f=>f,PREID:'fixture',PRE:{},TB:[],SAVE_OK:true,sb:async()=>{throw Error('Respuesta perdida');},pull:async()=>{},toast:()=>{}};
+    vm.createContext(sandbox);vm.runInContext(source,sandbox);
+    await sandbox.preregistroConvertir('alumno');
+    assert.equal(sandbox.PREID,'fixture');assert.ok(sandbox.PRE);assert.equal(sandbox.SAVE_OK,false);
+    return;
+  }
   const sandbox={PREID:'fixture',PRE:{},PR:[{id:'fixture'}],PRN:1,sv:Promise.resolve(),SAVE_OK:true,sb:async()=>({ok:false,status:403})};
   vm.createContext(sandbox);vm.runInContext(legacy,sandbox);
   await new Promise(resolve=>setImmediate(resolve));
   assert.equal(sandbox.PR.length,1,'respuesta 403 no puede ocultar la solicitud');
   assert.equal(sandbox.PREID,'fixture','debe conservar identidad de reintento');
+});
+test('fallo de consulta no vacía el listado ADM confirmado',async()=>{
+  const sandbox={programarSondeo:f=>f,U:{rol:'ADM'},PR:[{id:'confirmada'}],PRN:1,V:'pre',R:()=>{},toast:()=>{},sb:async()=>({ok:false,text:async()=>''})};
+  vm.createContext(sandbox);vm.runInContext(source,sandbox);
+  await sandbox.cargarPre();
+  assert.equal(sandbox.PR.length,1,'una lectura fallida no equivale a lista vacía');
 });
