@@ -166,6 +166,24 @@ test('Caché financiera se actualiza al emitir, pagar, recuperar y anular desde 
     expect(await page.evaluate(()=>performance.timeOrigin)).toBe(inicio);
     expect(navegaciones).toEqual([]);
   };
+  const comprobarVista = async (extras: number[]) => {
+    await abrir(page,'ger');
+    await listo(page);
+    await page.locator('[data-ch=setGers]').selectOption('*');
+    const filas=(await tsv(page)).split('\n').map(x=>x.split('\t'));
+    for(const [i,nombre] of ['Cierre A','Cierre B'].entries()) {
+      const esperado=[...esperados[m2][nombre]];
+      esperado[2]+=extras[i]; esperado[5]-=extras[i];
+      expect(filas.find(x=>x[1]===nombre)!.slice(2).map(centimos)).toEqual(esperado);
+      await page.locator('[data-ch=setGers]').selectOption('SED-QA-CIERRE-'+['A','B'][i]);
+      const titulo=(await page.locator(`svg[aria-label="Utilidad neta por mes"] g[data-i="${m2}"] title`).textContent())!;
+      expect(centimos(titulo.slice(titulo.indexOf(':')+1))).toBe(esperado[5]);
+    }
+    await abrir(page,'personal');
+    await page.locator('[data-f=perTab][data-i=p]').click();
+    await page.locator('[data-f=planillaCargar]').click();
+    await expect(page.locator('#pp_pago_planilla')).toBeVisible();
+  };
   await abrir(page,'personal');
   await page.locator('[data-f=perTab][data-i=p]').click();
   await page.locator('[data-f=planillaCargar]').click();
@@ -176,13 +194,15 @@ test('Caché financiera se actualiza al emitir, pagar, recuperar y anular desde 
   await emitir.click();
   await verificar(3001,1500,1501);
   await expect(page.locator('#pp_pago_planilla option[value="'+id+'"]')).toHaveCount(1);
+  await comprobarVista([1500,1501]);
   await page.locator('#pp_pago_planilla').selectOption(id);
   await page.locator('#pp_pago_monto').fill('10.01');
   await page.locator('#pp_pago_sede').selectOption('SED-QA-CIERRE-A');
   await page.locator('#pp_pago_ref').fill('QA Cierre interactivo pago');
   await page.locator('[data-f=planillaPagar]').click();
   await verificar(3001,1500,1501);
-  await expect(row).toContainText('PARCIALMENTE_PAGADA');
+  await expect(row).toContainText('Parcialmente pagada');
+  await comprobarVista([1500,1501]);
   const pagos=page.locator('#pp_reversion_pago option');
   const opcion=await pagos.evaluateAll((opciones,idPlanilla)=>opciones.find(x=>x.textContent?.includes(idPlanilla))?.getAttribute('value'),id);
   expect(opcion).toBeTruthy();
@@ -191,13 +211,14 @@ test('Caché financiera se actualiza al emitir, pagar, recuperar y anular desde 
   await page.locator('#pp_reversion_ref').fill('QA comprobante recuperación');
   await page.locator('button[data-f=planillaRevertir]').filter({hasText:'Registrar recuperación'}).click();
   await verificar(3001,1500,1501);
-  await expect(row).toContainText('EMITIDA');
+  await expect(row).toContainText('Emitida');
   await expect(page.locator('#pp_anular_id option[value="'+id+'"]')).toHaveCount(1);
+  await comprobarVista([1500,1501]);
   await page.locator('#pp_anular_id').selectOption(id);
   await page.locator('#pp_anular_motivo').fill('QA cierre definitivo');
   await page.locator('[data-f=planillaAnular]').click();
   await verificar(0,0,0);
-  await expect(row).toContainText('ANULADA');
+  await expect(row).toContainText('Anulada');
   await abrir(page,'ger');
   await listo(page);
   const fila=(await tsv(page)).split('\n').map(x=>x.split('\t')).find(x=>x[1]==='Cierre A')!;

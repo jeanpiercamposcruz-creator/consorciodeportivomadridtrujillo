@@ -34,7 +34,7 @@ try {
     await cash(m2+'-01',sede,'E','Reversión de pago de matrícula',alu,reverso,'reversion:'+ing);
     for(const [j,mes] of [m1,m2].entries()) {
       const kit=alu+'-KIT'+j, precio=j===0?[50.05,60.07][i]:[30.03,40.04][i], costo=j===0?[20.02,25.03][i]:[10.01,15.02][i];
-      await db.query("insert into public.kits_ventas(id,alumno_id,alumno_nombre,sede_id,prenda,talla,fecha_pedido,precio_publico,costo_confeccion) values($1,$2,'QA Cierre',$3,'Camiseta','M',$4,$5,$6)",[kit,alu,sede,mes+'-01',precio,costo]);
+      await db.query("insert into public.kits_ventas(id,alumno_id,alumno_nombre,sede_id,prenda,talla,fecha_pedido,precio_publico,costo_confeccion) values($1,$2,'QA Cierre',$3,'Polo','M',$4,$5,$6)",[kit,alu,sede,mes+'-01',precio,costo]);
       await cash(mes+'-01',sede,'I','Indumentaria',alu,precio,'kit|'+kit);
       // Primer lunes del mes: asistencia y pago real, con vínculo íntegro.
       const fecha=new Date(mes+'-01T12:00:00Z');
