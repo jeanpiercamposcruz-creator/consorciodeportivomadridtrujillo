@@ -1,0 +1,25 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import vm from 'node:vm';
+const source=readFileSync('public/app/05-preregistro-kits.js','utf8');
+test('rechazar conserva solicitud/documentos y usa una transición ADM persistida',async()=>{
+  const calls=[];
+  const sandbox={PRE_OK:/^preregistro\//,programarSondeo:f=>f,confirm:()=>true,PR:[{id:'a'.repeat(32),doc_dni_frente:'preregistro/'+ 'a'.repeat(32)+'/dni-1796800000000.png'}],PRN:1,R:()=>{},toast:()=>{},cargarPre:()=>{},U:{rol:'ADM'},
+    sb:async(path,options={})=>{calls.push([path,options]);return {ok:true,text:async()=>'',json:async()=>[]};}};
+  vm.createContext(sandbox);
+  vm.runInContext(source,sandbox);
+  await sandbox.preDel('a'.repeat(32));
+  assert.equal(calls.filter(([,o])=>o.method==='DELETE').length,0,'rechazo no es DELETE de solicitud ni documentos');
+  assert.ok(calls.some(([p])=>p==='/rest/v1/rpc/preregistro_rechazar'),'transición servidor requerida');
+});
+test('no oculta solicitud cuando la confirmación administrativa falla',async()=>{
+  const file=readFileSync('public/app/14-vistas-horarios.js','utf8');
+  const legacy=file.slice(file.indexOf('  if (PREID) {',file.indexOf('async function saveAlu')),file.indexOf('  sv.then(() => {',file.indexOf('  if (PREID) {',file.indexOf('async function saveAlu'))));
+  if (!legacy) return assert.ok(file.includes('preregistroConvertir'),'se requiere conversión transaccional');
+  const sandbox={PREID:'fixture',PRE:{},PR:[{id:'fixture'}],PRN:1,sv:Promise.resolve(),SAVE_OK:true,sb:async()=>({ok:false,status:403})};
+  vm.createContext(sandbox);vm.runInContext(legacy,sandbox);
+  await new Promise(resolve=>setImmediate(resolve));
+  assert.equal(sandbox.PR.length,1,'respuesta 403 no puede ocultar la solicitud');
+  assert.equal(sandbox.PREID,'fixture','debe conservar identidad de reintento');
+});
