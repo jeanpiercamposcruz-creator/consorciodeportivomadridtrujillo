@@ -10,7 +10,7 @@ export function fixtureConfig() {
 }
 export async function cleanHistory(paths:string[]) {
   fixtureConfig();
-  const {Client}=createRequire(import.meta.url)('pg');
+  const {Client}=createRequire(process.cwd()+"/package.json")('pg');
   const db=new Client({connectionString:'postgresql://postgres:postgres@127.0.0.1:54322/postgres'});
   await db.connect();
   try {
@@ -28,7 +28,7 @@ export async function auth(request:APIRequestContext,email=process.env.ERP_USER!
 export async function cleanSolicitud(id:string) {
   fixtureConfig();
   expect(id).toMatch(/^[a-f0-9]{32}$/);
-  const {Client}=createRequire(import.meta.url)('pg');
+  const {Client}=createRequire(process.cwd()+"/package.json")('pg');
   const db=new Client({connectionString:'postgresql://postgres:postgres@127.0.0.1:54322/postgres'});
   await db.connect();
   try {
