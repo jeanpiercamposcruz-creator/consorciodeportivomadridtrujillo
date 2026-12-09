@@ -42,5 +42,5 @@ jobs:
           version: 2.85.0
       - run: npm ci
       - run: npx playwright install --with-deps chromium
-      - run: node --test tests/security/*.test.mjs
       - run: qa/supabase-local/run.sh
+      - run: node --test tests/security/*.test.mjs
