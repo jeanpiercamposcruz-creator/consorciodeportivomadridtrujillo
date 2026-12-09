@@ -2039,7 +2039,7 @@ test.describe('Pruebas funcionales del ERP Consorcio Deportivo', () => {
     await expect.poll(() => page.evaluate(() => (window as unknown as { __dashboardExcel?: string }).__dashboardExcel)).toBe(global);
     const filasGlobales = global.split('\n').map((fila) => fila.split('\t'));
     const tablaGlobal = await page.getByRole('heading', { name: 'Balance de utilidad por sede', exact: true }).locator('xpath=..').locator('table tr').allInnerTexts();
-    const normalizarImporte = (valor: string) => valor.replace(/[^0-9.-]/g, '');
+    const normalizarImporte = (valor: string) => Number(valor.replace(/[^0-9.-]/g, '')).toFixed(2);
     expect(tablaGlobal.slice(1).map((fila) => fila.split('\t')[0])).toEqual(filasGlobales.slice(1, -1).map((fila) => fila[1]));
     for (let fila = 1; fila < tablaGlobal.length; fila++) {
       const celdas = tablaGlobal[fila].split('\t');
