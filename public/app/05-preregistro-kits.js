@@ -41,17 +41,19 @@ function qrPadres() {
       `<p class="mu u-break-all">${esc(u)}</p><div class="row u-jc-center"><button data-f="cpUrl">Copiar enlace</button><a href="${esc(u)}" target=_blank rel=noopener class="link-accent">Abrir formulario</a></div>`,
   );
 }
-async function contarPre() {
-  if (!U) return;
-  try {
-    const r = await sb("/rest/v1/preregistros?select=id");
-    if (!r.ok) return;
-    PRN = (await r.json()).length;
-    const e = $("#pb");
-    if (e) e.textContent = PRN ? " (" + PRN + ")" : "";
-  } catch (e) {}
-}
-setInterval(contarPre, 30000);
+const contarPre = programarSondeo(async () => {
+  const sesion = U;
+  const r = await sb("/rest/v1/preregistros?select=id", {}, 1, 0);
+  if (!r.ok) {
+    await r.text().catch(() => "");
+    throw new Error("No se pudo consultar el contador de pre-registros.");
+  }
+  const filas = await r.json();
+  if (U !== sesion) return;
+  PRN = filas.length;
+  const e = $("#pb");
+  if (e) e.textContent = PRN ? " (" + PRN + ")" : "";
+}, 30000);
 async function cargarPre() {
   try {
     const r = await sb("/rest/v1/preregistros?select=*&order=fecha_hora.asc,id.asc&limit=1000");
@@ -117,13 +119,17 @@ function preBorrarArch(p) {
     sb("/storage/v1/object/documentos", {
       method: "DELETE",
       body: JSON.stringify({ prefixes: l }),
-    }).catch(() => {});
+    }).then((r) => r.text().catch(() => "")).catch(() => {});
 }
 async function preDel(id) {
   if (!confirm("¿Eliminar este pre-registro y sus archivos?")) return;
   const q = (PR || []).find((x) => x.id === id),
     r = await sb("/rest/v1/preregistros?id=eq." + encodeURIComponent(id), { method: "DELETE" });
-  if (!r.ok) return toast("No se pudo eliminar");
+  if (!r.ok) {
+    await r.text().catch(() => "");
+    return toast("No se pudo eliminar");
+  }
+  await r.text().catch(() => "");
   if (q) preBorrarArch(q);
   PR = PR.filter((x) => x.id !== id);
   PRN = PR.length;
@@ -139,6 +145,7 @@ const ocup = (a) => {
   S.kits.forEach((k) => {
     const b = S.alu.find((x) => x.id === k.aid);
     if (
+      k.est !== "Anulada" &&
       b &&
       b.id !== a.id &&
       b.mod === "Competitivo" &&

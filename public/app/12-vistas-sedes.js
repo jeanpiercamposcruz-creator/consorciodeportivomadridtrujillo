@@ -73,9 +73,10 @@ function addSede() {
     tipo: ["Mensual", "Por hora", "Anual"].includes(v("s_k")) ? v("s_k") : "Mensual",
     costo: monto(v("s_m") || 0),
     cc,
-    est,
+    est: est === "Activa" ? "Activo" : "Inactivo",
   };
   if (d.costo === null) return toast("Costo inválido");
+  const editandoSede = Boolean(ES);
   if (ES) {
     const tgt = S.sedes.find((s) => s.id === ES);
     if (!tgt) {
@@ -87,28 +88,26 @@ function addSede() {
     Object.assign(tgt, d);
     tgt.cod = tgt.cod || ES.slice(4);
     ES = null;
-    toast("Sede actualizada");
   } else {
     if (!/^[A-Z]{3}$/.test(c)) return toast("El código debe tener 3 letras (A-Z)");
     if (S.sedes.some((s) => s.id === "SED-" + c)) return toast("Ese código ya existe");
     S.sedes.push({ id: "SED-" + c, cod: c, ...d });
-    toast("Sede guardada");
   }
-  save();
+  save(editandoSede ? "Sede actualizada" : "Sede guardada");
   R();
 }
 const sedTog = (id) => {
   const s = S.sedes.find((x) => x.id === id);
   if (!s) return;
-  s.est = sedEst(s) === "Activa" ? "Inactiva" : "Activa";
-  save();
-  toast(s.est === "Activa" ? "Sede activada" : "Sede desactivada");
+  s.est = sedEst(s) === "Activa" ? "Inactivo" : "Activo";
+  save(sedEst(s) === "Activa" ? "Sede activada" : "Sede desactivada");
   R();
 };
 function delSede(id) {
   if (
     S.hor.some((h) => h.sede === id) ||
     S.alu.some((a) => a.sede === id) ||
+    S.preregistros?.some((p) => p.sede === id) ||
     S.caja.some((x) => x.sede === id) ||
     S.kits.some((x) => x.sede === id) ||
     S.contratos.some((x) => x.sede === id) ||
@@ -116,8 +115,7 @@ function delSede(id) {
   )
     return toast("No se puede eliminar: tiene horarios, alumnos, contratos o movimientos. Puedes desactivarla.");
   S.sedes = S.sedes.filter((s) => s.id !== id);
-  save();
-  toast("Sede eliminada");
+  save("Sede eliminada");
   R();
 }
 
@@ -129,12 +127,15 @@ function vwCtr() {
     L = [...S.contratos].sort(
       (a, b) => a.sede.localeCompare(b.sede) || String(b.ini).localeCompare(String(a.ini)),
     );
-  return `<div class=card><h3>${EC ? "Modificar " + esc(EC) : "Nuevo contrato de alquiler"}</h3><div class=fg>${fl("Sede *", "<select id=c_s>" + o(S.sedes.map((s) => [s.id, s.nombre]), sid) + "</select>")}${fl("Inicio *", `<input id=c_i type=date value="${esc(e.ini || "")}">`)}${fl("Fin *", `<input id=c_f type=date value="${esc(e.fin || "")}">`)}${fl("Monto mensual (S/) *", `<input id=c_m type=number min=0 value="${esc(e.monto ?? "")}">`)}${fl("Enlace del contrato (opcional)", `<input id=c_u placeholder="https://..." value="${esc(e.doc || "")}">`)}<label class=chk><input type=checkbox id=c_v ${EC ? (e.vig ? "checked" : "") : "checked"}><span>Contrato vigente (define el costo de alquiler de la sede)</span></label></div><div class=row><button data-f=addCtr>${EC ? "Guardar cambios" : "Guardar contrato"}</button>${EC ? "<button class=g data-f=cancelCtr>Cancelar</button>" : ""}</div></div><div class=card>${tbl(
+  return `<div class=card><h3>${EC ? "Modificar " + esc(EC) : "Nuevo contrato de alquiler"}</h3><div class=fg>${fl("Sede *", "<select id=c_s>" + o(S.sedes.map((s) => [s.id, s.nombre]), sid) + "</select>")}${fl("Inicio *", `<input id=c_i type=date value="${esc(e.ini || "")}">`)}${fl("Fin *", `<input id=c_f type=date value="${esc(e.fin || "")}">`)}${fl("Monto mensual (S/) *", `<input id=c_m type=number min=0 value="${esc(e.monto ?? "")}">`)}${fl("Enlace del contrato (opcional)", `<input id=c_u placeholder="https://..." value="${esc(e.doc || "")}">`)}<label class=chk><input type=checkbox id=c_v ${EC ? (e.vig ? "checked" : "") : "checked"}><span>Contrato vigente (aplica como costo durante su rango de fechas)</span></label></div><div class=row><button data-f=addCtr>${EC ? "Guardar cambios" : "Guardar contrato"}</button>${EC ? "<button class=g data-f=cancelCtr>Cancelar</button>" : ""}</div></div><div class=card>${tbl(
     ["Código", "Sede", "Vigencia", "Monto / mes", "Documento", "Estado", ""],
     L.map((c) => {
       const venc = c.fin < hoy,
-        id = esc(c.id);
-      return `<tr><td>${id}</td><td>${esc(sn(c.sede))}</td><td>${esc(c.ini)} al ${esc(c.fin)}</td><td>${money(c.monto)}</td><td>${urlOk(c.doc) ? `<a href="${esc(c.doc)}" target=_blank rel="noopener noreferrer">Ver contrato</a>` : "-"}</td><td><span class="b ${c.vig && !venc ? "ok" : "no"}">${c.vig ? (venc ? "Vencido" : "Vigente") : "Finalizado"}</span></td><td><button class="s g act" data-f=ctrEd data-i="${id}" title="Modificar" aria-label="Modificar">${iac("edit")}</button> <button class="s r act" data-f=delCtr data-i="${id}" title="Eliminar" aria-label="Eliminar">${iac("trash")}</button></td></tr>`;
+        programado = c.ini > hoy,
+        historico = c.fin < hoy,
+        id = esc(c.id),
+        estado = !c.vig ? "Finalizado" : venc ? "Vencido" : programado ? "Programado" : "Vigente";
+      return `<tr><td>${id}</td><td>${esc(sn(c.sede))}</td><td>${esc(c.ini)} al ${esc(c.fin)}</td><td>${money(c.monto)}</td><td>${urlOk(c.doc) ? `<a href="${esc(c.doc)}" target=_blank rel="noopener noreferrer">Ver contrato</a>` : "-"}</td><td><span class="b ${c.vig && !venc && !programado ? "ok" : "no"}">${estado}</span></td><td><button class="s g act" data-f=ctrEd data-i="${id}" title="${historico ? "Contrato histórico protegido" : "Modificar"}" aria-label="${historico ? "Contrato histórico protegido" : "Modificar"}" ${historico ? "disabled" : ""}>${iac("edit")}</button> <button class="s r act" data-f=delCtr data-i="${id}" title="${historico ? "Contrato histórico protegido" : "Eliminar"}" aria-label="${historico ? "Contrato histórico protegido" : "Eliminar"}" ${historico ? "disabled" : ""}>${iac("trash")}</button></td></tr>`;
     }),
   )}</div>`;
 }
@@ -158,27 +159,25 @@ function addCtr() {
       EC = null;
       return toast("El contrato ya no existe. Recarga e inténtalo de nuevo.");
     }
+    if (t.fin < today()) return toast("Los contratos históricos no se pueden modificar");
     Object.assign(t, d);
   } else {
     idc = nxl(S.contratos, "CTR-", 4);
     S.contratos.push({ id: idc, ...d });
   }
-  if (vig) {
-    S.contratos.forEach((c) => {
-      if (c.sede === sid && c.id !== idc) c.vig = false;
-    });
+  if (vig && ini <= today() && fin >= today()) {
     const s = S.sedes.find((x) => x.id === sid);
     if (s) s.costo = m;
   }
   EC = null;
-  save();
-  toast("Contrato guardado");
+  save("Contrato guardado");
   R();
 }
 function delCtr(id) {
+  const contrato = S.contratos.find((c) => c.id === id);
+  if (contrato?.fin < today()) return toast("Los contratos históricos no se pueden eliminar");
   S.contratos = S.contratos.filter((c) => c.id !== id);
-  save();
-  toast("Contrato eliminado");
+  save("Contrato eliminado");
   R();
 }
 
@@ -222,16 +221,14 @@ function addCc() {
     S.cc.push({ id: c, codigo: c, nombre: n, activo: a });
   }
   EK = null;
-  save();
-  toast("Centro de costo guardado");
+  save("Centro de costo guardado");
   R();
 }
 function delCc(id) {
   if (S.sedes.some((s) => s.cc === id))
     return toast("No se puede eliminar: hay sedes asociadas. Desactívalo o cambia la sede.");
   S.cc = S.cc.filter((c) => c.id !== id);
-  save();
-  toast("Centro de costo eliminado");
+  save("Centro de costo eliminado");
   R();
 }
 function ccAuto() {
@@ -242,15 +239,45 @@ function ccAuto() {
       S.cc.push({ id: c, codigo: c, nombre: "Sede " + s.nombre, activo: true });
       s.cc = c;
     });
-  save();
-  toast("Centros de costo creados y asignados");
+  save("Centros de costo creados y asignados");
   R();
 }
+
+if (window.__ERP_CONFIG__?.supabaseUrl === "https://yiredilknlwbzwvwlqyx.supabase.co") {
+  Object.defineProperty(window, "__ERP_QA_PERSONAL__", {
+    configurable: true,
+    value: Object.freeze({
+      probarHorasFuturasQA() {
+        if (typeof U === "undefined" || U?.rol !== "ADM") {
+          throw new Error("La prueba de horas semanales requiere una sesión administradora QA.");
+        }
+        const p = S.personal.find((x) => Number(x.activo) === 1 && Number(x.precio) > 0);
+        const h = S.hor.find((x) => hrs(x) > 0);
+        if (!p || !h) throw new Error("No hay personal con tarifa y horario válido para la prueba QA.");
+        const hoy = today();
+        const [y, m, d] = hoy.split("-").map(Number);
+        const fecha = new Date(Date.UTC(y, m - 1, d + 1)).toISOString().slice(0, 10);
+        const original = S.asis;
+        const antes = hsem(p);
+        try {
+          S.asis = [...original, { t: "P", ref: p.id, ok: true, f: fecha, h: h.id }];
+          const despues = hsem(p);
+          return { hoy, fecha, diferencia: despues - antes };
+        } finally {
+          S.asis = original;
+        }
+      },
+    }),
+  });
+}
+
 const hsem = (p) => {
-  const d = new Date();
-  d.setDate(d.getDate() - ((d.getDay() + 6) % 7));
+  const hoy = today();
+  const [y, m, day] = hoy.split("-").map(Number);
+  const d = new Date(Date.UTC(y, m - 1, day));
+  d.setUTCDate(d.getUTCDate() - ((d.getUTCDay() + 6) % 7));
   const w = d.toISOString().slice(0, 10);
   return S.asis
-    .filter((x) => x.t === "P" && x.ref === p.id && x.ok && x.f >= w)
+    .filter((x) => x.t === "P" && x.ref === p.id && x.ok && x.f >= w && x.f <= hoy)
     .reduce((t, x) => t + hrs(S.hor.find((h) => h.id === x.h) || { ini: "0:00", fin: "0:00" }), 0);
 };

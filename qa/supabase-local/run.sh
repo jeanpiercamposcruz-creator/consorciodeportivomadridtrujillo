@@ -1,0 +1,125 @@
+#!/usr/bin/env bash
+set -euo pipefail
+root=$(cd "$(dirname "$0")/../.." && pwd)
+stack=$(mktemp -d)
+project="erp-integracion-local-${stack##*.}"
+project=${project,,}
+log="$stack/erp.log"
+app_pid=
+started=false
+cleanup() {
+  if [[ -n "$app_pid" ]]; then kill "$app_pid" 2>/dev/null || true; fi
+  if [[ "$started" == true ]]; then
+    supabase --workdir "$stack" stop --project-id "$project" --no-backup >/dev/null || true
+  fi
+  rm -rf -- "$stack"
+}
+trap cleanup EXIT
+
+docker info --format '{{.ServerVersion}}'
+mkdir -p "$stack/supabase/migrations"
+sed "s/^project_id = .*/project_id = \"$project\"/" "$root/qa/supabase-local/config.toml" > "$stack/supabase/config.toml"
+cp "$root/qa/supabase-local/baseline.sql" "$stack/supabase/migrations/20261125000000_local_baseline.sql"
+cp "$root"/supabase/migrations/*.sql "$stack/supabase/migrations/"
+cp "$root/qa/supabase-local/caja-legacy.sql" "$stack/supabase/migrations/20261206175959_fixture_caja_legacy.sql"
+cp "$root/qa/supabase-local/seed.sql" "$stack/supabase/seed.sql"
+
+# Docker Hub es accesible tanto en los runners como en el entorno Cloud.
+export SUPABASE_INTERNAL_IMAGE_REGISTRY=docker.io
+started=true
+supabase --workdir "$stack" start -x studio,mailpit,imgproxy,postgres-meta,edge-runtime,logflare,vector,supavisor,realtime > "$stack/start.log" 2>&1 || {
+  tail -100 "$stack/start.log"
+  exit 1
+}
+supabase --workdir "$stack" status -o json > "$stack/status.json"
+export ERP_URL=http://127.0.0.1:3102
+export NEXT_PUBLIC_SUPABASE_URL=http://127.0.0.1:54321
+export NEXT_PUBLIC_SUPABASE_ANON_KEY
+NEXT_PUBLIC_SUPABASE_ANON_KEY=$(node -p 'require(process.argv[1]).ANON_KEY' "$stack/status.json")
+export ERP_USER=adm@integracion.invalid
+export ERP_SECOND_ADM=adm2@integracion.invalid
+export ERP_PASSWORD
+ERP_PASSWORD=$(node -p 'require("node:crypto").randomBytes(24).toString("hex")')
+user_ids=$(node --input-type=module - "$stack/status.json" <<'NODE'
+import { readFileSync } from 'node:fs';
+const status = JSON.parse(readFileSync(process.argv[2], 'utf8'));
+const expected = process.env.NEXT_PUBLIC_SUPABASE_URL;
+if (new URL(status.API_URL).port !== '54321' || !['localhost', '127.0.0.1'].includes(new URL(status.API_URL).hostname)) {
+  throw new Error('Supabase CLI no presentó una API de loopback en el puerto esperado.');
+}
+const cuentas = [[process.env.ERP_USER, 'ADM'], [process.env.ERP_SECOND_ADM, 'ADM'], ['rec@integracion.invalid', 'REC'], ['ent@integracion.invalid', 'ENT']];
+const users = await Promise.all(cuentas.map(async ([email, rol]) => {
+  const response = await fetch(expected + '/auth/v1/admin/users', {
+    method: 'POST',
+    headers: { apikey: status.SERVICE_ROLE_KEY, Authorization: 'Bearer ' + status.SERVICE_ROLE_KEY, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ email, password: process.env.ERP_PASSWORD, email_confirm: true, user_metadata: { rol } }),
+  });
+  if (!response.ok) throw new Error('Alta de cuenta sintética: HTTP ' + response.status);
+  const { id } = await response.json();
+  if (!/^[0-9a-f-]{36}$/.test(id)) throw new Error('Identificador de cuenta sintética inválido.');
+  return id;
+}));
+console.log(users.join('\n'));
+NODE
+)
+mapfile -t user_ids <<< "$user_ids"
+docker exec -i "supabase_db_$project" psql -U postgres -d postgres -v ON_ERROR_STOP=1 \
+  -v adm="${user_ids[0]}" -v adm2="${user_ids[1]}" <<'SQL'
+INSERT INTO public.perfiles (user_id, rol) VALUES (:'adm'::uuid, 'ADM'), (:'adm2'::uuid, 'ADM');
+SELECT count(*) AS migraciones_aplicadas FROM supabase_migrations.schema_migrations;
+SQL
+
+if [[ "${ERP_ONLY_AUTH:-false}" == true ]]; then
+  cd "$root"
+  npx playwright test --config playwright.local.config.ts qa/supabase-local/autorizacion-asistencias.spec.ts
+  exit
+fi
+
+docker exec "supabase_db_$project" createdb -U postgres erp_reversiones_test
+npm install --prefix "$stack/sql-deps" --no-package-lock --ignore-scripts pg@8.16.3
+echo "SQL regresión: reversiones-matricula"
+NODE_PATH="$stack/sql-deps/node_modules" \
+  ERP_SQL_TEST_URL=postgresql://postgres:postgres@127.0.0.1:54322/erp_reversiones_test \
+  node "$root/tests/sql/reversiones-matricula.mjs"
+docker exec "supabase_db_$project" psql -U postgres -d erp_reversiones_test -v ON_ERROR_STOP=1 \
+  -c 'DROP SCHEMA public CASCADE; CREATE SCHEMA public;'
+echo "SQL regresión: asistencias-integridad"
+NODE_PATH="$stack/sql-deps/node_modules" \
+  ERP_SQL_TEST_URL=postgresql://postgres:postgres@127.0.0.1:54322/erp_reversiones_test \
+  node "$root/tests/sql/asistencias-integridad.mjs"
+docker exec "supabase_db_$project" createdb -U postgres indumentaria_integridad_test
+echo "SQL regresión: indumentaria-integridad"
+NODE_PATH="$stack/sql-deps/node_modules" \
+  ERP_SQL_TEST_URL=postgresql://postgres:postgres@127.0.0.1:54322/indumentaria_integridad_test \
+  node "$root/tests/sql/indumentaria-integridad.mjs"
+docker exec "supabase_db_$project" createdb -U postgres indumentaria_ronda3a_test
+echo "SQL regresión: indumentaria-ronda3a"
+timeout --signal=TERM --kill-after=5s 120s env \
+  NODE_PATH="$stack/sql-deps/node_modules" \
+  ERP_SQL_TEST_URL=postgresql://postgres:postgres@127.0.0.1:54322/indumentaria_ronda3a_test \
+  node "$root/tests/sql/indumentaria-ronda3a.mjs"
+echo "SQL regresión: sedes-alquileres"
+ERP_SQL_TEST_URL=postgresql://postgres:postgres@127.0.0.1:54322/postgres \
+  NODE_PATH="$stack/sql-deps/node_modules" node "$root/tests/sql/sedes-alquileres.mjs"
+echo "SQL reproducción: sedes-ronda2"
+ERP_SQL_TEST_URL=postgresql://postgres:postgres@127.0.0.1:54322/postgres \
+  NODE_PATH="$stack/sql-deps/node_modules" node "$root/tests/sql/sedes-ronda2-reproduccion.mjs"
+echo "SQL regresión: horarios-categorias"
+ERP_SQL_TEST_URL=postgresql://postgres:postgres@127.0.0.1:54322/postgres \
+  NODE_PATH="$stack/sql-deps/node_modules" node "$root/tests/sql/horarios-categorias.mjs"
+echo "SQL concurrencia: horarios-ronda3a"
+ERP_SQL_TEST_URL=postgresql://postgres:postgres@127.0.0.1:54322/postgres \
+  NODE_PATH="$stack/sql-deps/node_modules" node "$root/tests/sql/horarios-ronda3a.mjs"
+
+cd "$root"
+echo "Build Next.js"
+npm run build
+node_modules/.bin/next start --hostname 127.0.0.1 --port 3102 > "$log" 2>&1 &
+app_pid=$!
+for intento in {1..40}; do
+  if curl -fsS "$ERP_URL" -o /dev/null; then break; fi
+  sleep 1
+done
+curl -fsS "$ERP_URL" -o /dev/null || { cat "$log"; exit 1; }
+echo "Playwright: regresión completa"
+npx playwright test --config playwright.local.config.ts

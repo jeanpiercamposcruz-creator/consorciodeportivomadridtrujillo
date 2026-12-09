@@ -72,8 +72,12 @@ const FN = {
   ed: (i) => ed(i),
   carnet: (i) => carnet(i),
   mkA: (t, r, k) => mkA(t, r, k === "1"),
-  mkP: (r, k, z, b) => (k === "1" ? campoPay(r, b) : mkP(r, false)),
-  addCaja: (i, j, k, b) => cajaPay(i, b),
+  mkP: (r, k, z, b) => (k === "1" ? campoPay(r, b) : campoDebe(r, b)),
+  addCaja: (i, j, k, b) => cajaPay(i, j, b, k),
+  seleccionarReversionCaja: (id) => {
+    cajaOriginalId = id || "";
+    R();
+  },
 };
 /* Acciones que antes eran onclick="..." embebidos en el HTML */
 Object.assign(FN, {
@@ -155,8 +159,15 @@ const ON_CHANGE = {
   upHor: () => upHor(),
   restaurar: (el) => restaurar(el),
   setFee: (el) => {
-    S.fee = +el.value || 0;
+    const fee = monto(el.value);
+    if (fee === null) {
+      toast("El pago de campo debe ser un importe válido no negativo, con máximo dos decimales.");
+      el.value = String(S.fee ?? 5);
+      return;
+    }
+    S.fee = fee;
     save();
+    R(); // Refleja inmediatamente el nuevo estado de "Pagó" / "Sin costo".
   },
   preM: (el) => {
     PF.m = el.value;
@@ -190,8 +201,19 @@ const ON_CHANGE = {
     rc(1);
   },
   asCs: (el) => {
+    cajaOriginalId = "";
     AS.cs = el.value;
     R();
+  },
+  cajaPeriodo: (el) => {
+    AS.cajaMes = el.value;
+    R();
+  },
+  cajaTipo: (el) => {
+    const select = $("#c_c");
+    if (!select) return;
+    const conceptos = conceptosCaja(el.value);
+    select.innerHTML = o(conceptos.map((x) => [x, x]), "", "Selecciona un concepto");
   },
   setA: (el, i) => setA(i, el.value),
   dfSet: (el, i) => {
