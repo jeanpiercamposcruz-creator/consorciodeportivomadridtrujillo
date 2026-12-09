@@ -13,6 +13,7 @@ const preAlu = (p) => ({
     pag: 0,
     sede: p.sede_id,
     dep: p.deporte_id,
+    hor: p.horario_id || "",
     nom: p.nombres,
     ape: p.apellidos,
     dni: p.dni || "",
@@ -55,14 +56,19 @@ const contarPre = programarSondeo(async () => {
   if (e) e.textContent = PRN ? " (" + PRN + ")" : "";
 }, 30000);
 async function cargarPre() {
+  const sesion = U;
+  if (sesion?.rol !== "ADM") return;
   try {
     const r = await sb("/rest/v1/preregistros?select=*&order=fecha_hora.asc,id.asc&limit=1000");
-    PR = r.ok ? await r.json() : [];
-  } catch (e) {
-    PR = [];
+    if (!r.ok) throw new Error(await r.text());
+    const filas = await r.json();
+    if (U !== sesion) return;
+    PR = filas;
+    PRN = PR.length;
+    if (V === "pre") R();
+  } catch {
+    if (U === sesion) toast("No se pudo consultar solicitudes. Se conserva el listado anterior; pulsa Actualizar.");
   }
-  PRN = PR.length;
-  if (V === "pre") R();
 }
 const preL = () => {
   const q = PF.q.toLowerCase().trim();
@@ -87,11 +93,12 @@ const preT = () =>
       "Apoderado",
       "Celular",
       "Archivos",
+      "Estado",
       "",
     ],
     preL().map(
       (p, i) =>
-        `<tr><td>${i + 1}</td><td>${esc(new Date(p.fecha_hora).toLocaleString("es-PE", { dateStyle: "short", timeStyle: "short" }))}</td><td><span class="b ${p.modalidad === "Presencial" ? "ok" : "no"}">${esc(p.modalidad)}</span></td><td>${esc(p.nombres + " " + p.apellidos)}</td><td>${esc(p.dni || "")}</td><td>${esc(dn(p.deporte_id))} / ${esc(sn(p.sede_id))}</td><td>${esc(p.apoderado || "")}</td><td>${esc(p.celular_apoderado || "")}</td><td><span class="b ${preN(p) === 4 ? "ok" : "no"}">${preN(p)}/4</span></td><td><button class=s data-f="preOk" data-i="${esc(p.id)}">Aceptar</button> <button class="s r act" data-f="preDel" data-i="${esc(p.id)}" title="Eliminar" aria-label="Eliminar">${iac("trash")}</button></td></tr>`,
+        `<tr><td>${i + 1}</td><td>${esc(new Date(p.fecha_hora).toLocaleString("es-PE", { dateStyle: "short", timeStyle: "short" }))}</td><td><span class="b ${p.modalidad === "Presencial" ? "ok" : "no"}">${esc(p.modalidad)}</span></td><td>${esc(p.nombres + " " + p.apellidos)}</td><td>${esc(p.dni || "")}</td><td>${esc(dn(p.deporte_id))} / ${esc(sn(p.sede_id))}</td><td>${esc(p.apoderado || "")}</td><td>${esc(p.celular_apoderado || "")}</td><td><span class="b ${preN(p) === 4 ? "ok" : "no"}">${preN(p)}/4</span></td><td>${esc(p.estado || "Pendiente")}</td><td><button class=s data-f="preOk" data-i="${esc(p.id)}" ${p.estado === "Rechazada" ? "disabled" : ""}>${p.estado === "Aprobada" ? "Abrir matrícula" : "Aceptar"}</button> <button class="s r act" data-f="preDel" data-i="${esc(p.id)}" ${p.estado && p.estado !== "Pendiente" ? "disabled" : ""} title="Rechazar" aria-label="Rechazar">${iac("trash")}</button></td></tr>`,
     ),
   );
 const preF = () => {
@@ -99,7 +106,7 @@ const preF = () => {
 };
 const vwPre = () =>
   PR === null
-    ? "<div class=card><p class=mu>Cargando...</p></div>"
+    ? "<div class=card><p class=mu>Cargando solicitudes. Si la consulta falla, puedes reintentar.</p><button class=g data-f=cargarPre>Actualizar</button></div>"
     : `<div class=card><div class=fg>${fl("Buscar", `<input placeholder="Nombre, DNI o apoderado" value="${esc(PF.q)}" data-in=preQ>`)}${fl(
         "Modalidad",
         "<select data-ch=preM>" +
@@ -112,28 +119,63 @@ const vwPre = () =>
             "Todas",
           ) +
           "</select>",
-      )}</div><div class=row><button class=g data-f=cargarPre>Actualizar</button><button class=g data-f=qrPadres>QR para padres</button></div></div><div class=card><div id=pt>${preT()}</div><p class=mu>Orden de llegada: primero quien llenó el formulario antes. Eliminar solo quita la solicitud, no afecta a los alumnos oficiales.</p></div>`;
-function preBorrarArch(p) {
-  const l = [p.doc_dni_frente, p.doc_seguro, p.doc_ficha].filter((x) => PRE_OK.test(x || ""));
-  if (l.length)
-    sb("/storage/v1/object/documentos", {
-      method: "DELETE",
-      body: JSON.stringify({ prefixes: l }),
-    }).then((r) => r.text().catch(() => "")).catch(() => {});
-}
+      )}</div><div class=row><button class=g data-f=cargarPre>Actualizar</button><button class=g data-f=qrPadres>QR para padres</button></div></div><div class=card><div id=pt>${preT()}</div><p class=mu>Orden de llegada: primero quien llenó el formulario antes. Aceptar convierte a matrícula. Rechazar conserva la solicitud y sus documentos mientras se define la política de conservación.</p></div>`;
 async function preDel(id) {
-  if (!confirm("¿Eliminar este pre-registro y sus archivos?")) return;
-  const q = (PR || []).find((x) => x.id === id),
-    r = await sb("/rest/v1/preregistros?id=eq." + encodeURIComponent(id), { method: "DELETE" });
-  if (!r.ok) {
-    await r.text().catch(() => "");
-    return toast("No se pudo eliminar");
-  }
-  await r.text().catch(() => "");
-  if (q) preBorrarArch(q);
-  PR = PR.filter((x) => x.id !== id);
-  PRN = PR.length;
+  if (U?.rol !== "ADM" || !confirm("¿Rechazar esta solicitud? Se conservarán sus datos y documentos.")) return;
+  try {
+    const r = await sb("/rest/v1/rpc/preregistro_rechazar", {
+      method: "POST", body: JSON.stringify({ p_id: id }),
+    });
+    if (!r.ok) throw new Error(await r.text());
+    await r.text();
+    await cargarPre();
+    toast("Solicitud rechazada; documentos conservados");
+  } catch { toast("No se confirmó el rechazo. Actualiza y reintenta."); }
+}
+async function preregistroRecuperar() {
+  const r = await sb("/rest/v1/preregistros?id=eq." + encodeURIComponent(PREID) + "&select=estado,alumno_id");
+  if (!r.ok) throw new Error(await r.text());
+  const p = (await r.json())[0];
+  if (!p) throw new Error("Solicitud no disponible");
+  if (p.estado === "Rechazada") { toast("La solicitud fue rechazada"); return true; }
+  if (p.estado !== "Aprobada") return false;
+  await pull();
+  ED = p.alumno_id;
+  PREID = PRE = null;
+  DWK = null;
+  SAVE_OK = true;
   R();
+  toast("Matrícula guardada");
+  return true;
+}
+let PRE_GUARDANDO = false;
+async function preregistroConvertir(id) {
+  const pid = PREID;
+  SAVE_OK = false;
+  const payload = TB.filter(t => ["alumnos", "cronograma_cuotas", "caja_movimientos"].includes(t.n)).map(t => ({
+    name: t.n, update: [], delete: [],
+    insert: t.rows().filter(r => t.n === "alumnos" ? r.id === id : t.n === "cronograma_cuotas" ? r.alumno_id === id : r.detalle === id),
+  }));
+  try {
+    const r = await sb("/rest/v1/rpc/preregistro_convertir", {
+      method: "POST", body: JSON.stringify({ p_id: pid, p_payload: payload }),
+    });
+    if (!r.ok) throw new Error(await r.text());
+    const confirmado = await r.json();
+    SAVE_OK = true;
+    await pull();
+    PREID = PRE = null;
+    ED = confirmado;
+    DWK = null;
+    await cargarPre();
+    V = "mat";
+    R();
+    toast("Matrícula guardada");
+  } catch {
+    // El servidor puede haber confirmado. Nunca borrar ni enviar el lote general.
+    await pull().catch(() => {});
+    toast("Conversión sin confirmar. Actualiza solicitudes y reintenta; se recuperará la misma matrícula.");
+  }
 }
 /* ==================================================================
    7. KITS: NÚMEROS DE CAMISETA DISPONIBLES

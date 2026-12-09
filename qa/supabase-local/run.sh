@@ -1,13 +1,22 @@
 #!/usr/bin/env bash
 set -euo pipefail
+[[ "${CI:-}" == true && "${GITHUB_ACTIONS:-}" == true ]] || { echo "Solo GitHub Actions con Supabase efímero" >&2; exit 1; }
 root=$(cd "$(dirname "$0")/../.." && pwd)
 stack=$(mktemp -d)
 project="erp-integracion-local-${stack##*.}"
 project=${project,,}
 log="$stack/erp.log"
 app_pid=
+functions_pid=
 started=false
 cleanup() {
+  local resultado=$?
+  if [[ "$resultado" -ne 0 && "$started" == true ]]; then
+    docker inspect --format 'Postgres OOMKilled={{.State.OOMKilled}} Estado={{.State.Status}}' "supabase_db_$project" 2>/dev/null || true
+    docker logs --tail 25 "supabase_db_$project" 2>&1 || true
+  fi
+  if [[ "$resultado" -ne 0 && -f "$stack/functions.log" ]]; then tail -80 "$stack/functions.log"; fi
+  if [[ -n "$functions_pid" ]]; then kill "$functions_pid" 2>/dev/null || true; fi
   if [[ -n "$app_pid" ]]; then kill "$app_pid" 2>/dev/null || true; fi
   if [[ "$started" == true ]]; then
     supabase --workdir "$stack" stop --project-id "$project" --no-backup >/dev/null || true
@@ -22,6 +31,7 @@ sed "s/^project_id = .*/project_id = \"$project\"/" "$root/qa/supabase-local/con
 cp "$root/qa/supabase-local/baseline.sql" "$stack/supabase/migrations/20261125000000_local_baseline.sql"
 cp "$root"/supabase/migrations/*.sql "$stack/supabase/migrations/"
 cp "$root/qa/supabase-local/caja-legacy.sql" "$stack/supabase/migrations/20261206175959_fixture_caja_legacy.sql"
+cp -r "$root/supabase/functions" "$stack/supabase/functions"
 cp "$root/qa/supabase-local/seed.sql" "$stack/supabase/seed.sql"
 
 # Docker Hub es accesible tanto en los runners como en el entorno Cloud.
@@ -31,7 +41,10 @@ supabase --workdir "$stack" start -x studio,mailpit,imgproxy,postgres-meta,edge-
   tail -100 "$stack/start.log"
   exit 1
 }
+supabase --workdir "$stack" functions serve > "$stack/functions.log" 2>&1 &
+functions_pid=$!
 supabase --workdir "$stack" status -o json > "$stack/status.json"
+export ERP_LOCAL_STATUS="$stack/status.json"
 export ERP_URL=http://127.0.0.1:3102
 export NEXT_PUBLIC_SUPABASE_URL=http://127.0.0.1:54321
 export NEXT_PUBLIC_SUPABASE_ANON_KEY
@@ -82,6 +95,7 @@ fi
 
 docker exec "supabase_db_$project" createdb -U postgres erp_reversiones_test
 npm install --prefix "$stack/sql-deps" --no-package-lock --ignore-scripts pg@8.16.3
+export NODE_PATH="$stack/sql-deps/node_modules"
 echo "SQL regresión: reversiones-matricula"
 NODE_PATH="$stack/sql-deps/node_modules" \
   ERP_SQL_TEST_URL=postgresql://postgres:postgres@127.0.0.1:54322/erp_reversiones_test \
@@ -133,6 +147,17 @@ echo "SQL integridad histórica: personal"
 ERP_SQL_TEST_URL=postgresql://postgres:postgres@127.0.0.1:54322/postgres \
   NODE_PATH="$stack/sql-deps/node_modules" node "$root/tests/sql/personal-historico.mjs"
 
+echo "SQL preregistro público"
+ERP_SQL_TEST_URL=postgresql://postgres:postgres@127.0.0.1:54322/postgres \
+  NODE_PATH="$stack/sql-deps/node_modules" node "$root/tests/sql/preregistro-publico.mjs"
+
+echo "SQL gestión ADM/concurrencia/idempotencia: preregistro"
+ERP_SQL_TEST_URL=postgresql://postgres:postgres@127.0.0.1:54322/postgres \
+  NODE_PATH="$stack/sql-deps/node_modules" node "$root/tests/sql/preregistro-gestion.mjs"
+
+echo "HTTP Edge/Storage: preregistro público real"
+ERP_LOCAL_STATUS="$stack/status.json" NODE_PATH="$stack/sql-deps/node_modules" node "$root/qa/supabase-local/preregistro-http.mjs"
+
 echo "Fixture integral de cierre del Dashboard"
 ERP_SQL_TEST_URL=postgresql://postgres:postgres@127.0.0.1:54322/postgres \
   NODE_PATH="$stack/sql-deps/node_modules" node "$root/qa/supabase-local/dashboard-cierre-fixture.mjs"
@@ -149,3 +174,15 @@ done
 curl -fsS "$ERP_URL" -o /dev/null || { cat "$log"; exit 1; }
 echo "Playwright: regresión completa"
 npx playwright test --config playwright.local.config.ts
+
+echo "Verificación final de residuos de pre-registro"
+docker exec -i "supabase_db_$project" psql -U postgres -d postgres -v ON_ERROR_STOP=1 <<'SQL'
+DO $$ BEGIN
+ IF EXISTS(SELECT 1 FROM public.preregistros)
+ OR EXISTS(SELECT 1 FROM storage.objects WHERE bucket_id='documentos' AND name LIKE 'preregistro/%')
+ OR EXISTS(SELECT 1 FROM private.documentos_confirmados WHERE ruta LIKE 'preregistro/%')
+ OR EXISTS(SELECT 1 FROM public.alumnos WHERE id LIKE 'QA-PRE-R2-%' OR dni IN ('81820001','81820002','81820003'))
+ THEN RAISE EXCEPTION 'Residuos de pre-registro'; END IF;
+ RAISE NOTICE 'PREREGISTRO_FINAL_RESIDUOS 0';
+END $$;
+SQL
