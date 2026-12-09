@@ -1153,7 +1153,9 @@ function saldoReversibleCaja(x, reversiones) {
 function cajaParaUtilidad() {
   const excluidos = new Set(S.caja.filter((x) => x.t === "E" && gastoCalculadoCaja(x.c))
     .map((x) => origenReversionManual + x._id));
-  return S.caja.filter((x) => !excluidos.has(x.k));
+  // La recuperación de un pago de planilla tampoco es ingreso operativo:
+  // su egreso se excluyó al reconocer el devengo.
+  return S.caja.filter((x) => !excluidos.has(x.k) && !x.k?.startsWith("planilla-reversion:"));
 }
 
 VW.caja = () => {
@@ -1292,10 +1294,21 @@ async function persistirCajaManual(operacion, clave, prefijo, reintento, boton) 
   }
 }
 let GR = "anio";
+let GS = "*";
+let gerPreferenciasCargadas = "";
+function clavePreferenciasGerencial() {
+  const backend = window.__ERP_CONFIG__?.supabaseUrl || "sin-backend";
+  const usuario = typeof UID === "string" && UID ? UID : U?.id || "anonimo";
+  return `cdmt:dashboard-gerencial:v1:${backend}:${usuario}`;
+}
+function guardarPreferenciasGerencial() {
+  try { localStorage.setItem(clavePreferenciasGerencial(), JSON.stringify({ GM, GS, GR })); } catch {}
+}
 const MFULL = ["Enero", "Febrero", "Marzo", "Abril", "Mayo", "Junio", "Julio", "Agosto", "Septiembre", "Octubre", "Noviembre", "Diciembre"];
 const WARN = '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3 2 20h20z"/><path d="M12 10v4M12 17.5v.01"/></svg>';
 
-if (window.__ERP_CONFIG__?.supabaseUrl === "https://yiredilknlwbzwvwlqyx.supabase.co") {
+const supabaseDashboardUrl = window.__ERP_CONFIG__?.supabaseUrl || "";
+if (supabaseDashboardUrl === "https://yiredilknlwbzwvwlqyx.supabase.co" || supabaseDashboardUrl === "http://127.0.0.1:54321") {
   Object.defineProperty(window, "__ERP_QA_GERENCIAL__", {
     configurable: true,
     value: Object.freeze({
@@ -1321,27 +1334,46 @@ if (window.__ERP_CONFIG__?.supabaseUrl === "https://yiredilknlwbzwvwlqyx.supabas
           S.asis = original;
         }
       },
+      estadoPlanillasQA(mes) {
+        if (U?.rol !== "ADM") throw new Error("Requiere ADM.");
+        const datos = PLANILLA_UTILIDAD[mes];
+        return { revision: PLANILLA_UTILIDAD_REVISION.get(mes) || 0, pendiente: PLANILLA_UTILIDAD_PENDIENTE.has(mes), error: PLANILLA_UTILIDAD_ERROR.has(mes), devengo: datos?.devengo, sedes: datos ? [...datos.devengoSedes] : [] };
+      },
+      async esperarPlanillasQA() {
+        const limite = Date.now() + 15000;
+        while (PLANILLA_UTILIDAD_PENDIENTE.size && Date.now() < limite) {
+          await new Promise((resolver) => setTimeout(resolver, 25));
+        }
+        if (PLANILLA_UTILIDAD_PENDIENTE.size) throw new Error("El Dashboard no terminó de consultar las planillas.");
+      },
     }),
   });
 }
 
 function gerRow(s, ym) {
+  const sumaCentimos = (valores) => valores.reduce((t, n) => t + Math.round((Number(n) || 0) * 100), 0) / 100;
   const mc = cajaParaUtilidad().filter((x) => x.sede === s.id && x.f?.startsWith(ym)),
-    ing = mc.filter((x) => x.t === "I").reduce((t, x) => t + x.m, 0),
+    ing = sumaCentimos(mc.filter((x) => x.t === "I").map((x) => x.m)),
     // Alquiler y planilla se calculan por separado abajo; no deben repetirse en "otros egresos".
     eg = mc
       .filter((x) => x.t === "E" && !gastoCalculadoCaja(x.c))
-      .reduce((t, x) => t + x.m, 0),
-    kc = S.kits.filter((k) => k.est !== "Anulada" && k.sede === s.id && k.f.startsWith(ym)).reduce((t, k) => t + k.c, 0),
-    pl = S.asis
-      .filter((x) => x.t === "P" && x.ok && x.f.startsWith(ym) && x.f <= today())
+      .reduce((t, x) => t + Math.round((Number(x.m) || 0) * 100), 0) / 100,
+    kc = sumaCentimos(S.kits.filter((k) => k.est !== "Anulada" && k.sede === s.id && k.f.startsWith(ym)).map((k) => k.c)),
+    datosPlanilla = U?.rol === "ADM" ? PLANILLA_UTILIDAD[ym] : null,
+    plEstimado = U?.rol === "ADM" ? S.asis
+      .filter((x) => x.t === "P" && x.ok && x.f.startsWith(ym) && x.f <= today()
+        && !datosPlanilla?.asistenciasFormalizadas.has(x._id))
       .reduce((t, x) => {
         const h = S.hor.find((h) => h.id === x.h);
         const p = S.personal.find((p) => p.id === x.ref);
-        return h && p && h.sede === s.id ? t + hrs(h) * p.precio : t;
-      }, 0);
-  const al = costoSedeEnMes(s, ym);
-  return { s, ing, eg, kc, pl, al, u: ing - eg - kc - pl - al };
+        return t + (h && p && h.sede === s.id ? Math.round(hrs(h) * p.precio * 100) : 0);
+      }, 0) / 100 : 0,
+    pl = datosPlanilla
+      ? (datosPlanilla.devengoSedes.get(s.id) || 0) + plEstimado
+      : plEstimado;
+  const al = Math.round(costoSedeEnMes(s, ym) * 100) / 100;
+  const egCentimos = Math.round(eg * 100), plCentimos = Math.round(pl * 100), alCentimos = Math.round(al * 100);
+  return { s, ing, eg: egCentimos / 100, kc, pl: plCentimos / 100, al, u: (Math.round(ing * 100) - egCentimos - Math.round(kc * 100) - plCentimos - alCentimos) / 100 };
 }
 const gerIni = () =>
   ([
@@ -1351,7 +1383,9 @@ const gerIni = () =>
     ...S.kits.map((k) => k.f),
   ].filter(Boolean).sort()[0] || today()).slice(0, 7);
 const gerU = (s, ym, ini) => (ym < ini ? 0 : gerRow(s, ym).u);
-const gerNet = (ym, ini) => S.sedes.reduce((t, s) => t + gerU(s, ym, ini), 0);
+const gerNet = (ym, ini, sedeId = GS) => sedeId === "*"
+  ? S.sedes.reduce((t, s) => t + Math.round(gerU(s, ym, ini) * 100), 0) / 100
+  : gerU(S.sedes.find((s) => s.id === sedeId) || { id: "" }, ym, ini);
 const lastMonths = (ym, n) => {
   let [y, m] = ym.split("-").map(Number);
   const r = [];
@@ -1416,6 +1450,33 @@ function svgLine(ms, vals) {
     .join("")}</svg>`;
 }
 VW.ger = () => {
+  const clavePreferencias = clavePreferenciasGerencial();
+  if (gerPreferenciasCargadas !== clavePreferencias) {
+    gerPreferenciasCargadas = clavePreferencias;
+    // Los valores en memoria pertenecen a la sesión anterior. Una cuenta sin
+    // preferencias debe iniciar con los valores predeterminados, no heredarlos.
+    GM = today().slice(0, 7);
+    GS = "*";
+    GR = "anio";
+    try {
+      const preferencias = JSON.parse(localStorage.getItem(clavePreferencias) || "null");
+      if (preferencias && /^\d{4}-(0[1-9]|1[0-2])$/.test(preferencias.GM)) GM = preferencias.GM;
+      if (typeof preferencias?.GS === "string") GS = preferencias.GS;
+      if (["anio", "12m"].includes(preferencias?.GR)) GR = preferencias.GR;
+    } catch {}
+  }
+  const mesesVista = [...new Set([GM, ...mesesRango(), ...lastMonths(GM, 6)])];
+  if (U?.rol === "ADM") {
+    cargarPlanillasUtilidad(mesesVista);
+    const pendientes = mesesVista.filter((m) => PLANILLA_UTILIDAD_PENDIENTE.has(m));
+    const fallidos = mesesVista.filter((m) => PLANILLA_UTILIDAD_ERROR.has(m));
+    if (pendientes.length || fallidos.length) {
+      const detalle = fallidos.length
+        ? `No se pudo consultar el devengo de ${fallidos.join(", ")}. Las cifras definitivas y exportaciones están bloqueadas.`
+        : "Consultando devengos de planilla; las cifras y exportaciones estarán disponibles al completar la consulta.";
+      return `<div class=card role=status aria-live=polite><h3>Balance de utilidad por sede</h3><p class=${fallidos.length ? "bad" : "mu"}>${esc(detalle)}</p>${fallidos.length ? '<button class=g data-f=gerReintentar>Reintentar consulta financiera</button>' : ""}</div>`;
+    }
+  }
   const mm = GM.slice(5, 7),
     yy = GM.slice(0, 4),
     hoyYm = today().slice(0, 7),
@@ -1431,18 +1492,21 @@ VW.ger = () => {
         ...S.kits.map((k) => +(k.f || "").slice(0, 4)).filter(Boolean),
       ]),
     ].sort(),
-    rows = S.sedes.map((s) => ({ ...gerRow(s, GM), tr: lastMonths(GM, 6).map((m) => gerU(s, m, ini)) })),
+    sedesFiltradas = GS === "*" ? S.sedes : S.sedes.filter((s) => s.id === GS),
+    rows = sedesFiltradas.map((s) => ({ ...gerRow(s, GM), tr: lastMonths(GM, 6).map((m) => gerU(s, m, ini)) })),
     mx = Math.max(1, ...rows.map((r) => Math.abs(r.u))),
-    tot = rows.reduce((t, r) => t + r.u, 0),
+    tot = rows.reduce((t, r) => t + Math.round(r.u * 100), 0) / 100,
     ms = mesesRango(),
-    nets = ms.map((m) => gerNet(m, ini)),
-    mats = ms.map((m) => S.alu.filter((a) => (a.fecha || "").startsWith(m)).length),
+    nets = ms.map((m) => gerNet(m, ini, GS)),
+    mats = ms.map((m) => S.alu.filter((a) => (a.fecha || "").startsWith(m) && (GS === "*" || a.sede === GS)).length),
+    gerExportUrl = urlTsv("ger"),
+    gerExportName = `dashboard-gerencial-${GM}-${GS === "*" ? "global" : GS}.tsv`,
     aviso = `Datos de ${MFULL[+mm - 1].toLowerCase()} parciales: fin de mes en progreso`;
-  return `<div class=card><div class="row u-m-0">${fl("Mes a analizar", `<select data-ch=setGMm>${o(MFULL.map((n, i) => [String(i + 1).padStart(2, "0"), n]), mm)}</select>`)}${fl("Año", `<select data-ch=setGMy>${o(yrs.map((n) => [String(n), String(n)]), yy)}</select>`)}<p class=mu>Utilidad neta = Ingresos − Alquileres − Planilla − Costo de kits − Otros egresos</p></div></div><div class=card><h3>Balance de utilidad por sede</h3>${tbl(
+  return `<div class=card><div class="row u-m-0">${fl("Mes a analizar", `<select data-ch=setGMm>${o(MFULL.map((n, i) => [String(i + 1).padStart(2, "0"), n]), mm)}</select>`)}${fl("Año", `<select data-ch=setGMy>${o(yrs.map((n) => [String(n), String(n)]), yy)}</select>`)}${fl("Sede", `<select data-ch=setGers>${o([["*", "Todas las sedes"], ...S.sedes.map((s) => [s.id, s.nombre])], GS)}</select>`)}<p class=mu>Utilidad neta = Ingresos − Alquileres − Planilla − Costo de kits − Otros egresos</p></div></div><div class=card><h3>Balance de utilidad por sede</h3>${tbl(
     ["Sede", "Ingresos", "Alquiler", "Planilla", "Costo kits", "Otros egresos", "Utilidad neta", "Rendimiento"],
     rows.map(
       (r, ri) =>
         `<tr><td>${esc(r.s.nombre)}</td><td>${money(r.ing)}</td><td>${money(r.al)}</td><td>${money(r.pl)}</td><td>${money(r.kc)}</td><td>${money(r.eg)}</td><td><b class="${r.u < 0 ? "u-neg" : "u-pos"}">${money(r.u)}</b>${parcial ? `<span class=warn title="${aviso}" aria-label="${aviso}">${WARN}</span>` : ""}</td><td><div class=rend><div class="bar ${r.u < 0 ? "n" : ""}${NAVF ? " ga" : ""}" data-dw="${(Math.abs(r.u) / mx) * 100}" data-dx=${ri}></div>${spark(r.tr)}</div></td></tr>`,
     ),
-  )}<p><b>Utilidad neta total del mes: ${money(tot)}</b></p>${parcial ? `<p class=mu>${aviso}.</p>` : ""}</div><div class=gcharts><div class=card><div class="row ghd"><h3>Utilidad neta por mes <span class=mu>(clic en barra para ver mes)</span></h3><button class="g s" data-f=gerRango>Filtrar</button></div><p class=mu>Filtro de fecha: ${GR === "anio" ? "Año " + yy : "Últimos 12 meses"}</p>${svgBars(ms, nets, hoyYm)}</div><div class=card><h3>Matrículas registradas por mes</h3><p class=mu>Filtro de fecha: ${GR === "anio" ? "Año " + yy : "Últimos 12 meses"}</p>${svgLine(ms, mats)}</div></div>`;
+  )}<p><b>Utilidad neta total del mes: ${money(tot)}</b></p><div class=row><button class=g data-f=cp data-i=ger>Copiar para Excel</button><a class=g data-export=gerencial href="${esc(gerExportUrl)}" download="${esc(gerExportName)}">Descargar TSV</a></div>${parcial ? `<p class=mu>${aviso}.</p>` : ""}</div><div class=gcharts><div class=card><div class="row ghd"><h3>Utilidad neta por mes <span class=mu>(clic en barra para ver mes)</span></h3><button class="g s" data-f=gerRango>Filtrar</button></div><p class=mu>Filtro de fecha: ${GR === "anio" ? "Año " + yy : "Últimos 12 meses"}</p>${svgBars(ms, nets, hoyYm)}</div><div class=card><h3>Matrículas registradas por mes</h3><p class=mu>Filtro de fecha: ${GR === "anio" ? "Año " + yy : "Últimos 12 meses"}</p>${svgLine(ms, mats)}</div></div>`;
 };

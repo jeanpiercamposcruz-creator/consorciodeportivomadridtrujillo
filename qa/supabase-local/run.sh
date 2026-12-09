@@ -123,12 +123,19 @@ ERP_SQL_TEST_URL=postgresql://postgres:postgres@127.0.0.1:54322/postgres \
 echo "SQL concurrencia real de planillas: dos ADM"
 ERP_SQL_TEST_URL=postgresql://postgres:postgres@127.0.0.1:54322/postgres \
   NODE_PATH="$stack/sql-deps/node_modules" node "$root/tests/sql/personal-planillas-concurrencia.mjs"
+echo "SQL regresión: dashboard-gerencial, Auth/RLS y conciliación multisede/global"
+ERP_SQL_TEST_URL=postgresql://postgres:postgres@127.0.0.1:54322/postgres \
+  NODE_PATH="$stack/sql-deps/node_modules" node "$root/tests/sql/dashboard-gerencial.mjs"
 echo "SQL concurrencia: personal"
 ERP_SQL_TEST_URL=postgresql://postgres:postgres@127.0.0.1:54322/postgres \
   NODE_PATH="$stack/sql-deps/node_modules" node "$root/tests/sql/personal-concurrencia.mjs"
 echo "SQL integridad histórica: personal"
 ERP_SQL_TEST_URL=postgresql://postgres:postgres@127.0.0.1:54322/postgres \
   NODE_PATH="$stack/sql-deps/node_modules" node "$root/tests/sql/personal-historico.mjs"
+
+echo "Fixture integral de cierre del Dashboard"
+ERP_SQL_TEST_URL=postgresql://postgres:postgres@127.0.0.1:54322/postgres \
+  NODE_PATH="$stack/sql-deps/node_modules" node "$root/qa/supabase-local/dashboard-cierre-fixture.mjs"
 
 cd "$root"
 echo "Build Next.js"

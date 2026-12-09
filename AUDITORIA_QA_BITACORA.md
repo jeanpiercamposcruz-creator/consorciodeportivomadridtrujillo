@@ -1018,3 +1018,201 @@ Quedan pendientes de definición y aprobación por el propietario y, cuando corr
 - Intentos intermedios también quedan registrados: run `48156649573` detectó filas borrador convertidas en null por fecha contable vacía; `48157186537` detectó el fixture de asistencia sin asignación de horario; `48157718945` detectó que el test comprobaba el saldo de servicio como si fuera el saldo actual global; `48158371531` detectó el índice de estado desactualizado tras añadir fechas; `48159411734` mostró que el selector de test asumía un elemento `thead` que la tabla no usa. Se ajustaron los casos/selección y el run final aprobó las 57 pruebas y las regresiones SQL.
 - Verificación de metadatos Vercel, sin revelar valores: los proyectos `consorciodeportivomadridtrujillo` y `consorciodeportivomadridtrujillo-aolm` tienen `NEXT_PUBLIC_SUPABASE_URL` y `NEXT_PUBLIC_SUPABASE_ANON_KEY` cifradas, exclusivamente en Preview y ligadas a `auditoria/codex-personal-planillas`; no hay variables de Producción en ese filtro. La última notificación de Vercel en PR #8 (18:52 UTC) sigue reportando el límite gratuito `api-deployments-free-per-day`. Validación del Preview pendiente hasta que se libere; no se contrató servicio ni se inició otro deployment.
 - Se revisó el timeline y las revisiones de PR #8: no aparece comentario o revisión de ChatGPT; las entradas visibles posteriores son de Vercel y la nota humana previa de Ronda 4A. El PR #8 permanece abierto contra `auditoria/codex-horarios-categorias`; PR #7 sigue abierto y separado. No se fusionaron ramas, no se tocó `main`, Producción ni QA alojado, y no se inició Dashboard Gerencial. **Cierre técnico de código y pruebas completado; validación Vercel del Preview pendiente por límite.**
+
+## Ronda 1 — Dashboard Gerencial: conciliación contable
+
+- Rama `auditoria/codex-dashboard-gerencial`, creada desde `auditoria/codex-personal-planillas` en `c2ecff485971070b0023e48b48886360b5559e02`. La lectura de la bitácora se completó antes de editar código.
+- Hallazgo por inspección de las dos rutas de utilidad: el resumen del inicio consultaba `erp_dashboard_planillas`, pero Dashboard Gerencial (`gerRow`) reconstruía planillas solo desde asistencias por hora. Por ello, sueldo fijo y reparto multisede emitidos no aparecían en Planilla por sede; tampoco se consultaba la lista de asistencias ya cubiertas por emisión. `Caja` conserva los egresos por fecha efectiva y no debe volver a restar el pago de planilla contra la utilidad devengada.
+- Nueva migración `20261209010000_dashboard_gerencial_planillas_sedes.sql` (128.ª migración): `erp_dashboard_planillas` expone `devengo_sedes`, que suma líneas congeladas por sede de imputación y distribuye ajustes compensatorios en su mes contable según las líneas originales. No cambia migraciones previas ni modifica movimientos históricos.
+- Dashboard Gerencial ahora usa devengo emitido por sede, excluye asistencias formalizadas al estimar trabajo pendiente y conserva estimaciones de asistencias no cubiertas. Los ajustes quedan en la fecha contable; los servicios siguen agrupados por período de servicio. La cobertura de matrículas, cuotas, abonos/reversiones, campo, kits anulados, alquileres/vigencias y egresos de Caja se mantiene en sus fuentes actuales: movimientos enlazados de Caja, ventas y contratos.
+- Se agregó regresión SQL efímera en `tests/sql/personal-planillas.mjs`: fija un sueldo sintético multisede con reparto 60/40 calculado independientemente en céntimos, emite la planilla, registra una asistencia después de emitir y verifica que RPC reporte el importe de cada sede una sola vez y marque la nueva asistencia como formalizada. `.github/workflows/supabase-local.yml` ejecuta el flujo en esta rama y `.github/workflows/playwright.yml` deja fuera esta rama para evitar pruebas contra QA alojado.
+- Primer run `48166622871` falló en la aserción nueva, no en la migración: la comparación absoluta incluía otra planilla sintética ya emitida en el mismo período. Se ajustó a un delta por sede calculado contra el oráculo independiente en céntimos (60/40). Logs también reprodujeron el desfase de costo legacy de sede S/ 10 frente a contrato S/ 120.
+- Segundo run `48167243198` pasó la regresión nueva y encontró interferencia con una aserción global preexistente: la emisión temporal alteraba los totales compartidos del resto de `personal-planillas.mjs`. La emisión y asistencia sintéticas quedaron aisladas en un `SAVEPOINT` con rollback antes de continuar.
+- Run final GitHub Actions `48167783274`, job `147837236680`, commit de código `ae089024456bf00e4f3c3324445e97db7f744796`: **success**; 129 filas de migración aplicadas en PostgreSQL efímero (128 migraciones del repositorio + baseline fixture local), regresiones SQL y concurrencia completas, **6/6 unitarias** y **57/57 Playwright**. Total conservado: **63 pruebas previas aprobadas**, sin fallos ni omitidas. La regresión fija multisede y asistencia posterior a emisión pasó. Sin Docker local, QA alojado, Producción ni movimientos reales; el runner limpió el stack efímero al finalizar.
+- Verificación local: lint 0 errores/282 avisos, TypeScript, build, seis unitarias, sintaxis JS/SQL-test, 18 módulos y `git diff --check` pasaron. El cambio añade la 128.ª migración del repositorio, conservando las 127 anteriores.
+- PR #9 abierto contra `auditoria/codex-personal-planillas`; PR #7 y PR #8 siguen abiertos, separados y sin fusionar. No se tocó `main` ni se inició un módulo adicional.
+- Siguiente bloque: Ronda 2 — filtros, exportaciones, persistencia tras recarga y seguridad ADM/RLS.
+
+## Ronda 3A — Conciliación financiera integral y controles contables — 2026-12-09
+
+- Revisión previa: PR #9 abierto en `auditoria/codex-dashboard-gerencial` contra `auditoria/codex-personal-planillas`; PR #7 y #8 permanecen separados. La discusión consultada no contiene comentarios/revisiones de ChatGPT; las entradas más recientes son notificaciones Vercel por límite diario gratuito de despliegues. No se usó Vercel Preview.
+- Cambio: `20261209010000_dashboard_gerencial_planillas_sedes.sql` reparte ajustes de planilla de líneas netas cero entre líneas, redondeando a céntimos y asignando el residuo a la última línea para conservar el total; sin división por cero ni sede con importe `null`. No cambia movimientos históricos.
+- Verificación local: `npm run lint` (0 errores, 283 avisos), `npx tsc --noEmit`, `npm run build` y `git diff --check` completados correctamente. GitHub Actions `48215711597`, commit `feba6ac2fe8cead17f218fa80f86a37e5233cb94`: **success**, incluida la integración SQL efímera `qa/supabase-local/run.sh`. La suite existente aprobó al aplicar la migración, pero no contiene un escenario único integral multisede/multimes que combine todas las fuentes; tampoco se documentó una comprobación nueva específica de doble descuento, meses vacíos/pendientes y recuperación sin inflación de utilidad. Esas conciliaciones integrales quedan pendientes y no se declaran aprobadas.
+- Sin acceso/escritura a Supabase QA alojado ni producción; no se modificaron datos reales ni históricos. Sin servicios adicionales.
+- Próximo bloque solicitado: Ronda 3B — estados de carga/error, filtros/persistencia/exportaciones, Vercel Preview y regresión final. Orden PR #7 → #8 → #9 sin fusionar.
+
+## Ronda 2 — Dashboard Gerencial: filtros, exportación, persistencia y ADM/RLS — 2026-12-08
+
+### Reproducción antes de corregir
+
+- Run de reproducción [48170634924](https://github.com/jeanpiercamposcruz-creator/consorciodeportivomadridtrujillo/actions/runs/48170634924), commit `55a609bfe1e53c7fed78ea4bde4c92a5040ff81a`, sobre el código previo del PR #9: **58 pasaron y 1 falló**. La regresión encontró cero opciones para elegir sede en Dashboard Gerencial; el filtro mensual/año y el gráfico anual/últimos 12 meses ya existían. Tampoco había botón ni tabla de exportación gerencial.
+- En la misma reproducción, la regresión SQL nueva pasó: Auth/RLS permitió lectura al ADM, no devolvió filas de personal a REC/ENT, rechazó sus llamadas RPC con SQLSTATE `42501` y confirmó que el devengo distribuido por sede conciliaba con el global. El script terminó su transacción con `ROLLBACK`.
+
+### Hallazgos y cambios por gravedad
+
+- **Media — faltaba filtro individual de sede y exportación gerencial; el primer enlace TSV además impedía abrir el módulo.** Se agregó selector de sede con “Todas las sedes”, filtrado coherente de la tabla y del gráfico mensual, y exportación TSV/copia para Excel del periodo y sede seleccionados. Se corrigió el error `TypeError: x.map is not a function`: `XL.ger` produce una matriz plana de filas y los exportadores comunes esperaban filas anidadas. El helper ahora normaliza ambos formatos; tabla y gráfico suman por centavos.
+- **Baja — los filtros visuales no sobreviven al reload.** Se comprueba que al volver a elegir el mismo periodo y “Todas las sedes”, la exportación y el total se mantienen. El filtro regresa a su valor inicial al recargar; los datos se vuelven a consultar y no se modifican.
+- **Sin hallazgo de seguridad ADM/RLS.** Playwright crea sesiones Auth independientes ADM, REC y ENT; ADM lee por REST y consulta `erp_dashboard_planillas`; REC/ENT reciben lista vacía por RLS, sus escrituras REST y RPC devuelven `42501`, y anon no accede al RPC. La prueba elimina el registro ADM temporal y verifica cero residuos.
+
+### Conciliación esperada frente al ERP
+
+| Concepto | Importe esperado | Importe ERP | Diferencia |
+|---|---:|---:|---:|
+| Planilla devengada, SED-LOCAL-A | S/ 464.51 | S/ 464.51 | S/ 0.00 |
+| Planilla devengada, SED-LOCAL-B | S/ 309.68 | S/ 309.68 | S/ 0.00 |
+| Global multisede (A + B) | S/ 774.19 | S/ 774.19 | S/ 0.00 |
+| Exportación global, total por columna | suma de sedes en céntimos | igual al total exportado por Playwright | S/ 0.00 |
+
+- El oráculo usa sueldo sintético de S/ 1,000.00 prorrateado por días calendario del mes y reparto 60/40 en céntimos. La salida de Actions imprime esperados/observados; el `SAVEPOINT` se revierte. Playwright compara TSV por sede/global, comprueba sumas por columna y repite importes del mismo periodo después de recargar.
+- Se añadieron una regresión Playwright de filtros/exportación/reload, otra de Auth/RLS/REST/RPC y el script SQL `tests/sql/dashboard-gerencial.mjs`. Se conservan las 128 migraciones auditadas, sin adiciones ni cambios; el runner efímero informó 129 filas en `schema_migrations` con baseline/fixtures, y ejecuta su limpieza automática.
+
+### Evidencia, riesgos y orden de integración
+
+- Run `48171657596` ejecutó 129 migraciones/fixtures efímeros, todas las regresiones SQL y build; la regresión SQL R2 pasó y mostró S/464.51/S/309.68 esperado y observado (total S/774.19). Playwright terminó 58 aprobadas y una fallida: Clipboard API conservó el TSV de Caja en Chromium. Se reemplazó la lectura ambiental del portapapeles por una captura determinista del texto que entrega el exportador; queda pendiente el run final.
+- Run `48172866308` volvió a pasar SQL y build y terminó con 58 Playwright aprobadas y una fallida: la captura de clipboard quedó vacía, señal de que el handler genérico no invocó el exportador gerencial. El botón ahora usa la acción explícita `gerExport`; se repetirá la suite completa.
+- Run `48175477123` pasó nuevamente SQL y build; Playwright terminó 58 aprobadas y una fallida porque Chromium no emitió evento de descarga desde el handler delegado. El TSV ahora se expone como enlace nativo `download` con contenido `data:` codificado y la regresión usa ese enlace para leer el archivo.
+- La batería alojada `ERP Quality Checks` se mantiene omitida por aislamiento. No se usaron Docker local, QA alojado, producción ni datos financieros reales. Riesgo conocido: las comprobaciones automáticas de Vercel Preview han informado límite diario de despliegues; ello no sustituye el resultado de la integración efímera.
+- PR #7 y PR #8 siguen abiertos y separados. Orden de integración pendiente: **#7 → #8 → #9**. No fusionar hasta la revisión independiente de ChatGPT ni iniciar el noveno módulo.
+- Run `48177059467` sobre `1267d272`: 57 Playwright aprobaron y 2 fallaron por un `TypeError` al evaluar el enlace TSV. En ese momento se atribuyó provisionalmente a navegación textual; la siguiente reproducción y su instrumentación identificaron la raíz: `XL.ger` daba filas planas a un helper que asumía filas anidadas.
+- Runs `48178334000` y `48179989770`: 57 Playwright aprobaron en cada run, 2 fallaron al abrir los filtros; SQL/ADM pasó. La primera prueba de rutas por sidebar/tarjeta no solucionó el fallo de render y permitió reproducirlo.
+- Run `48180814419` (instrumentado): el error de Chromium fue `TypeError: x.map is not a function`; el TSV invocaba una forma plana `XL.ger` incompatible con el exportador común. En `public/app/09-ui-helpers.js` se normalizó la matriz para copia Excel y descarga TSV.
+- Run final Actions [48181802266](https://github.com/jeanpiercamposcruz-creator/consorciodeportivomadridtrujillo/actions/runs/48181802266), job `147886430387`, commit probado `d137db3300ac1cbd9895410f505334fcbe08dd9e`: **success**. Completó **129** filas de migración/fixture (128 migraciones auditadas y baseline/fixtures locales), **13/13** regresiones SQL, **6/6** unitarias y **59/59** Playwright; cero fallos/omitidas. Incluye filtros mensuales, sede/global, TSV por sede/global, recarga/concilio, Auth/RLS/REST/RPC ADM y comparación de alquiler; el run terminó con limpieza de stack efímero. Total contabilizado: **78 ejecuciones aprobadas** (63 previas +2 Playwright R2 +13 suites SQL).
+- Confirmación SQL de importes: SED-LOCAL-A esperado/ERP S/464.51/S/464.51; SED-LOCAL-B S/309.68/S/309.68; global S/774.19/S/774.19. Auth real ADM aceptado; REC/ENT sin filas RLS y REST/RPC rechazados con SQLSTATE `42501`; RPC a anon denegado; transacción revertida y sin fixture residual.
+- Se conservan 128 migraciones auditadas y todas las pruebas R1/anteriores. `ERP Quality Checks` sigue omitido por aislamiento de QA alojado; riesgo de Preview Vercel: límite gratuito diario previamente notificado. No se usó Docker local, QA alojado, Producción ni datos/movimientos reales.
+
+## Ronda 3B — Estados financieros, filtros, exportación y Preview — 2026-12-09
+
+- **Carga y error financiero:** el Dashboard espera el RPC de planillas para todos los periodos usados por la tabla y los gráficos. Durante la espera no presenta estimaciones como valores definitivos ni permite exportar. Si el RPC falla o devuelve datos incompletos/no conciliados por sede, muestra el periodo con error y bloquea cifras, TSV y copia Excel hasta un reintento exitoso. Se conserva la estimación de horas solo cuando la consulta financiera correspondiente terminó correctamente.
+- **Filtros y consistencia:** periodo, rango y sede se guardan con una clave aislada por URL de Supabase y UID autenticado; al recargar se recuperan los filtros y se vuelven a consultar los datos. El gráfico de matrículas aplica el mismo filtro de sede. La regresión compara en céntimos la tabla, su total, el gráfico mensual, la copia para Excel y el TSV, por sede y global; también comprueba la suma de matrículas por sede frente al gráfico global y conserva los filtros tras recargar.
+- **Preview Vercel:** en `consorciodeportivomadridtrujillo` y `consorciodeportivomadridtrujillo-aolm` se configuraron exclusivamente `NEXT_PUBLIC_SUPABASE_URL` y `NEXT_PUBLIC_SUPABASE_ANON_KEY`, scope `Preview`, `gitBranch=auditoria/codex-dashboard-gerencial`. Producción y otras ramas no se modificaron. Diagnóstico anterior: ambos builds del SHA `14ea2e7` fallaron porque faltaba `NEXT_PUBLIC_SUPABASE_URL`; Vercel también había notificado límite gratuito diario en intentos previos. Con el scope de rama configurado, ambos deployments del código probado `f04df9e18fee1a38c77cae4037082254fb3cc931` quedaron `READY` y reportaron checks `success` (los deployments READY más recientes son de commits que solo cambian la bitácora). Los checks automáticos del HEAD documental `ccf0fff` volvieron a `failure` con destino `build-rate-limit`; el código probado sigue en Preview READY. Sin contratación ni despliegue manual.
+- **Regresión completa:** Actions [48221224289](https://github.com/jeanpiercamposcruz-creator/consorciodeportivomadridtrujillo/actions/runs/48221224289), job `148021644215`, código probado `f04df9e18fee1a38c77cae4037082254fb3cc931`: `success`; 129 filas del esquema efímero (128 migraciones del repo + baseline/fixtures), 13/13 scripts SQL, 6/6 unitarias y 60/60 Playwright; cero fallos/omitidas. Se conservaron las 59 Playwright aprobadas antes de Ronda 3B y se añadió el caso de fallo/reintento y bloqueo de exportación. Incluye conciliación Ronda 3A multisede, Auth/RLS y limpieza efímera. `ERP Quality Checks` quedó `skipped` por el aislamiento de QA alojado.
+- Runs intermedios no contados como certificación: `48217347206` detectó navegación de la prueba de error incompatible con el estado que oculta filtros; `48219092073`, `48219804373` y `48220577846` ayudaron a afinar comparaciones de precisión decimal y lectura de títulos SVG. La corrida final `48221224289` pasó completa. ESLint sin errores, TypeScript y `git diff --check` aprobaron localmente; `npm run build` local y Preview Vercel completaron.
+- PR #9 sigue abierto hacia `auditoria/codex-personal-planillas`. PR #7 y #8 permanecen abiertos y separados; orden #7 → #8 → #9. No se fusionó, no se tocó `main`, Producción, QA alojado, datos reales ni movimientos históricos. No iniciar el noveno módulo antes de revisión independiente de ChatGPT.
+
+## Ronda 3C-1 — Conciliación al céntimo y caché financiera — 2026-12-09
+
+- Comentarios consultados de PR #9: las entradas más recientes son de Vercel; no se encontró un comentario de ChatGPT en el timeline disponible. Se leyó esta bitácora antes de editar.
+- Se normalizaron a céntimos los sumatorios de ingresos, egresos, costo de kits, estimación de planilla, utilidad por sede, total multisede y serie mensual del Dashboard. Alquileres y planillas pagadas en Caja siguen excluidos de «otros egresos» porque ya se reconocen por costo contractual/devengo.
+- Después de emitir, pagar, recuperar/revertir o anular una planilla, el cliente invalida y consulta de nuevo sin recarga los meses del servicio y/o de fecha efectiva/contable afectados; las respuestas antiguas en vuelo no pueden sobrescribir una revisión más reciente. El panel de planillas vuelve a cargar tras sincronizar el caché.
+- Verificación local: `npm run lint` (0 errores; 285 avisos preexistentes), `npx tsc --noEmit`, `npm run build`, `npm run verificar:modulos` y `git diff --check` completados. La batería `qa/supabase-local/run.sh` no arrancó: falta Supabase CLI (`supabase: command not found`); no se conectó a QA alojado ni a datos reales.
+- Pendiente de certificar en esta ronda: el escenario nuevo multisede/multimes completo con matrículas, cuotas, abonos/reversiones, campo, indumentaria, contratos, planillas, otros egresos, exportaciones, ajustes, meses vacíos y obligaciones previas; también los casos interactivos de caché con Actions. Por tanto, no se declara conciliación integral aprobada con la verificación local disponible.
+- Rama `auditoria/codex-dashboard-gerencial`; PR #7 y #8 siguen separados y abiertos. Sin cambios a `main`, Producción, QA alojado, datos reales o movimientos históricos, sin despliegue ni servicio contratado. Próximo bloque: completar la batería efímera integral de Ronda 3C-1 antes de iniciar Ronda 3C-2 (aislamiento de filtros al cambiar usuario, regresiones y batería completa en GitHub Actions).
+
+## Ronda 3C-2 — Aislamiento entre usuarios y regresión final — 2026-12-09
+
+- **Aislamiento de filtros:** se reprodujo que una cuenta podía heredar en memoria el periodo, la sede y el rango de la cuenta anterior si su propia clave de preferencias no existía. Al cambiar URL/UID se reinician primero los filtros a mes actual de Lima, todas las sedes y rango anual; después se aplican únicamente las preferencias válidas de la cuenta activa. La regresión inicia sesión como ADM, guarda filtros propios, sale, entra como segundo ADM sin preferencias, comprueba los valores predeterminados y vuelve a la primera cuenta para verificar su persistencia.
+- **Importes del control multisede:**
+
+  | Control sintético | Esperado | Observado en ERP | Diferencia |
+  |---|---:|---:|---:|
+  | Planilla devengada SED-LOCAL-A | S/ 464.51 | S/ 464.51 | S/ 0.00 |
+  | Planilla devengada SED-LOCAL-B | S/ 309.68 | S/ 309.68 | S/ 0.00 |
+  | Global multisede | S/ 774.19 | S/ 774.19 | S/ 0.00 |
+  | Totales TSV por columna | suma de sedes en céntimos | total exportado | S/ 0.00 |
+
+- **Regresión completa:** Actions [48224873709](https://github.com/jeanpiercamposcruz-creator/consorciodeportivomadridtrujillo/actions/runs/48224873709), job `148033968774`, commit de código `95baac0a81c02c86c7971a021150da69026600b7`: `success`; Supabase efímero en runner de GitHub Actions con 129 migraciones/filas de esquema incluyendo baseline y fixtures, 13/13 suites SQL, 6/6 unitarias y 61/61 Playwright. Se conservan las 79 aprobaciones acumuladas anteriores (60 Playwright + 6 unitarias + 13 SQL de Ronda 3B) y se añade una regresión aprobada: **80 aprobaciones totales**, cero fallos/omitidas en la corrida final. `ERP Quality Checks` quedó `skipped`; sin Docker local ni conexión a QA alojado.
+- Run intermedio no contado: [48224221843](https://github.com/jeanpiercamposcruz-creator/consorciodeportivomadridtrujillo/actions/runs/48224221843) aprobó 60 Playwright y las otras suites, pero la nueva prueba alternó accidentalmente a rango anual porque la primera cuenta ya tenía guardado «Últimos 12 meses». Se hizo idempotente la precondición y la corrida final anterior pasó completa.
+- **Vercel Preview:** pendiente por el límite gratuito de despliegues automáticos; sin contratación ni disparo manual/forzado. PR #7 y #8 permanecen abiertos y separados; PR #9 continúa abierto hacia `auditoria/codex-personal-planillas`. No se fusiona ni se modifica `main`, Producción, QA alojado, datos reales o movimientos históricos; no se inicia el noveno módulo. Resultado técnico: octavo módulo listo para cierre técnico, sujeto a mantener el Preview como pendiente.
+
+
+## Cierre definitivo — Dashboard Gerencial — 2026-12-08 (America/Lima)
+
+- Se leyó la bitácora y se consultaron comentarios y revisiones de PR #9 antes de editar. El timeline disponible solo contenía comentarios de Vercel; no se encontró un comentario de ChatGPT. Se mantuvo como punto de partida `8acaf2b594049f85bddff16904d3bc54b5aad215`.
+- **Igualdad exacta:** en `public/app/10-login-dashboard.js` se sustituyó `Math.abs(...) > 1` por comparación estricta entre la suma de céntimos por sede y los céntimos globales. La nueva regresión rechaza respuestas con diferencias de **+0.01 y −0.01**, bloquea cifras y exportaciones y solo admite **0.00**.
+- **Residuo:** se verificó el algoritmo existente de emisión en `20261208140000_borradores_emision_planillas.sql`: orden estable por sede, truncamiento de las primeras asignaciones y asignación íntegra del resto a la última. El fixture envía B antes de A y exige A **50.00**, B **50.01**, suma **100.01** para una distribución 50/50. La anulación compensa exactamente esas imputaciones; en el mes siguiente el devengo neto por ambas sedes es **0.00**. No fue necesario modificar migraciones ni movimientos históricos.
+- **Ausencia de doble contabilización:** `cajaParaUtilidad()` ahora excluye también los ingresos con origen `planilla-reversion:`. El pago ya se excluye al reconocer el costo por devengo; su recuperación no debe aumentar los ingresos operativos. Se mantienen los reversos de matrícula como egresos y las exclusiones existentes de pagos/recuperaciones manuales de alquiler y planilla.
+- **Regresión integral real:** `qa/supabase-local/dashboard-cierre-fixture.mjs` persiste un escenario sintético en PostgreSQL efímero, con dos sedes, noviembre y diciembre consecutivos, matrículas, cuatro cuotas, abonos, reversiones, asistencias/pagos de campo vinculados, cuatro ventas de indumentaria, contratos y pagos de alquiler, planillas emitidas, pago/recuperación de S/40, ajuste compensatorio y otros ingresos/egresos. Las restricciones financieras permanecen activas. Solo la semilla de vigencia tarifaria sintética histórica omite su guard de alta retroactiva dentro de la transacción y lo reactiva antes de confirmar. El script exige `CI=true` y la URL PostgreSQL exacta de loopback; no se ejecutó en Cloud local ni en QA alojado.
+- **Oráculo independiente:** las expectativas se calculan en enteros a partir de importes de entrada, sin usar `gerRow`, `gerNet` ni exportadores para producir el resultado esperado. `dashboard-cierre.spec.ts` contrasta las cifras contra tabla, total mensual, barras de utilidad, gráfico de matrículas, TSV descargado y copia Excel, por sede y global. Comprueba las cuotas persistidas **80.00/0.00, 50.01/29.99, 90.00/0.00, 40.01/49.99** (abonado/saldo). El acumulado del intervalo se contrasta también con la suma de barras; no se sustituye por pruebas aisladas de planillas.
+
+### Tabla exacta de importes esperados, observados y diferencias
+
+Los siguientes valores proceden de los registros `CIERRE_IMPORTES` del run aprobado. El global incorpora las otras sedes sintéticas de la batería previa: alquiler S/20 en noviembre, S/140 en diciembre y S/100 en octubre. Por eso el global del mes sin operaciones conserva obligaciones de alquiler, mientras las dos sedes del fixture muestran cero en sus seis magnitudes. El gráfico global de diciembre conserva las dos matrículas de la semilla previa.
+
+| Periodo | Sede | Concepto | Esperado (S/) | Observado (S/) | Diferencia (S/) |
+|---|---|---|---:|---:|---:|
+| 2026-10 | Cierre A | Ingresos | 0.00 | 0.00 | 0.00 |
+| 2026-10 | Cierre A | Alquiler | 0.00 | 0.00 | 0.00 |
+| 2026-10 | Cierre A | Planilla | 0.00 | 0.00 | 0.00 |
+| 2026-10 | Cierre A | Costo kits | 0.00 | 0.00 | 0.00 |
+| 2026-10 | Cierre A | Otros egresos | 0.00 | 0.00 | 0.00 |
+| 2026-10 | Cierre A | Utilidad neta | 0.00 | 0.00 | 0.00 |
+| 2026-10 | Cierre B | Ingresos | 0.00 | 0.00 | 0.00 |
+| 2026-10 | Cierre B | Alquiler | 0.00 | 0.00 | 0.00 |
+| 2026-10 | Cierre B | Planilla | 0.00 | 0.00 | 0.00 |
+| 2026-10 | Cierre B | Costo kits | 0.00 | 0.00 | 0.00 |
+| 2026-10 | Cierre B | Otros egresos | 0.00 | 0.00 | 0.00 |
+| 2026-10 | Cierre B | Utilidad neta | 0.00 | 0.00 | 0.00 |
+| 2026-10 | Total global | Ingresos | 0.00 | 0.00 | 0.00 |
+| 2026-10 | Total global | Alquiler | 100.00 | 100.00 | 0.00 |
+| 2026-10 | Total global | Planilla | 0.00 | 0.00 | 0.00 |
+| 2026-10 | Total global | Costo kits | 0.00 | 0.00 | 0.00 |
+| 2026-10 | Total global | Otros egresos | 0.00 | 0.00 | 0.00 |
+| 2026-10 | Total global | Utilidad neta | -100.00 | -100.00 | 0.00 |
+| 2026-11 | Cierre A | Ingresos | 162.09 | 162.09 | 0.00 |
+| 2026-11 | Cierre A | Alquiler | 30.01 | 30.01 | 0.00 |
+| 2026-11 | Cierre A | Planilla | 50.00 | 50.00 | 0.00 |
+| 2026-11 | Cierre A | Costo kits | 20.02 | 20.02 | 0.00 |
+| 2026-11 | Cierre A | Otros egresos | 14.03 | 14.03 | 0.00 |
+| 2026-11 | Cierre A | Utilidad neta | 48.03 | 48.03 | 0.00 |
+| 2026-11 | Cierre B | Ingresos | 164.13 | 164.13 | 0.00 |
+| 2026-11 | Cierre B | Alquiler | 40.02 | 40.02 | 0.00 |
+| 2026-11 | Cierre B | Planilla | 50.01 | 50.01 | 0.00 |
+| 2026-11 | Cierre B | Costo kits | 25.03 | 25.03 | 0.00 |
+| 2026-11 | Cierre B | Otros egresos | 16.05 | 16.05 | 0.00 |
+| 2026-11 | Cierre B | Utilidad neta | 33.02 | 33.02 | 0.00 |
+| 2026-11 | Total global | Ingresos | 326.22 | 326.22 | 0.00 |
+| 2026-11 | Total global | Alquiler | 90.03 | 90.03 | 0.00 |
+| 2026-11 | Total global | Planilla | 100.01 | 100.01 | 0.00 |
+| 2026-11 | Total global | Costo kits | 45.05 | 45.05 | 0.00 |
+| 2026-11 | Total global | Otros egresos | 30.08 | 30.08 | 0.00 |
+| 2026-11 | Total global | Utilidad neta | 61.05 | 61.05 | 0.00 |
+| 2026-12 | Cierre A | Ingresos | 102.09 | 102.09 | 0.00 |
+| 2026-12 | Cierre A | Alquiler | 30.01 | 30.01 | 0.00 |
+| 2026-12 | Cierre A | Planilla | 0.00 | 0.00 | 0.00 |
+| 2026-12 | Cierre A | Costo kits | 10.01 | 10.01 | 0.00 |
+| 2026-12 | Cierre A | Otros egresos | 24.04 | 24.04 | 0.00 |
+| 2026-12 | Cierre A | Utilidad neta | 38.03 | 38.03 | 0.00 |
+| 2026-12 | Cierre B | Ingresos | 124.13 | 124.13 | 0.00 |
+| 2026-12 | Cierre B | Alquiler | 40.02 | 40.02 | 0.00 |
+| 2026-12 | Cierre B | Planilla | 0.00 | 0.00 | 0.00 |
+| 2026-12 | Cierre B | Costo kits | 15.02 | 15.02 | 0.00 |
+| 2026-12 | Cierre B | Otros egresos | 36.07 | 36.07 | 0.00 |
+| 2026-12 | Cierre B | Utilidad neta | 33.02 | 33.02 | 0.00 |
+| 2026-12 | Total global | Ingresos | 226.22 | 226.22 | 0.00 |
+| 2026-12 | Total global | Alquiler | 210.03 | 210.03 | 0.00 |
+| 2026-12 | Total global | Planilla | 0.00 | 0.00 | 0.00 |
+| 2026-12 | Total global | Costo kits | 25.03 | 25.03 | 0.00 |
+| 2026-12 | Total global | Otros egresos | 60.11 | 60.11 | 0.00 |
+| 2026-12 | Total global | Utilidad neta | -68.95 | -68.95 | 0.00 |
+
+| Control adicional | Esperado (S/) | Observado (S/) | Diferencia (S/) |
+|---|---:|---:|---:|
+| Utilidad noviembre, suma Cierre A+B | 81.05 | 81.05 | 0.00 |
+| Utilidad diciembre, suma Cierre A+B | 71.05 | 71.05 | 0.00 |
+| Acumulado noviembre+diciembre, Cierre A | 86.06 | 86.06 | 0.00 |
+| Acumulado noviembre+diciembre, Cierre B | 66.04 | 66.04 | 0.00 |
+| Acumulado noviembre+diciembre, Cierre A+B | 152.10 | 152.10 | 0.00 |
+| Acumulado noviembre+diciembre, global | -7.90 | -7.90 | 0.00 |
+| Pago transaccional de planilla en diciembre | 40.00 | 40.00 | 0.00 |
+| Recuperación efectiva de planilla en diciembre | 40.00 | 40.00 | 0.00 |
+| Ajuste contable de anulación en diciembre | -100.01 | -100.01 | 0.00 |
+| Devengo global de planilla neto en diciembre | 0.00 | 0.00 | 0.00 |
+| Obligación actual de la planilla vigente | 100.01 | 100.01 | 0.00 |
+
+### Regresión interactiva de caché sin recarga
+
+La tercera prueba nueva recorre botones/formularios reales de Personal y Planillas: emisión → pago parcial S/10.01 → recuperación efectiva S/10.01 → anulación. Precarga la caché del Dashboard, exige una revisión nueva completada tras cada operación y comprueba tabla, barras y TSV al volver al Dashboard. No pulsa «Recargar desde Supabase»; no llama a `page.reload()`; `performance.timeOrigin` se conserva y no ocurre ninguna navegación del documento.
+
+| Transición UI | Devengo esperado (S/) | Devengo observado (S/) | Sedes A/B esperadas y observadas (S/) | Diferencia (S/) |
+|---|---:|---:|---|---:|
+| Emitir | 30.01 | 30.01 | 15.00 / 15.01 | 0.00 |
+| Pagar | 30.01 | 30.01 | 15.00 / 15.01 | 0.00 |
+| Recuperar/revertir | 30.01 | 30.01 | 15.00 / 15.01 | 0.00 |
+| Anular | 0.00 | 0.00 | 0.00 / 0.00 | 0.00 |
+
+### Certificación y límites del cierre
+
+- GitHub Actions [48228794401](https://github.com/jeanpiercamposcruz-creator/consorciodeportivomadridtrujillo/actions/runs/48228794401), job `148047092188`, código probado `4764791424abe9ecf31098b2a690bba144677184`: **success**. Reconstrucción efímera de 129 entradas de esquema (128 migraciones auditadas más baseline/fixtures), build Next.js aprobado, **13/13 suites SQL + 6/6 unitarias + 64/64 Playwright = 83 ejecuciones aprobadas**. Se conservaron las **80 previas** y se añadieron **3 Playwright**. Cero fallos y cero pruebas omitidas en esta corrida; no se cuentan los fixtures como otra suite SQL. El trap final detuvo el stack sin backup y retiró el directorio temporal.
+- Verificación local: TypeScript, verificación de módulos, seis unitarias y `git diff --check` aprobados; lint completo sin errores (285 avisos preexistentes), archivos de las nuevas pruebas sin errores ni avisos. La batería completa y su build se ejecutaron en Actions; **sin Docker local**.
+- Runs intermedios no certificados: `48227707609` aprobó SQL/unitarias y detectó una prenda inválida del fixture («Camiseta», corregida a «Polo»); `48228107717` aprobó 61 Playwright pero falló tres aserciones de aislamiento/selección del fixture. Se corrigieron la expectativa de matrículas sintéticas previas, el filtro final del TSV y el selector de reversión del test anterior para usar su propia referencia `QA-UI-PLANILLA`; no se eliminó ni debilitó ninguna prueba previa.
+- Alcance cerrado exclusivamente sobre los tres controles pedidos. Solo se hizo push a `auditoria/codex-dashboard-gerencial`. PR #9 permanece abierto hacia `auditoria/codex-personal-planillas`; PR #7 y #8 siguen abiertos y separados, sin fusiones. No se tocó `main`, producción, QA alojado, datos reales ni movimientos financieros históricos; no se contrató servicio ni se forzó despliegue. El Preview pendiente por el límite gratuito previo no forma parte de estos tres controles ni se usa como evidencia de esta certificación.

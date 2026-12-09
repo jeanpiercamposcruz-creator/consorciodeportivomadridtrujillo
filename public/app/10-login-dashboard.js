@@ -121,22 +121,52 @@ function R() {
    ================================================================== */
 const MS = ["Ene", "Feb", "Mar", "Abr", "May", "Jun", "Jul", "Ago", "Sep", "Oct", "Nov", "Dic"];
 let CS = { u: null, m: null, r: 6, v: "d", mo: today().slice(0, 7) };
-const PLANILLA_UTILIDAD = Object.create(null), PLANILLA_UTILIDAD_PENDIENTE = new Set();
+const PLANILLA_UTILIDAD = Object.create(null), PLANILLA_UTILIDAD_PENDIENTE = new Set(), PLANILLA_UTILIDAD_ERROR = new Set(), PLANILLA_UTILIDAD_REVISION = new Map();
 function cargarPlanillasUtilidad(meses) {
-  const faltantes = meses.filter((m) => !(m in PLANILLA_UTILIDAD) && !PLANILLA_UTILIDAD_PENDIENTE.has(m));
+  const faltantes = meses.filter((m) => (!(m in PLANILLA_UTILIDAD) || PLANILLA_UTILIDAD[m] === null) && !PLANILLA_UTILIDAD_PENDIENTE.has(m) && !PLANILLA_UTILIDAD_ERROR.has(m));
   if (!faltantes.length || U?.rol !== "ADM") return;
-  for (const mes of faltantes) PLANILLA_UTILIDAD_PENDIENTE.add(mes);
+  for (const mes of faltantes) { PLANILLA_UTILIDAD_PENDIENTE.add(mes); PLANILLA_UTILIDAD_ERROR.delete(mes); PLANILLA_UTILIDAD_REVISION.set(mes, (PLANILLA_UTILIDAD_REVISION.get(mes) || 0) + 1); }
   Promise.all(faltantes.map(async (mes) => {
+    const revision = PLANILLA_UTILIDAD_REVISION.get(mes);
     try {
       const r = await sb("/rest/v1/rpc/erp_dashboard_planillas", {
         method: "POST", body: JSON.stringify({ p_mes: mes + "-01" }),
       });
       const data = await r.json();
-      PLANILLA_UTILIDAD[mes] = r.ok && Number.isFinite(+data.devengo)
-        ? { devengo: +data.devengo, asistenciasFormalizadas: new Set(data.asistencias_formalizadas || []) } : null;
-    } catch { PLANILLA_UTILIDAD[mes] = null; }
-    finally { PLANILLA_UTILIDAD_PENDIENTE.delete(mes); }
-  })).then(() => { if ($("#ch")) rc(); });
+      const devengoSedes = Array.isArray(data.devengo_sedes) ? data.devengo_sedes : [];
+      const devengoSedesCentimos = devengoSedes.reduce((total, x) => total + Math.round(Number(x.monto) * 100), 0);
+      if (!r.ok || data.devengo === null || !Number.isFinite(Number(data.devengo)) || !Array.isArray(data.devengo_sedes)
+        || !Array.isArray(data.asistencias_formalizadas)
+        || devengoSedes.some((x) => !x?.sede_id || !Number.isFinite(Number(x.monto)))
+        || new Set(devengoSedes.map((x) => x.sede_id)).size !== devengoSedes.length
+        || devengoSedesCentimos !== Math.round(Number(data.devengo) * 100)) throw new Error("Respuesta financiera incompleta o no conciliada");
+      if (PLANILLA_UTILIDAD_REVISION.get(mes) === revision) PLANILLA_UTILIDAD[mes] = { devengo: Number(data.devengo), asistenciasFormalizadas: new Set(data.asistencias_formalizadas),
+        devengoSedes: new Map(devengoSedes.map((x) => [x.sede_id, Number(x.monto)])) };
+    } catch { if (PLANILLA_UTILIDAD_REVISION.get(mes) === revision) { PLANILLA_UTILIDAD[mes] = null; PLANILLA_UTILIDAD_ERROR.add(mes); } }
+    finally { if (PLANILLA_UTILIDAD_REVISION.get(mes) === revision) PLANILLA_UTILIDAD_PENDIENTE.delete(mes); }
+  })).then(() => {
+    if ($("#ch")) rc();
+    if (V === "ger") R();
+  });
+}
+async function refrescarCachePlanillasUtilidad(meses) {
+  const unicos = [...new Set((meses || []).filter((m) => /^\d{4}-(0[1-9]|1[0-2])$/.test(m || "")))];
+  if (!unicos.length || U?.rol !== "ADM") return;
+  for (const mes of unicos) {
+    delete PLANILLA_UTILIDAD[mes];
+    PLANILLA_UTILIDAD_ERROR.delete(mes);
+    PLANILLA_UTILIDAD_PENDIENTE.delete(mes);
+    PLANILLA_UTILIDAD_REVISION.set(mes, (PLANILLA_UTILIDAD_REVISION.get(mes) || 0) + 1);
+  }
+  cargarPlanillasUtilidad(unicos);
+  const limite = Date.now() + 15000;
+  while (unicos.some((mes) => PLANILLA_UTILIDAD_PENDIENTE.has(mes)) && Date.now() < limite) {
+    await new Promise((resolver) => setTimeout(resolver, 20));
+  }
+  if (unicos.some((mes) => PLANILLA_UTILIDAD_PENDIENTE.has(mes))) throw new Error("El Dashboard no terminó de actualizar la caché financiera.");
+  if (unicos.some((mes) => PLANILLA_UTILIDAD_ERROR.has(mes))) throw new Error("No se pudo actualizar la caché financiera de planillas.");
+  if (V === "ger") R();
+  if ($("#ch")) rc();
 }
 /* Usa los periodos contractuales para reconstruir alquileres históricos.
    Si una sede nunca tuvo contratos registrados, conserva su costo legado. */
