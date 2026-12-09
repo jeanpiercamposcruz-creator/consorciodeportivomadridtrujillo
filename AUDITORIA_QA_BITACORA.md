@@ -1113,3 +1113,106 @@ Quedan pendientes de definición y aprobación por el propietario y, cuando corr
 - **Regresión completa:** Actions [48224873709](https://github.com/jeanpiercamposcruz-creator/consorciodeportivomadridtrujillo/actions/runs/48224873709), job `148033968774`, commit de código `95baac0a81c02c86c7971a021150da69026600b7`: `success`; Supabase efímero en runner de GitHub Actions con 129 migraciones/filas de esquema incluyendo baseline y fixtures, 13/13 suites SQL, 6/6 unitarias y 61/61 Playwright. Se conservan las 79 aprobaciones acumuladas anteriores (60 Playwright + 6 unitarias + 13 SQL de Ronda 3B) y se añade una regresión aprobada: **80 aprobaciones totales**, cero fallos/omitidas en la corrida final. `ERP Quality Checks` quedó `skipped`; sin Docker local ni conexión a QA alojado.
 - Run intermedio no contado: [48224221843](https://github.com/jeanpiercamposcruz-creator/consorciodeportivomadridtrujillo/actions/runs/48224221843) aprobó 60 Playwright y las otras suites, pero la nueva prueba alternó accidentalmente a rango anual porque la primera cuenta ya tenía guardado «Últimos 12 meses». Se hizo idempotente la precondición y la corrida final anterior pasó completa.
 - **Vercel Preview:** pendiente por el límite gratuito de despliegues automáticos; sin contratación ni disparo manual/forzado. PR #7 y #8 permanecen abiertos y separados; PR #9 continúa abierto hacia `auditoria/codex-personal-planillas`. No se fusiona ni se modifica `main`, Producción, QA alojado, datos reales o movimientos históricos; no se inicia el noveno módulo. Resultado técnico: octavo módulo listo para cierre técnico, sujeto a mantener el Preview como pendiente.
+
+
+## Cierre definitivo — Dashboard Gerencial — 2026-12-08 (America/Lima)
+
+- Se leyó la bitácora y se consultaron comentarios y revisiones de PR #9 antes de editar. El timeline disponible solo contenía comentarios de Vercel; no se encontró un comentario de ChatGPT. Se mantuvo como punto de partida `8acaf2b594049f85bddff16904d3bc54b5aad215`.
+- **Igualdad exacta:** en `public/app/10-login-dashboard.js` se sustituyó `Math.abs(...) > 1` por comparación estricta entre la suma de céntimos por sede y los céntimos globales. La nueva regresión rechaza respuestas con diferencias de **+0.01 y −0.01**, bloquea cifras y exportaciones y solo admite **0.00**.
+- **Residuo:** se verificó el algoritmo existente de emisión en `20261208140000_borradores_emision_planillas.sql`: orden estable por sede, truncamiento de las primeras asignaciones y asignación íntegra del resto a la última. El fixture envía B antes de A y exige A **50.00**, B **50.01**, suma **100.01** para una distribución 50/50. La anulación compensa exactamente esas imputaciones; en el mes siguiente el devengo neto por ambas sedes es **0.00**. No fue necesario modificar migraciones ni movimientos históricos.
+- **Ausencia de doble contabilización:** `cajaParaUtilidad()` ahora excluye también los ingresos con origen `planilla-reversion:`. El pago ya se excluye al reconocer el costo por devengo; su recuperación no debe aumentar los ingresos operativos. Se mantienen los reversos de matrícula como egresos y las exclusiones existentes de pagos/recuperaciones manuales de alquiler y planilla.
+- **Regresión integral real:** `qa/supabase-local/dashboard-cierre-fixture.mjs` persiste un escenario sintético en PostgreSQL efímero, con dos sedes, noviembre y diciembre consecutivos, matrículas, cuatro cuotas, abonos, reversiones, asistencias/pagos de campo vinculados, cuatro ventas de indumentaria, contratos y pagos de alquiler, planillas emitidas, pago/recuperación de S/40, ajuste compensatorio y otros ingresos/egresos. Las restricciones financieras permanecen activas. Solo la semilla de vigencia tarifaria sintética histórica omite su guard de alta retroactiva dentro de la transacción y lo reactiva antes de confirmar. El script exige `CI=true` y la URL PostgreSQL exacta de loopback; no se ejecutó en Cloud local ni en QA alojado.
+- **Oráculo independiente:** las expectativas se calculan en enteros a partir de importes de entrada, sin usar `gerRow`, `gerNet` ni exportadores para producir el resultado esperado. `dashboard-cierre.spec.ts` contrasta las cifras contra tabla, total mensual, barras de utilidad, gráfico de matrículas, TSV descargado y copia Excel, por sede y global. Comprueba las cuotas persistidas **80.00/0.00, 50.01/29.99, 90.00/0.00, 40.01/49.99** (abonado/saldo). El acumulado del intervalo se contrasta también con la suma de barras; no se sustituye por pruebas aisladas de planillas.
+
+### Tabla exacta de importes esperados, observados y diferencias
+
+Los siguientes valores proceden de los registros `CIERRE_IMPORTES` del run aprobado. El global incorpora las otras sedes sintéticas de la batería previa: alquiler S/20 en noviembre, S/140 en diciembre y S/100 en octubre. Por eso el global del mes sin operaciones conserva obligaciones de alquiler, mientras las dos sedes del fixture muestran cero en sus seis magnitudes. El gráfico global de diciembre conserva las dos matrículas de la semilla previa.
+
+| Periodo | Sede | Concepto | Esperado (S/) | Observado (S/) | Diferencia (S/) |
+|---|---|---|---:|---:|---:|
+| 2026-10 | Cierre A | Ingresos | 0.00 | 0.00 | 0.00 |
+| 2026-10 | Cierre A | Alquiler | 0.00 | 0.00 | 0.00 |
+| 2026-10 | Cierre A | Planilla | 0.00 | 0.00 | 0.00 |
+| 2026-10 | Cierre A | Costo kits | 0.00 | 0.00 | 0.00 |
+| 2026-10 | Cierre A | Otros egresos | 0.00 | 0.00 | 0.00 |
+| 2026-10 | Cierre A | Utilidad neta | 0.00 | 0.00 | 0.00 |
+| 2026-10 | Cierre B | Ingresos | 0.00 | 0.00 | 0.00 |
+| 2026-10 | Cierre B | Alquiler | 0.00 | 0.00 | 0.00 |
+| 2026-10 | Cierre B | Planilla | 0.00 | 0.00 | 0.00 |
+| 2026-10 | Cierre B | Costo kits | 0.00 | 0.00 | 0.00 |
+| 2026-10 | Cierre B | Otros egresos | 0.00 | 0.00 | 0.00 |
+| 2026-10 | Cierre B | Utilidad neta | 0.00 | 0.00 | 0.00 |
+| 2026-10 | Total global | Ingresos | 0.00 | 0.00 | 0.00 |
+| 2026-10 | Total global | Alquiler | 100.00 | 100.00 | 0.00 |
+| 2026-10 | Total global | Planilla | 0.00 | 0.00 | 0.00 |
+| 2026-10 | Total global | Costo kits | 0.00 | 0.00 | 0.00 |
+| 2026-10 | Total global | Otros egresos | 0.00 | 0.00 | 0.00 |
+| 2026-10 | Total global | Utilidad neta | -100.00 | -100.00 | 0.00 |
+| 2026-11 | Cierre A | Ingresos | 162.09 | 162.09 | 0.00 |
+| 2026-11 | Cierre A | Alquiler | 30.01 | 30.01 | 0.00 |
+| 2026-11 | Cierre A | Planilla | 50.00 | 50.00 | 0.00 |
+| 2026-11 | Cierre A | Costo kits | 20.02 | 20.02 | 0.00 |
+| 2026-11 | Cierre A | Otros egresos | 14.03 | 14.03 | 0.00 |
+| 2026-11 | Cierre A | Utilidad neta | 48.03 | 48.03 | 0.00 |
+| 2026-11 | Cierre B | Ingresos | 164.13 | 164.13 | 0.00 |
+| 2026-11 | Cierre B | Alquiler | 40.02 | 40.02 | 0.00 |
+| 2026-11 | Cierre B | Planilla | 50.01 | 50.01 | 0.00 |
+| 2026-11 | Cierre B | Costo kits | 25.03 | 25.03 | 0.00 |
+| 2026-11 | Cierre B | Otros egresos | 16.05 | 16.05 | 0.00 |
+| 2026-11 | Cierre B | Utilidad neta | 33.02 | 33.02 | 0.00 |
+| 2026-11 | Total global | Ingresos | 326.22 | 326.22 | 0.00 |
+| 2026-11 | Total global | Alquiler | 90.03 | 90.03 | 0.00 |
+| 2026-11 | Total global | Planilla | 100.01 | 100.01 | 0.00 |
+| 2026-11 | Total global | Costo kits | 45.05 | 45.05 | 0.00 |
+| 2026-11 | Total global | Otros egresos | 30.08 | 30.08 | 0.00 |
+| 2026-11 | Total global | Utilidad neta | 61.05 | 61.05 | 0.00 |
+| 2026-12 | Cierre A | Ingresos | 102.09 | 102.09 | 0.00 |
+| 2026-12 | Cierre A | Alquiler | 30.01 | 30.01 | 0.00 |
+| 2026-12 | Cierre A | Planilla | 0.00 | 0.00 | 0.00 |
+| 2026-12 | Cierre A | Costo kits | 10.01 | 10.01 | 0.00 |
+| 2026-12 | Cierre A | Otros egresos | 24.04 | 24.04 | 0.00 |
+| 2026-12 | Cierre A | Utilidad neta | 38.03 | 38.03 | 0.00 |
+| 2026-12 | Cierre B | Ingresos | 124.13 | 124.13 | 0.00 |
+| 2026-12 | Cierre B | Alquiler | 40.02 | 40.02 | 0.00 |
+| 2026-12 | Cierre B | Planilla | 0.00 | 0.00 | 0.00 |
+| 2026-12 | Cierre B | Costo kits | 15.02 | 15.02 | 0.00 |
+| 2026-12 | Cierre B | Otros egresos | 36.07 | 36.07 | 0.00 |
+| 2026-12 | Cierre B | Utilidad neta | 33.02 | 33.02 | 0.00 |
+| 2026-12 | Total global | Ingresos | 226.22 | 226.22 | 0.00 |
+| 2026-12 | Total global | Alquiler | 210.03 | 210.03 | 0.00 |
+| 2026-12 | Total global | Planilla | 0.00 | 0.00 | 0.00 |
+| 2026-12 | Total global | Costo kits | 25.03 | 25.03 | 0.00 |
+| 2026-12 | Total global | Otros egresos | 60.11 | 60.11 | 0.00 |
+| 2026-12 | Total global | Utilidad neta | -68.95 | -68.95 | 0.00 |
+
+| Control adicional | Esperado (S/) | Observado (S/) | Diferencia (S/) |
+|---|---:|---:|---:|
+| Utilidad noviembre, suma Cierre A+B | 81.05 | 81.05 | 0.00 |
+| Utilidad diciembre, suma Cierre A+B | 71.05 | 71.05 | 0.00 |
+| Acumulado noviembre+diciembre, Cierre A | 86.06 | 86.06 | 0.00 |
+| Acumulado noviembre+diciembre, Cierre B | 66.04 | 66.04 | 0.00 |
+| Acumulado noviembre+diciembre, Cierre A+B | 152.10 | 152.10 | 0.00 |
+| Acumulado noviembre+diciembre, global | -7.90 | -7.90 | 0.00 |
+| Pago transaccional de planilla en diciembre | 40.00 | 40.00 | 0.00 |
+| Recuperación efectiva de planilla en diciembre | 40.00 | 40.00 | 0.00 |
+| Ajuste contable de anulación en diciembre | -100.01 | -100.01 | 0.00 |
+| Devengo global de planilla neto en diciembre | 0.00 | 0.00 | 0.00 |
+| Obligación actual de la planilla vigente | 100.01 | 100.01 | 0.00 |
+
+### Regresión interactiva de caché sin recarga
+
+La tercera prueba nueva recorre botones/formularios reales de Personal y Planillas: emisión → pago parcial S/10.01 → recuperación efectiva S/10.01 → anulación. Precarga la caché del Dashboard, exige una revisión nueva completada tras cada operación y comprueba tabla, barras y TSV al volver al Dashboard. No pulsa «Recargar desde Supabase»; no llama a `page.reload()`; `performance.timeOrigin` se conserva y no ocurre ninguna navegación del documento.
+
+| Transición UI | Devengo esperado (S/) | Devengo observado (S/) | Sedes A/B esperadas y observadas (S/) | Diferencia (S/) |
+|---|---:|---:|---|---:|
+| Emitir | 30.01 | 30.01 | 15.00 / 15.01 | 0.00 |
+| Pagar | 30.01 | 30.01 | 15.00 / 15.01 | 0.00 |
+| Recuperar/revertir | 30.01 | 30.01 | 15.00 / 15.01 | 0.00 |
+| Anular | 0.00 | 0.00 | 0.00 / 0.00 | 0.00 |
+
+### Certificación y límites del cierre
+
+- GitHub Actions [48228794401](https://github.com/jeanpiercamposcruz-creator/consorciodeportivomadridtrujillo/actions/runs/48228794401), job `148047092188`, código probado `4764791424abe9ecf31098b2a690bba144677184`: **success**. Reconstrucción efímera de 129 entradas de esquema (128 migraciones auditadas más baseline/fixtures), build Next.js aprobado, **13/13 suites SQL + 6/6 unitarias + 64/64 Playwright = 83 ejecuciones aprobadas**. Se conservaron las **80 previas** y se añadieron **3 Playwright**. Cero fallos y cero pruebas omitidas en esta corrida; no se cuentan los fixtures como otra suite SQL. El trap final detuvo el stack sin backup y retiró el directorio temporal.
+- Verificación local: TypeScript, verificación de módulos, seis unitarias y `git diff --check` aprobados; lint completo sin errores (285 avisos preexistentes), archivos de las nuevas pruebas sin errores ni avisos. La batería completa y su build se ejecutaron en Actions; **sin Docker local**.
+- Runs intermedios no certificados: `48227707609` aprobó SQL/unitarias y detectó una prenda inválida del fixture («Camiseta», corregida a «Polo»); `48228107717` aprobó 61 Playwright pero falló tres aserciones de aislamiento/selección del fixture. Se corrigieron la expectativa de matrículas sintéticas previas, el filtro final del TSV y el selector de reversión del test anterior para usar su propia referencia `QA-UI-PLANILLA`; no se eliminó ni debilitó ninguna prueba previa.
+- Alcance cerrado exclusivamente sobre los tres controles pedidos. Solo se hizo push a `auditoria/codex-dashboard-gerencial`. PR #9 permanece abierto hacia `auditoria/codex-personal-planillas`; PR #7 y #8 siguen abiertos y separados, sin fusiones. No se tocó `main`, producción, QA alojado, datos reales ni movimientos financieros históricos; no se contrató servicio ni se forzó despliegue. El Preview pendiente por el límite gratuito previo no forma parte de estos tres controles ni se usa como evidencia de esta certificación.
