@@ -61,6 +61,9 @@ CREATE OR REPLACE FUNCTION private.validar_preregistro_publico()
 RETURNS trigger LANGUAGE plpgsql SECURITY DEFINER SET search_path = '' AS $$
 DECLARE h public.horarios%ROWTYPE; s public.sedes%ROWTYPE; y integer;
 BEGIN
+ IF auth.role()='authenticated' AND public.rol_actual() IS DISTINCT FROM 'ADM' THEN
+   RAISE EXCEPTION USING ERRCODE='42501',MESSAGE='Operación no autorizada';
+ END IF;
  IF NEW.id !~ '^[a-f0-9]{32}$' OR NEW.dni IS NULL OR NEW.dni !~ '^[0-9]{8}$'
  OR NEW.nombres !~ '^[[:alpha:]][[:alpha:] ''-]{0,59}$' OR NEW.apellidos !~ '^[[:alpha:]][[:alpha:] ''-]{0,59}$'
  OR nullif(btrim(NEW.apoderado),'') IS NULL OR length(NEW.apoderado)>80

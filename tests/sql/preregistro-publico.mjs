@@ -27,6 +27,8 @@ try {
   }
   await rejects('nombre vacío', { nombres:'' });
   await rejects('DNI obligatorio', { dni:null });
+  await rejects('correo inválido', { correo_apoderado:'correo-invalido' });
+  await rejects('fecha inexistente', { fecha_nacimiento:'2014-02-30' });
   await rejects('celular obligatorio de nueve dígitos', { celular_apoderado:'1' });
   await rejects('edad fuera de categoría', { fecha_nacimiento:'1900-01-01' });
   await rejects('sede/deporte sin oferta compatible', { sede_id:'SED-LOCAL-B', deporte_id:'DEP-FUT' });
@@ -35,6 +37,25 @@ try {
   await rejects('DNI pendiente duplicado', {});
   const priv = (await db.query("SELECT has_table_privilege('anon','public.preregistros','INSERT') AS escribe, has_table_privilege('anon','public.sedes','SELECT') AS sede")).rows[0];
   if (priv.escribe || priv.sede) failures.push('anon escribe directo o lee datos de sede ajenos al catálogo mínimo');
+  if (hasHorario) {
+    const catalog=(await db.query('SELECT * FROM public.preregistro_catalogo()')).rows;
+    assert.ok(catalog.length>0);
+    assert.deepEqual(Object.keys(catalog[0]).sort(),['horario_id','sede_id','sede','deporte_id','deporte','categoria','dia','inicio','fin'].sort());
+    for (const age of [5,17]) {
+      const id='QA-PRE-HOR-'+age, category=new Date().getUTCFullYear()-age;
+      await db.query("INSERT INTO public.horarios(id,sede_id,deporte_id,categoria,dia_semana,hora_inicio,hora_fin,estado) VALUES($1,'SED-LOCAL-A','DEP-LOCAL',$2,'3','10:00','11:00','Activo')",[id,category]);
+      await insert({dni:age===5?'80987005':'80987017',horario_id:id,fecha_nacimiento:`${category}-12-31`});
+      console.log('OK preregistro: límite inclusivo '+age+' por año calendario Lima');
+    }
+    const rec=(await db.query("SELECT user_id FROM public.perfiles WHERE rol='REC' LIMIT 1")).rows[0];
+    await db.query('SAVEPOINT acceso');
+    await db.query('SET LOCAL ROLE authenticated');
+    await db.query("SELECT set_config('request.jwt.claim.sub',$1,true),set_config('request.jwt.claim.role','authenticated',true)",[rec.user_id]);
+    let denied;
+    try { await insert({dni:null}); } catch(error) { denied=error; }
+    await db.query('ROLLBACK TO acceso');
+    assert.equal(denied?.code,'42501','REC no debe recibir errores de dominio antes del rechazo RLS');
+  }
   await db.query('ROLLBACK');
   assert.deepEqual(failures, [], 'Defectos reproducidos antes de la corrección');
   console.log('OK preregistro-publico: validación servidor, rutas, duplicados y privilegios mínimos; rollback sin residuos.');
