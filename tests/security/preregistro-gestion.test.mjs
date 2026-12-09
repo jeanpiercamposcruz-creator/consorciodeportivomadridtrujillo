@@ -34,6 +34,9 @@ test('fallo de consulta no vacía el listado ADM confirmado',async()=>{
   vm.createContext(sandbox);vm.runInContext(source,sandbox);
   await sandbox.cargarPre();
   assert.equal(sandbox.PR.length,1,'una lectura fallida no equivale a lista vacía');
+  sandbox.PR=null;
+  await sandbox.cargarPre();
+  assert.match(vm.runInContext('vwPre()',sandbox),/data-f=cargarPre/,'la carga inicial fallida debe ofrecer reintento');
 });
 test('abrir aprobación de otro ADM actualiza Alumnos antes de renderizar',async()=>{
  const file=readFileSync('public/app/15-acciones.js','utf8');
@@ -43,4 +46,18 @@ test('abrir aprobación de otro ADM actualiza Alumnos antes de renderizar',async
  vm.createContext(sandbox);
  const actions=vm.runInContext('({'+action+'})',sandbox);
  await actions.preOk('source');assert.equal(sandbox.ED,'canonical');
+});
+test('emisión de planilla anuncia éxito después de sincronizar el formulario',async()=>{
+ const file=readFileSync('public/app/13-vistas-personal.js','utf8');
+ const action=file.slice(file.indexOf('async function emitirBorradorPlanilla('),file.indexOf('async function pagarPlanilla('));
+ const avisos=[];let terminar;
+ const sincronizacion=new Promise(resolve=>{terminar=resolve;});
+ const sandbox={window:{__ERP_PLANILLA_PREVIEW:{}},toast:mensaje=>avisos.push(mensaje),
+ ejecutarPlanillaRpc:async(_nombre,_payload,aviso)=>{if(aviso)avisos.push(aviso);},sincronizarVistaPlanilla:()=>sincronizacion};
+ vm.createContext(sandbox);vm.runInContext(action,sandbox);
+ const tarea=sandbox.emitirBorradorPlanilla('fixture');
+ await new Promise(resolve=>setImmediate(resolve));
+ try{assert.equal(avisos.length,0,'el aviso temprano permite editar un formulario que aún será sustituido');}
+ finally{terminar();await tarea;}
+ assert.deepEqual(avisos,['Planilla emitida y congelada.']);
 });

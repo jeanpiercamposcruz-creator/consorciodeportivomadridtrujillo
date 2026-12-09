@@ -5,10 +5,10 @@ import { fixtureConfig,auth,cleanHistory,cleanSolicitud } from './preregistro-fi
 async function login(page:Page){
  await page.goto('/');await page.locator('#lu').fill(process.env.ERP_USER!);await page.locator('#lp').fill(process.env.ERP_PASSWORD!);
  await page.getByRole('button',{name:'Iniciar sesión'}).click();
- await expect(page.getByRole('button',{name:/Pre-registro/})).toBeVisible();
+ await expect(page.getByRole('button',{name:/PRE-REGISTRO/})).toBeVisible();
 }
 async function openPre(page:Page,dni:string){
- await page.getByRole('button',{name:/Pre-registro/}).click();
+ await page.getByRole('button',{name:/PRE-REGISTRO/}).click();
  await expect(page.locator('#pt tr').filter({hasText:dni})).toBeVisible();
  return page.locator('#pt tr').filter({hasText:dni});
 }

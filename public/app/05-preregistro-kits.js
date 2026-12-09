@@ -106,7 +106,7 @@ const preF = () => {
 };
 const vwPre = () =>
   PR === null
-    ? "<div class=card><p class=mu>Cargando...</p></div>"
+    ? "<div class=card><p class=mu>Cargando solicitudes. Si la consulta falla, puedes reintentar.</p><button class=g data-f=cargarPre>Actualizar</button></div>"
     : `<div class=card><div class=fg>${fl("Buscar", `<input placeholder="Nombre, DNI o apoderado" value="${esc(PF.q)}" data-in=preQ>`)}${fl(
         "Modalidad",
         "<select data-ch=preM>" +
