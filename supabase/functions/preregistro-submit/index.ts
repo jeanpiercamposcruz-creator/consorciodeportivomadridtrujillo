@@ -94,9 +94,14 @@ Deno.serve(async (req: Request) => {
     persistenceStarted=true;
     const response=await rpc('preregistros',row);
     if (!response.ok) {
-      // Respuesta HTTP explícita: INSERT atómico rechazado, sin fila confirmada.
-      persistenceStarted=false;
-      throw Error('Registro rechazado');
+      // Solo errores SQL de datos/constraints/autorización prueban el rechazo
+      // del INSERT atómico. Un gateway puede devolver incluso 502/503/504
+      // después del COMMIT; HTTP por sí solo no autoriza borrar documentos.
+      const error = await response.json().catch(() => null);
+      const definitive = response.status >= 400 && response.status < 500 &&
+        /^(22[0-9A-Z]{3}|23[0-9A-Z]{3}|42501|P0001)$/.test(error?.code || '');
+      if (definitive) persistenceStarted=false;
+      throw Error('Registro sin confirmar');
     }
     return reply(200);
   } catch {
@@ -108,6 +113,8 @@ Deno.serve(async (req: Request) => {
         if (!cleanup.ok) console.error('preregistro: limpieza pendiente');
       } catch { console.error('preregistro: limpieza pendiente'); }
     }
-    return reply(400,'No se pudo enviar. Revisa los datos y archivos; si ya enviaste una solicitud, consulta en la sede.');
+    return persistenceStarted
+      ? reply(503,'No se pudo confirmar la respuesta. Conservamos los documentos; consulta en la sede antes de volver a enviar.')
+      : reply(400,'No se pudo enviar. Revisa los datos y archivos; si ya enviaste una solicitud, consulta en la sede.');
   }
 });

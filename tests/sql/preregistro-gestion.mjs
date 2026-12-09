@@ -1,3 +1,5 @@
+import { readFileSync } from 'node:fs';
+import { PNG } from 'pngjs';
 import { createRequire } from 'node:module';
 import assert from 'node:assert/strict';
 import { randomBytes,randomUUID } from 'node:crypto';
@@ -7,6 +9,14 @@ if(process.env.CI!=='true'||process.env.GITHUB_ACTIONS!=='true'||url!=='postgres
 const [db,a,b]=Array.from({length:3},()=>new Client({connectionString:url}));
 for(const [i,c] of [db,a,b].entries()) c.on('error',error=>console.error('Conexión SQL R2 '+i+': '+error.message));
 await Promise.all([db,a,b].map(c=>c.connect()));
+const status=JSON.parse(readFileSync(process.env.ERP_LOCAL_STATUS,'utf8'));
+assert.equal(status.API_URL,'http://127.0.0.1:54321');
+const service={apikey:status.SERVICE_ROLE_KEY,Authorization:'Bearer '+status.SERVICE_ROLE_KEY};
+const png=PNG.sync.write({width:2,height:2,data:Buffer.alloc(16,255)});
+async function upload(path){
+ const response=await fetch(status.API_URL+'/storage/v1/object/documentos/'+path,{method:'POST',headers:{...service,'Content-Type':'image/png'},body:png});
+ assert.ok(response.ok,await response.text());
+}
 const ids=[],alumnos=[],paths=[];
 const year=new Date().getUTCFullYear(),today=new Intl.DateTimeFormat('en-CA',{timeZone:'America/Lima'}).format(new Date());
 let n=0;
@@ -14,6 +24,7 @@ const check=(value,label)=>{assert.ok(value,label);console.log('OK ADM SQL: '+la
 async function seed(){
  const id=randomBytes(16).toString('hex'),dni=String(81810000+(++n));ids.push(id);
  const path=`preregistro/${id}/dni-1796800000000.png`;paths.push(path);
+ await upload(path);
  await db.query(`INSERT INTO public.preregistros(id,modalidad,nombres,apellidos,dni,sexo,fecha_nacimiento,deporte_id,sede_id,horario_id,apoderado,celular_apoderado,doc_dni_frente)
  VALUES($1,'Virtual','Persona','Sintética',$2,'F',$3,'DEP-LOCAL','SED-LOCAL-A','HOR-LOCAL-A','Tutor Sintético','987654321',$4)`,[id,dni,`${year-12}-06-15`,path]);
  return (await db.query('SELECT * FROM public.preregistros WHERE id=$1',[id])).rows[0];
@@ -22,7 +33,7 @@ async function payload(p){
  const sample=(await db.query("SELECT to_jsonb(a) j FROM public.alumnos a WHERE id='SINT-01'")).rows[0].j;
  const id='QA-PRE-R2-'+randomBytes(5).toString('hex');alumnos.push(id);
  const student={...sample,id,nombres:p.nombres,apellidos:p.apellidos,dni:p.dni,sexo:p.sexo,fecha_nacimiento:`${year-12}-06-15`,sede_id:p.sede_id,deporte_id:p.deporte_id,horario_id:p.horario_id,
- costo_matricula:10,costo_mensualidad:20,meses:2,monto_pagado:0,fecha_registro:today,doc_dni_frente:p.doc_dni_frente,doc_seguro:null,doc_ficha:null,foto:p.foto,qr_token:randomBytes(8).toString('hex'),monto_pagar_hoy:0};
+ costo_matricula:10,costo_mensualidad:20,meses:2,monto_pagado:0,fecha_registro:today,doc_dni_frente:p.doc_dni_frente,doc_seguro:p.doc_seguro,doc_ficha:p.doc_ficha,foto:p.foto,qr_token:randomBytes(8).toString('hex'),monto_pagar_hoy:0};
  const cuotas=[1,2].map(numero=>({id:randomUUID(),alumno_id:id,numero_cuota:numero,fecha_vencimiento:today,monto:20,monto_abonado:0,saldo_pendiente:20,estado:'Pendiente'}));
  return [{name:'alumnos',insert:[student]},{name:'cronograma_cuotas',insert:cuotas},{name:'caja_movimientos',insert:[]}];
 }
@@ -92,6 +103,55 @@ try{
  await error(a,'SELECT public.preregistro_convertir($1,$2)',[invalid.id,JSON.stringify(foreign)],'22023');
  const docs=await payload(invalid);docs[0].insert[0].doc_dni_frente=paths[0];
  await error(a,'SELECT public.preregistro_convertir($1,$2)',[invalid.id,JSON.stringify(docs)],'23514');
+ // Existencia y correspondencia se comprueban contra objetos reales del stack,
+ // incluso cuando alumno y fuente repiten la misma referencia falsa.
+ const documentSource=await seed();
+ async function changeDocs(dni,seguro=null,ficha=null){
+  await db.query('UPDATE public.preregistros SET doc_dni_frente=$2,doc_seguro=$3,doc_ficha=$4 WHERE id=$1',[documentSource.id,dni,seguro,ficha]);
+  return (await db.query('SELECT * FROM public.preregistros WHERE id=$1',[documentSource.id])).rows[0];
+ }
+ async function rejectedDocs(source,label){
+  const lot=await payload(source);
+  await error(a,'SELECT public.preregistro_convertir($1,$2)',[source.id,JSON.stringify(lot)],'23514');
+  assert.equal((await db.query('SELECT estado FROM public.preregistros WHERE id=$1',[source.id])).rows[0].estado,'Pendiente');
+  assert.equal((await db.query('SELECT 1 FROM public.alumnos WHERE id=$1',[lot[0].insert[0].id])).rowCount,0);
+  assert.equal((await db.query('SELECT 1 FROM public.cronograma_cuotas WHERE alumno_id=$1',[lot[0].insert[0].id])).rowCount,0);
+  check(true,label+' sin matrícula parcial ni cambio de fuente');
+ }
+ await rejectedDocs(await changeDocs(`preregistro/${documentSource.id}/dni-1796800000001.png`),'referencia inexistente aunque alumno y fuente coincidan');
+ await rejectedDocs(await changeDocs(p.doc_dni_frente),'objeto existente de otra solicitud');
+ await rejectedDocs(await changeDocs(null,documentSource.doc_dni_frente),'DNI existente usado como seguro');
+ await rejectedDocs(await changeDocs(null,null,documentSource.doc_dni_frente),'DNI existente usado como ficha');
+ // Otro bucket no satisface la referencia al bucket privado documentos.
+ const missing=`preregistro/${documentSource.id}/dni-1796800000002.png`;
+ await db.query("INSERT INTO storage.buckets(id,name) VALUES('qa-otro-bucket','qa-otro-bucket')");
+ await db.query("INSERT INTO storage.objects(bucket_id,name) VALUES('qa-otro-bucket',$1)",[missing]);
+ try{await rejectedDocs(await changeDocs(missing),'nombre existente solo en otro bucket');}
+ finally{await db.query("DELETE FROM storage.objects WHERE bucket_id='qa-otro-bucket'");await db.query("DELETE FROM storage.buckets WHERE id='qa-otro-bucket'");}
+ // NULL/vacío y nombres históricos no requieren documentos opcionales ficticios.
+ async function acceptedDocs(source,label){
+  const lot=await payload(source),student=lot[0].insert[0];
+  await a.query('BEGIN');
+  try{
+   await a.query('SELECT public.preregistro_convertir($1,$2)',[source.id,JSON.stringify(lot)]);
+   await a.query('SET CONSTRAINTS ALL IMMEDIATE');
+   const actual=(await a.query('SELECT doc_dni_frente,doc_seguro,doc_ficha FROM public.alumnos WHERE id=$1',[student.id])).rows[0];
+   assert.deepEqual(actual,{doc_dni_frente:source.doc_dni_frente,doc_seguro:source.doc_seguro,doc_ficha:source.doc_ficha});
+   check(true,label);
+  }finally{await a.query('ROLLBACK');}
+ }
+ await acceptedDocs(await changeDocs(null),'opcional NULL sin referencia inventada');
+ await acceptedDocs(await changeDocs('','',''),'opcionales vacíos sin referencia inventada');
+ const historic='historico/documento-original.png';paths.push(historic);await upload(historic);
+ await acceptedDocs(await changeDocs(historic),'ruta histórica real conservada literalmente');
+ const legacyPrefix=`preregistro/${documentSource.id}/dni-123.png`;paths.push(legacyPrefix);await upload(legacyPrefix);
+ await acceptedDocs(await changeDocs(legacyPrefix),'timestamp histórico sin exigir formato nuevo');
+ for(const type of ['seguro','ficha']){const path=`preregistro/${documentSource.id}/${type}-1796800000000.png`;paths.push(path);await upload(path);}
+ const full=await changeDocs(documentSource.doc_dni_frente,paths.at(-2),paths.at(-1));
+ await acceptedDocs(full,'tres documentos presentes y correspondientes conservados');
+ const bytes=await fetch(status.API_URL+'/storage/v1/object/authenticated/documentos/'+full.doc_dni_frente,{headers:service});
+ assert.ok(bytes.ok);assert.deepEqual(Buffer.from(await bytes.arrayBuffer()),png);
+ check(true,'bytes originales siguen recuperables tras validaciones y rollback');
  // Rechazar frente a convertir: el rechazo confirmado gana y no hay escritura parcial.
  const rejected=await seed(),rp=await payload(rejected);
  await a.query('BEGIN');await a.query('SELECT public.preregistro_rechazar($1)',[rejected.id]);
@@ -127,12 +187,16 @@ try{
  await db.query('DELETE FROM public.preregistros WHERE id=ANY($1)',[ids]);
  await db.query('DELETE FROM public.cronograma_cuotas WHERE alumno_id=ANY($1)',[alumnos]);
  await db.query('DELETE FROM public.alumnos WHERE id=ANY($1)',[alumnos]);
- await db.query('DELETE FROM private.documentos_confirmados WHERE ruta=ANY($1)',[paths]);
+ // Incluye rutas falsas conservadas por el fixture UPDATE, sin tocar otras rutas.
+ await db.query("DELETE FROM private.documentos_confirmados WHERE ruta=ANY($1) OR split_part(ruta,'/',2)=ANY($2)",[paths,ids]);
  await db.query('COMMIT');
  assert.equal((await db.query('SELECT 1 FROM public.preregistros WHERE id=ANY($1)',[ids])).rowCount,0);
  assert.equal((await db.query('SELECT 1 FROM public.alumnos WHERE id=ANY($1)',[alumnos])).rowCount,0);
  assert.equal((await db.query('SELECT 1 FROM public.cronograma_cuotas WHERE alumno_id=ANY($1)',[alumnos])).rowCount,0);
  assert.equal((await db.query('SELECT 1 FROM private.documentos_confirmados WHERE ruta=ANY($1)',[paths])).rowCount,0);
+ const removal=await fetch(status.API_URL+'/storage/v1/object/documentos',{method:'DELETE',headers:{...service,'Content-Type':'application/json'},body:JSON.stringify({prefixes:paths})});
+ assert.ok(removal.ok,await removal.text());
+ assert.equal((await db.query("SELECT 1 FROM storage.objects WHERE bucket_id='documentos' AND name=ANY($1)",[paths])).rowCount,0);
  console.log('PREREGISTRO_R2_RESIDUOS 0');
  await Promise.all([db,a,b].map(c=>c.end()));
 }
