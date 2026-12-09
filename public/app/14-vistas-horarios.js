@@ -1344,13 +1344,14 @@ if (supabaseDashboardUrl === "https://yiredilknlwbzwvwlqyx.supabase.co" || supab
 }
 
 function gerRow(s, ym) {
+  const sumaCentimos = (valores) => valores.reduce((t, n) => t + Math.round((Number(n) || 0) * 100), 0) / 100;
   const mc = cajaParaUtilidad().filter((x) => x.sede === s.id && x.f?.startsWith(ym)),
-    ing = mc.filter((x) => x.t === "I").reduce((t, x) => t + x.m, 0),
+    ing = sumaCentimos(mc.filter((x) => x.t === "I").map((x) => x.m)),
     // Alquiler y planilla se calculan por separado abajo; no deben repetirse en "otros egresos".
     eg = mc
       .filter((x) => x.t === "E" && !gastoCalculadoCaja(x.c))
-      .reduce((t, x) => t + x.m, 0),
-    kc = S.kits.filter((k) => k.est !== "Anulada" && k.sede === s.id && k.f.startsWith(ym)).reduce((t, k) => t + k.c, 0),
+      .reduce((t, x) => t + Math.round((Number(x.m) || 0) * 100), 0) / 100,
+    kc = sumaCentimos(S.kits.filter((k) => k.est !== "Anulada" && k.sede === s.id && k.f.startsWith(ym)).map((k) => k.c)),
     datosPlanilla = U?.rol === "ADM" ? PLANILLA_UTILIDAD[ym] : null,
     plEstimado = U?.rol === "ADM" ? S.asis
       .filter((x) => x.t === "P" && x.ok && x.f.startsWith(ym) && x.f <= today()
@@ -1358,13 +1359,14 @@ function gerRow(s, ym) {
       .reduce((t, x) => {
         const h = S.hor.find((h) => h.id === x.h);
         const p = S.personal.find((p) => p.id === x.ref);
-        return h && p && h.sede === s.id ? t + hrs(h) * p.precio : t;
-      }, 0) : 0,
+        return t + (h && p && h.sede === s.id ? Math.round(hrs(h) * p.precio * 100) : 0);
+      }, 0) / 100 : 0,
     pl = datosPlanilla
       ? (datosPlanilla.devengoSedes.get(s.id) || 0) + plEstimado
       : plEstimado;
-  const al = costoSedeEnMes(s, ym);
-  return { s, ing, eg, kc, pl, al, u: ing - eg - kc - pl - al };
+  const al = Math.round(costoSedeEnMes(s, ym) * 100) / 100;
+  const egCentimos = Math.round(eg * 100), plCentimos = Math.round(pl * 100), alCentimos = Math.round(al * 100);
+  return { s, ing, eg: egCentimos / 100, kc, pl: plCentimos / 100, al, u: (Math.round(ing * 100) - egCentimos - Math.round(kc * 100) - plCentimos - alCentimos) / 100 };
 }
 const gerIni = () =>
   ([
@@ -1375,7 +1377,7 @@ const gerIni = () =>
   ].filter(Boolean).sort()[0] || today()).slice(0, 7);
 const gerU = (s, ym, ini) => (ym < ini ? 0 : gerRow(s, ym).u);
 const gerNet = (ym, ini, sedeId = GS) => sedeId === "*"
-  ? S.sedes.reduce((t, s) => t + gerU(s, ym, ini), 0)
+  ? S.sedes.reduce((t, s) => t + Math.round(gerU(s, ym, ini) * 100), 0) / 100
   : gerU(S.sedes.find((s) => s.id === sedeId) || { id: "" }, ym, ini);
 const lastMonths = (ym, n) => {
   let [y, m] = ym.split("-").map(Number);
@@ -1481,7 +1483,7 @@ VW.ger = () => {
     sedesFiltradas = GS === "*" ? S.sedes : S.sedes.filter((s) => s.id === GS),
     rows = sedesFiltradas.map((s) => ({ ...gerRow(s, GM), tr: lastMonths(GM, 6).map((m) => gerU(s, m, ini)) })),
     mx = Math.max(1, ...rows.map((r) => Math.abs(r.u))),
-    tot = rows.reduce((t, r) => t + r.u, 0),
+    tot = rows.reduce((t, r) => t + Math.round(r.u * 100), 0) / 100,
     ms = mesesRango(),
     nets = ms.map((m) => gerNet(m, ini, GS)),
     mats = ms.map((m) => S.alu.filter((a) => (a.fecha || "").startsWith(m) && (GS === "*" || a.sede === GS)).length),

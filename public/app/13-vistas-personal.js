@@ -254,6 +254,12 @@ function perCtr() {
 }
 let PER_PLANILLA_CACHE = null;
 const periodoPlanilla = () => today().slice(0, 7) + "-01";
+async function sincronizarVistaPlanilla(id, fecha = "") {
+  const planilla = (PER_PLANILLA_CACHE?.planillas || []).find((p) => p.id === id);
+  const meses = [planilla?.periodo?.slice(0, 7), fecha?.slice(0, 7)].filter(Boolean);
+  await refrescarCachePlanillasUtilidad(meses);
+  await renderPlanillasEnPersonal();
+}
 async function pedirDashboardPlanillas(periodo) {
   if (!/^\d{4}-\d{2}-01$/.test(periodo || "")) throw new Error("Selecciona un mes válido.");
   const r = await sb("/rest/v1/rpc/erp_dashboard_planillas", {
@@ -343,7 +349,7 @@ async function anularPlanilla(id) {
   if (!id || !fechaOk(fecha) || fecha > today() || !motivo) return toast("Selecciona una planilla e ingresa fecha contable y motivo válidos.");
   try {
     await ejecutarPlanillaRpc("erp_anular_planilla", { p_planilla_id: id, p_fecha_contable: fecha, p_motivo: limpiar(motivo, 240) }, "Anulación registrada mediante ajuste compensatorio.");
-    await renderPlanillasEnPersonal();
+    await sincronizarVistaPlanilla(id, fecha);
   } catch (error) { toast(error.message); }
 }
 async function derivarIdOperacionPlanilla(backend, usuario, tipo, huella) {
@@ -420,7 +426,7 @@ async function emitirBorradorPlanilla(id) {
   try {
     await ejecutarPlanillaRpc("erp_emitir_planilla", { p_planilla_id: id }, "Planilla emitida y congelada.");
     window.__ERP_PLANILLA_PREVIEW = null;
-    await renderPlanillasEnPersonal();
+    await sincronizarVistaPlanilla(id);
   } catch (error) { toast(error.message); }
 }
 async function pagarPlanilla(id) {
@@ -431,7 +437,7 @@ async function pagarPlanilla(id) {
     const huella = JSON.stringify([id, montoPago, fecha, sede, referencia]);
     const operacion = await idOperacionPlanilla("pago", huella);
     await ejecutarPlanillaRpc("erp_pagar_planilla", { p_planilla_id: id, p_operacion_id: operacion, p_monto: montoPago, p_fecha: fecha, p_sede_caja_id: sede, p_referencia: referencia }, "Pago registrado junto con su egreso de Caja.");
-    await renderPlanillasEnPersonal();
+    await sincronizarVistaPlanilla(id, fecha);
   } catch (error) { toast(error.message); }
 }
 async function revertirPagoPlanilla(id) {
@@ -443,7 +449,7 @@ async function revertirPagoPlanilla(id) {
     const huella = JSON.stringify([id, fecha, limpiar(motivo, 120), limpiar(referenciaRecuperacion, 120)]);
     const operacion = await idOperacionPlanilla("reversion", huella);
     await ejecutarPlanillaRpc("erp_revertir_pago_planilla", { p_pago_id: id, p_operacion_id: operacion, p_fecha: fecha, p_motivo: motivo, p_referencia_recuperacion: referenciaRecuperacion }, "Recuperación registrada en Caja con su evidencia.");
-    await renderPlanillasEnPersonal();
+    await sincronizarVistaPlanilla((PER_PLANILLA_CACHE?.movimientos || []).find((m) => m.pago_id === id)?.planilla_id, fecha);
   } catch (error) { toast(error.message); }
 }
 function seleccionarPlanillaPago(id) { const select = $("#pp_pago_planilla"); if (select) { select.value = id; select.focus(); } }
