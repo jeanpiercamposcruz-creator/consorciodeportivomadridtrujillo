@@ -12,7 +12,7 @@ if (
 
 export default defineConfig({
   testDir: '.',
-  testMatch: ['**/qa/supabase-local/*.spec.ts', '**/tests/example.spec.ts', '**/tests/financial-math.spec.ts'],
+  testMatch: ['**/qa/supabase-local/*.spec.ts', '**/tests/example.spec.ts', '**/tests/financial-math.spec.ts', '**/tests/public-preregistro.spec.ts', '**/tests/preregistro-storage-cleanup.spec.ts'],
   grep: /@matriculas|@integracion-local|@vinculos-caja|@autorizacion-asistencias|@autorizacion-indumentaria|@sedes-alquileres|@autorizacion-sedes-alquileres|@finanzas-alquileres|@horarios-categorias|@autorizacion-horarios-categorias|@personal-planillas|@dashboard-gerencial|@preregistro-publico/,
   workers: 1,
   retries: 0,

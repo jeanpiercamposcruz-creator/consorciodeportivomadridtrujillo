@@ -12,7 +12,6 @@ on:
       - 'supabase/migrations/**'
       - 'supabase/functions/**'
       - 'tests/security/**'
-      - 'qa/supabase-local/**'
       - 'public/app/**'
       - 'app/**'
       - 'proxy.ts'
@@ -21,6 +20,9 @@ on:
       - 'package-lock.json'
       - 'tests/example.spec.ts'
       - 'tests/financial-math.spec.ts'
+      - 'tests/public-preregistro.spec.ts'
+      - 'tests/preregistro-storage-cleanup.spec.ts'
+      - 'tests/unit/**'
       - 'tests/sql/**'
       - 'qa/supabase-local/personal-planillas.spec.ts'
 
