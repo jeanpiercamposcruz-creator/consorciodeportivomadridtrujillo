@@ -643,7 +643,8 @@ test.describe('Pruebas funcionales del ERP Consorcio Deportivo', () => {
     await page.locator('#pp_reversion_fecha').fill(fecha);
     await page.locator('#pp_reversion_motivo').fill('Devolución UI QA');
     await page.locator('#pp_reversion_ref').fill('REC-UI-PLANILLA');
-    await page.locator('button[data-f="planillaRevertir"]').first().click();
+    await page.locator('#per_pay_data tr').filter({ hasText: 'QA-UI-PLANILLA' })
+      .locator('button[data-f="planillaRevertir"]').click();
     await expect(page.locator('#toast')).toContainText('Recuperación registrada en Caja con su evidencia');
     await expect(page.locator('#per_pay_data')).toContainText('Recuperación');
     await expect(page.locator('#per_pay_data')).toContainText('Emitida');

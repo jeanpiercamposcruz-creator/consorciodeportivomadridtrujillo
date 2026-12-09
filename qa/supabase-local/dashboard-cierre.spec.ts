@@ -71,6 +71,12 @@ test('Cierre integral multisede/multimes: fuentes persistidas, tabla, gráficos,
   const cuotas = await request.get(process.env.NEXT_PUBLIC_SUPABASE_URL!+'/rest/v1/cronograma_cuotas?alumno_id=like.QA-CIERRE-ALU-*&order=alumno_id,numero_cuota', { headers });
   expect(cuotas.ok()).toBeTruthy();
   expect((await cuotas.json()).map((x: { monto_abonado: number; saldo_pendiente: number }) => [x.monto_abonado,x.saldo_pendiente])).toEqual([[80,0],[50.01,29.99],[90,0],[40.01,49.99]]);
+  const financiero=await request.post(process.env.NEXT_PUBLIC_SUPABASE_URL!+'/rest/v1/rpc/erp_dashboard_planillas', { headers, data: { p_mes:m2+'-01' } });
+  expect(financiero.ok()).toBeTruthy();
+  const resumen=await financiero.json();
+  expect([resumen.devengo,resumen.ajustes_contables,resumen.efectivo_egresos_transaccionales,resumen.efectivo_recuperaciones,resumen.saldo_actual].map(Number)).toEqual([0,-100.01,40,40,100.01]);
+  // El ajuste conserva exactamente la imputación original, incluido el céntimo residual.
+  expect(resumen.devengo_sedes.filter((x: {sede_id:string})=>x.sede_id.startsWith('SED-QA-CIERRE-')).map((x: {sede_id:string;monto:number})=>[x.sede_id,Number(x.monto)])).toEqual([['SED-QA-CIERRE-A',0],['SED-QA-CIERRE-B',0]]);
   await abrir(page, 'ger');
   const acumulado: Record<string, number> = { 'Cierre A':0, 'Cierre B':0, 'Total global':0 };
   await page.evaluate(() => Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { write: async (items: ClipboardItem[]) => {
@@ -102,7 +108,7 @@ test('Cierre integral multisede/multimes: fuentes persistidas, tabla, gráficos,
       const titulo=(await page.locator(`svg[aria-label="Utilidad neta por mes"] g[data-i="${mes}"] title`).textContent())!;
       expect(centimos(titulo.slice(titulo.indexOf(':')+1))).toBe(esperados[mes][nombre][5]);
       const mats=(await page.locator(`svg[aria-label="Matrículas registradas por mes"] g[data-i="${mes}"] title`).textContent())!;
-      expect(mats).toMatch(new RegExp(`: ${mes===m1?(sede==='*'?2:1):0} matrículas$`));
+      expect(mats).toMatch(new RegExp(`: ${mes===m1?(sede==='*'?2:1):(mes===m2 && sede==='*'?2:0)} matrículas$`));
       if(sede!=='*') {
         const filtradas=(await tsv(page)).split('\n').map(x=>x.split('\t'));
         expect(filtradas[1].slice(2).map(centimos)).toEqual(esperados[mes][nombre]);
@@ -171,6 +177,9 @@ test('Caché financiera se actualiza al emitir, pagar, recuperar y anular desde 
     await listo(page);
     await page.locator('[data-ch=setGers]').selectOption('*');
     const filas=(await tsv(page)).split('\n').map(x=>x.split('\t'));
+    const totalEsperado=[...esperados[m2]['Total global']];
+    totalEsperado[2]+=extras[0]+extras[1]; totalEsperado[5]-=extras[0]+extras[1];
+    expect(filas.find(x=>x[1]==='Total global')!.slice(2).map(centimos)).toEqual(totalEsperado);
     for(const [i,nombre] of ['Cierre A','Cierre B'].entries()) {
       const esperado=[...esperados[m2][nombre]];
       esperado[2]+=extras[i]; esperado[5]-=extras[i];
@@ -181,12 +190,10 @@ test('Caché financiera se actualiza al emitir, pagar, recuperar y anular desde 
     }
     await abrir(page,'personal');
     await page.locator('[data-f=perTab][data-i=p]').click();
-    await page.locator('[data-f=planillaCargar]').click();
     await expect(page.locator('#pp_pago_planilla')).toBeVisible();
   };
   await abrir(page,'personal');
   await page.locator('[data-f=perTab][data-i=p]').click();
-  await page.locator('[data-f=planillaCargar]').click();
   const row=page.locator('#per_pay_data tbody tr').filter({hasText:'QA-CIERRE-INTERACTIVO'});
   await expect(row).toBeVisible();
   const emitir=row.locator('[data-f=planillaEmitir]');
@@ -221,6 +228,7 @@ test('Caché financiera se actualiza al emitir, pagar, recuperar y anular desde 
   await expect(row).toContainText('Anulada');
   await abrir(page,'ger');
   await listo(page);
+  await page.locator('[data-ch=setGers]').selectOption('*');
   const fila=(await tsv(page)).split('\n').map(x=>x.split('\t')).find(x=>x[1]==='Cierre A')!;
   expect(fila.slice(2).map(centimos)).toEqual(esperados[m2]['Cierre A']);
   expect(navegaciones).toEqual([]);
