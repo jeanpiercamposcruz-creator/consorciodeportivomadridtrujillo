@@ -4,6 +4,19 @@
    ================================================================== */
 const FN = {
   ...NEW_FN,
+  planillasDash: () => cargarDashboardPlanillas(),
+  planillaTarifa: () => registrarTarifaPlanilla(),
+  planillaCrear: () => crearBorradorPlanilla(),
+  planillaActualizar: (i) => actualizarBorradorPlanilla(i),
+  planillaCargar: () => renderPlanillasEnPersonal(),
+  planillaCalcular: (i) => calcularBorradorPlanilla(i),
+  planillaEmitir: (i) => emitirBorradorPlanilla(i),
+  planillaPagar: (i) => pagarPlanilla(i),
+  planillaPagoSeleccionar: (i) => PLANILLA_UI_ACTIONS.seleccionarPago(i),
+  planillaRevertir: (i) => revertirPagoPlanilla(i),
+  planillaAnular: (i) => anularPlanilla(i),
+  planillaVariableAgregar: () => PLANILLA_UI_ACTIONS.agregarVariable(),
+  planillaVariableQuitar: (_, __, ___, button) => PLANILLA_UI_ACTIONS.quitarVariable(button),
   nav: (i) => go(i),
   kSel: (i) => {
     KSEL = i;

@@ -243,7 +243,10 @@ function ccAuto() {
   R();
 }
 
-if (window.__ERP_CONFIG__?.supabaseUrl === "https://yiredilknlwbzwvwlqyx.supabase.co") {
+if (
+  window.__ERP_CONFIG__?.supabaseUrl === "https://yiredilknlwbzwvwlqyx.supabase.co" ||
+  (location.origin === "http://127.0.0.1:3102" && window.__ERP_CONFIG__?.supabaseUrl === "http://127.0.0.1:54321")
+) {
   Object.defineProperty(window, "__ERP_QA_PERSONAL__", {
     configurable: true,
     value: Object.freeze({

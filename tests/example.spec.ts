@@ -495,7 +495,163 @@ test.describe('Pruebas funcionales del ERP Consorcio Deportivo', () => {
     await expect(page.getByRole('heading', { name: 'Contratos del personal', exact: true })).toBeVisible();
 
     await page.locator('button[data-f="perTab"][data-i="p"]').click();
-    await expect(page.getByRole('heading', { name: 'Pagos y liquidaciones de la semana', exact: true })).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'Vigencias y planillas mensuales', exact: true })).toBeVisible();
+    await expect(page.locator('#pp_modalidad')).toBeVisible();
+    await expect(page.locator('#pp_params')).toHaveCount(0);
+    await expect(page.locator('#pp_prorratear')).toBeVisible();
+    await expect(page.locator('#pp_asignaciones')).toBeVisible();
+    await expect(page.locator('#pp_variables')).toBeVisible();
+    await expect(page.locator('#app')).not.toContainText('"prorratear_dias_calendario"');
+    await page.locator('button[data-f="planillaCargar"]').click();
+    await expect(page.locator('#per_pay_data')).toContainText('Devengo del periodo de servicio');
+
+    await page.locator('button[data-f="go"][data-i="home"]').last().click();
+    await expect(page.getByRole('heading', { name: 'Planillas · conciliación gerencial', exact: true })).toBeVisible();
+    await page.locator('button[data-f="planillasDash"]').click();
+    await expect(page.locator('#planillas_dash_data')).toContainText('Devengo del periodo de servicio');
+    await expect(page.locator('#planillas_dash_data')).toContainText('Efectivo neto del mes');
+    await expect(page.locator('#planillas_dash_data')).toContainText('Saldo pendiente del periodo');
+  });
+
+  test('Mostrar los cinco estados de ciclo de vida de planillas @personal-planillas', async () => {
+    test.setTimeout(120000);
+    const etiquetas = await page.evaluate(() => eval(`(() => {
+      const planillas = [
+        { estado: 'BORRADOR', devengo: null, pagado_neto: 0, saldo: null, personal_id: 'QA-1' },
+        { estado: 'EMITIDA', devengo: 100, pagado_neto: 0, saldo: 100, personal_id: 'QA-2' },
+        { estado: 'EMITIDA', devengo: 100, pagado_neto: 40, saldo: 60, personal_id: 'QA-3' },
+        { estado: 'EMITIDA', devengo: 100, pagado_neto: 100, saldo: 0, personal_id: 'QA-4' },
+        { estado: 'ANULADA', devengo: 100, pagado_neto: 0, saldo: 0, personal_id: 'QA-5' },
+      ];
+      const el = document.createElement('div'); el.innerHTML = tablaConciliacion({ planillas });
+      const estado = [...el.querySelectorAll('tr:first-child th')].findIndex((th) => th.innerText.trim() === 'Estado');
+      return [...el.querySelectorAll('tbody tr')].slice(1).map((tr) => tr.cells[estado].innerText.trim());
+    })()`));
+    expect(etiquetas).toEqual(['Borrador · sin devengo', 'Emitida', 'Parcialmente pagada', 'Pagada', 'Anulada']);
+  });
+
+  test('Las claves de operación se mantienen entre recargas y se aíslan por cuenta y backend @personal-planillas', async ({ browser }) => {
+    test.setTimeout(120000);
+    const operacion = () => page.evaluate(() => eval(`idOperacionPlanilla('pago', '["planilla-QA",1,"2026-12-08","SED-QA","REF-QA"]')`));
+    const reversion = () => page.evaluate(() => eval(`idOperacionPlanilla('reversion', '["pago-QA","2026-12-08","motivo QA","REC-QA"]')`));
+    const original = await operacion();
+    const originalReversion = await reversion();
+    expect(original).toMatch(/^[0-9a-f-]{36}$/i);
+    expect(originalReversion).toMatch(/^[0-9a-f-]{36}$/i);
+    await page.reload({ waitUntil: 'domcontentloaded' });
+    await expect(page.getByText('Alumnos activos')).toBeVisible({ timeout: 30000 });
+    expect(await operacion()).toBe(original);
+    expect(await reversion()).toBe(originalReversion);
+    const nuevaContexto = await browser.newContext();
+    const nuevaPestana = await nuevaContexto.newPage();
+    await nuevaPestana.goto(url!, { waitUntil: 'domcontentloaded' });
+    await nuevaPestana.locator('#lu').fill(usuario!);
+    await nuevaPestana.locator('#lp').fill(password!);
+    await nuevaPestana.getByRole('button', { name: /Iniciar sesión/i }).click();
+    await nuevaPestana.locator('#lu').fill('');
+    await nuevaPestana.locator('#lp').fill('');
+    await expect(nuevaPestana.getByText('Alumnos activos')).toBeVisible({ timeout: 30000 });
+    expect(await nuevaPestana.evaluate(() => eval(`idOperacionPlanilla('pago', '["planilla-QA",1,"2026-12-08","SED-QA","REF-QA"]')`))).toBe(original);
+    expect(await nuevaPestana.evaluate(() => eval(`idOperacionPlanilla('reversion', '["pago-QA","2026-12-08","motivo QA","REC-QA"]')`))).toBe(originalReversion);
+    await nuevaContexto.close();
+    const ambitos = await page.evaluate(() => eval(`Promise.all([
+      derivarIdOperacionPlanilla('https://qa-a.invalid', 'usuario-a', 'pago', 'misma solicitud'),
+      derivarIdOperacionPlanilla('https://qa-a.invalid', 'usuario-b', 'pago', 'misma solicitud'),
+      derivarIdOperacionPlanilla('https://qa-b.invalid', 'usuario-a', 'pago', 'misma solicitud'),
+    ])`)).then(([usuario, otroUsuario, otroBackend]) => ({ usuario, otroUsuario, otroBackend }));
+    expect(ambitos.usuario).not.toBe(ambitos.otroUsuario);
+    expect(ambitos.usuario).not.toBe(ambitos.otroBackend);
+  });
+
+  test('Emisión, pago y reversión desde la interfaz persisten tras recargar @personal-planillas', async () => {
+    test.setTimeout(120000);
+    page.setDefaultTimeout(10000);
+    console.log('Ronda 5B UI: abriendo Personal y Planillas');
+    await page.getByText('Personal y Planillas', { exact: true }).first().click();
+    await page.locator('button[data-f="perTab"][data-i="p"]').click();
+    await expect(page.locator('#pp_persona')).toBeVisible();
+    console.log('Ronda 5B UI: formulario de planillas visible');
+    await page.locator('#pp_persona').selectOption('ZZ-PER-REPORTES');
+    await page.locator('button[data-f="planillaTarifa"]').click();
+    await expect(page.locator('#toast')).toContainText('Ingresa tarifa por hora');
+    await page.locator('#pp_modalidad').selectOption('SUELDO_FIJO');
+    await page.locator('#pp_fijo').fill('100');
+    await page.locator('button[data-f="planillaTarifa"]').click();
+    await expect(page.locator('#toast')).toContainText('Vigencia tarifaria registrada');
+    await page.locator('#pp_prorratear').check();
+    await page.locator('#pp_asignaciones input[type="checkbox"][data-sede="SED-LOCAL-LEGADO"]').check();
+    await page.locator('#pp_asignaciones input[data-porcentaje="SED-LOCAL-LEGADO"]').fill('100');
+    await page.locator('button[data-f="planillaCrear"]').click();
+    await expect(page.locator('#toast')).toContainText('Borrador guardado en Supabase');
+    await expect(page.locator('#per_pay_data')).toContainText('Borrador · sin devengo');
+    console.log('Ronda 5B UI: borrador creado');
+    const idPlanilla = await page.locator('button[data-f="planillaCalcular"]').getAttribute('data-i');
+    expect(idPlanilla).toBeTruthy();
+    await page.locator('button[data-f="planillaCalcular"]').click();
+    await expect(page.locator('#per_pay_data')).toContainText('Vista previa calculada');
+    await page.locator('button[data-f="planillaEmitir"]').last().click();
+    await expect(page.locator('#toast')).toContainText('Planilla emitida y congelada');
+    console.log('Ronda 5B UI: planilla emitida');
+
+    const fechaParts = Object.fromEntries(new Intl.DateTimeFormat('en-US', {
+      timeZone: 'America/Lima', year: 'numeric', month: '2-digit', day: '2-digit',
+    }).formatToParts(new Date()).map(({ type, value }) => [type, value]));
+    const fecha = `${fechaParts.year}-${fechaParts.month}-${fechaParts.day}`;
+    await page.locator('#pp_pago_monto').fill('1.00');
+    await page.locator('#pp_pago_fecha').fill(fecha);
+    await page.locator('#pp_pago_sede').selectOption('SED-LOCAL-LEGADO');
+    await page.locator('#pp_pago_ref').fill('QA-UI-PLANILLA');
+    await page.locator('#pp_pago_planilla').selectOption(idPlanilla!);
+    const solicitudesPago: Array<{ p_operacion_id: string }> = [];
+    let perderPrimeraRespuesta = true;
+    await page.route('**/rest/v1/rpc/erp_pagar_planilla', async (route) => {
+      if (route.request().method() !== 'POST') return route.continue();
+      solicitudesPago.push(route.request().postDataJSON() as { p_operacion_id: string });
+      const respuesta = await route.fetch();
+      if (perderPrimeraRespuesta) {
+        perderPrimeraRespuesta = false;
+        await route.abort('failed');
+      } else {
+        await route.fulfill({ response: respuesta });
+      }
+    });
+    console.log('Ronda 5B UI: enviando pago cuyo primer resultado se perderá');
+    await page.locator('#per_pay_data button[data-f="planillaPagar"]').click({ timeout: 10000 });
+    await expect(page.locator('#toast')).toContainText('Failed to fetch');
+    console.log('Ronda 5B UI: confirmada la pérdida de respuesta del primer pago');
+    await page.reload({ waitUntil: 'domcontentloaded' });
+    await expect(page.getByText('Alumnos activos')).toBeVisible({ timeout: 30000 });
+    await page.getByText('Personal y Planillas', { exact: true }).first().click();
+    await page.locator('button[data-f="perTab"][data-i="p"]').click();
+    await page.locator('button[data-f="planillaCargar"]').click();
+    await expect(page.locator('#pp_pago_planilla')).toBeVisible();
+    await page.locator('#pp_pago_planilla').selectOption(idPlanilla!);
+    await page.locator('#pp_pago_monto').fill('1.00');
+    await page.locator('#pp_pago_fecha').fill(fecha);
+    await page.locator('#pp_pago_sede').selectOption('SED-LOCAL-LEGADO');
+    await page.locator('#pp_pago_ref').fill('QA-UI-PLANILLA');
+    await page.locator('#per_pay_data button[data-f="planillaPagar"]').click({ timeout: 10000 });
+    await expect(page.locator('#toast')).toContainText('Pago registrado junto con su egreso de Caja');
+    console.log('Ronda 5B UI: reintento idempotente confirmado');
+    expect(solicitudesPago).toHaveLength(2);
+    expect(solicitudesPago[0].p_operacion_id).toBe(solicitudesPago[1].p_operacion_id);
+    await expect(page.locator('#per_pay_data')).toContainText('Parcialmente pagada');
+    await expect(page.locator('#per_pay_data tr').filter({ hasText: 'QA-UI-PLANILLA' })).toHaveCount(1);
+    await page.locator('#pp_reversion_fecha').fill(fecha);
+    await page.locator('#pp_reversion_motivo').fill('Devolución UI QA');
+    await page.locator('#pp_reversion_ref').fill('REC-UI-PLANILLA');
+    await page.locator('button[data-f="planillaRevertir"]').first().click();
+    await expect(page.locator('#toast')).toContainText('Recuperación registrada en Caja con su evidencia');
+    await expect(page.locator('#per_pay_data')).toContainText('Recuperación');
+    await expect(page.locator('#per_pay_data')).toContainText('Emitida');
+
+    await page.reload({ waitUntil: 'domcontentloaded' });
+    await expect(page.getByText('Alumnos activos')).toBeVisible({ timeout: 30000 });
+    await page.getByText('Personal y Planillas', { exact: true }).first().click();
+    await page.locator('button[data-f="perTab"][data-i="p"]').click();
+    await page.locator('button[data-f="planillaCargar"]').click();
+    await expect(page.locator('#per_pay_data')).toContainText('Emitida');
+    await expect(page.locator('#per_pay_data')).toContainText('Recuperación');
   });
 
   test('Crear, editar y recuperar contrato del personal desde Supabase QA', async () => {
@@ -747,7 +903,7 @@ test.describe('Pruebas funcionales del ERP Consorcio Deportivo', () => {
   test('Consultar pagos y verificar importes sin modificar registros', async () => {
     await page.getByText('Personal y Planillas', { exact: true }).first().click();
     await page.locator('button[data-f="perTab"][data-i="p"]').click();
-    await expect(page.getByRole('heading', { name: 'Pagos y liquidaciones de la semana', exact: true })).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'Vigencias y planillas mensuales', exact: true })).toBeVisible();
 
     const tabla = page.locator('table').last();
     await expect(tabla.getByText('Pago semana (horas)', { exact: true })).toBeVisible();
@@ -1445,7 +1601,7 @@ test.describe('Pruebas funcionales del ERP Consorcio Deportivo', () => {
     }
   });
 
-  test('Personal excluye asistencias futuras de las horas semanales', async () => {
+  test('Personal excluye asistencias futuras de las horas semanales @personal-planillas', async () => {
     type DiagnosticoPersonalQA = {
       probarHorasFuturasQA: () => { hoy: string; fecha: string; diferencia: number };
     };
@@ -1666,7 +1822,7 @@ test.describe('Pruebas funcionales del ERP Consorcio Deportivo', () => {
       expect(Number(verificado.database.caja[0].monto)).toBe(75);
       expect(verificado.restored.kit?.t).toBe('L');
 
-      page.once('dialog', (dialog) => dialog.accept());
+      await page.evaluate(() => { window.confirm = () => true; });
       await page.locator('button[data-f="delKit"][data-i="' + id + '"]').click();
       await expect(page.locator('#toast')).toContainText('Venta anulada y reversión registrada en Caja');
       verificado = await page.evaluate(async (idPrueba) => {
@@ -1707,7 +1863,7 @@ test.describe('Pruebas funcionales del ERP Consorcio Deportivo', () => {
       const responseRpc = page.waitForResponse((response) =>
         response.url().includes('/rest/v1/rpc/erp_persistir_lote') && response.request().method() === 'POST'
       );
-      page.once('dialog', (dialog) => dialog.accept());
+      await page.evaluate(() => { window.confirm = () => true; });
       await anular.click();
       const rpc = await responseRpc;
       expect(rpc.ok()).toBeTruthy();

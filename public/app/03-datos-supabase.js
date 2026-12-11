@@ -55,7 +55,7 @@ async function sb(path, o = {}, retry = 1, transientRetry = 1, transientAttempt 
   // Esta RPC POST es STABLE, SECURITY INVOKER y exclusivamente de lectura.
   // No habilitar reintentos para otras RPC POST ni para escrituras financieras.
   const retryable = method === "GET" || method === "HEAD" ||
-    (method === "POST" && path === "/rest/v1/rpc/erp_obtener_lote");
+    (method === "POST" && ["/rest/v1/rpc/erp_obtener_lote", "/rest/v1/rpc/erp_dashboard_planillas"].includes(path));
   const ctl = new AbortController();
   const to = setTimeout(() => ctl.abort(), o.timeout || 20000);
   let r;
@@ -293,6 +293,7 @@ const TB = [
       sf: "sueldo_fijo",
       jor: "jornada",
       mv: "permite_varias_sedes",
+      version: "version",
     }),
     read: async () => {
       if (U?.rol === "ADM") return all("personal");
@@ -573,7 +574,9 @@ async function flush() {
     // Para alumnos se adjunta el importe visto al cargar el registro.
     // La RPC lo compara bajo bloqueo antes de aceptar cualquier actualización.
     // jsonb_populate_recordset ignora esta propiedad auxiliar.
-    update: t.n === "alumnos"
+    update: t.n === "personal"
+      ? upd.map((r) => ({ ...r, version: Number(r.version) + 1 }))
+      : t.n === "alumnos"
       ? upd.map((r) => ({
           ...r,
           __expected_finanzas: (() => {
@@ -622,7 +625,29 @@ async function flush() {
   await r.text().catch(() => "");
 
   // Solo se actualiza el snapshot local después de confirmar el lote completo.
-  for (const [t, ins, upd, m] of W) SN[t.n] = m;
+  for (const [t, ins, upd, m] of W) {
+    if (t.n === "personal") {
+      const confirmado = new Map(m);
+      for (const x of ins) {
+        const persona = S.personal.find((p) => p.id === x.id);
+        if (persona) persona.version = 1;
+        const fila = { ...x, version: 1 };
+        confirmado.set(x.id, JSON.stringify(fila));
+      }
+      for (const x of upd) {
+        const persona = S.personal.find((p) => p.id === x.id);
+        if (persona) persona.version = Number(x.version) + 1;
+        const fila = { ...x, version: Number(x.version) + 1 };
+        confirmado.set(x.id, JSON.stringify(fila));
+      }
+      for (const id of delByTable.get(t.n) || []) confirmado.delete(id);
+      // No marcar como persistidos los cambios de pantalla hechos mientras
+      // este lote esperaba respuesta. La cola los enviará con el token nuevo.
+      SN[t.n] = confirmado;
+    } else {
+      SN[t.n] = m;
+    }
+  }
 }
 let SAVE_OK = true; // resultado del último guardado (lo consultan recibos y borrado de pre-registros)
 let SAVE_ERROR = "";
@@ -635,7 +660,9 @@ function save(mensajeExito = "") {
         SAVE_OK = true;
         SAVE_ERROR = "";
         await ver();
-        if (mensajeExito) toast(mensajeExito);
+        // Un guardado anterior no debe anunciar éxito mientras la cola tenga
+        // cambios posteriores esperando persistencia.
+        if (mensajeExito && busy === 1) toast(mensajeExito);
       } catch (e) {
         SAVE_OK = false;
         SAVE_ERROR = String(e);
@@ -644,7 +671,7 @@ function save(mensajeExito = "") {
         }
         console.error(e);
         const duplicado = e === "dup" || String(e).startsWith("dup:");
-        const conflicto = /PT409|40001|La matrícula fue modificada en otra sesión/.test(String(e));
+        const conflicto = /PT409|40001|La matrícula fue modificada en otra sesión|El registro de personal cambió en otra sesión/.test(String(e));
         const cruceHorario = /La categoría ya tiene un horario que se superpone/.test(String(e));
         const poolUnavailable = /PGRST003|PGRST002/.test(String(e));
         toast(
@@ -653,7 +680,9 @@ function save(mensajeExito = "") {
             : cruceHorario
               ? "Otro equipo guardó un horario que se cruza para esa categoría, sede y día. Se recargaron los datos."
             : conflicto
-              ? "La matrícula cambió en otra sesión. Se recargaron los datos; revisa los importes y vuelve a intentarlo."
+              ? /personal cambió en otra sesión/.test(String(e))
+                ? "El registro de personal cambió en otra sesión. Se recargaron los datos; revisa y vuelve a intentarlo."
+                : "La matrícula cambió en otra sesión. Se recargaron los datos; revisa los importes y vuelve a intentarlo."
               : poolUnavailable
                 ? "Supabase no pudo obtener una conexión. El guardado no se confirmó; conserva los cambios en pantalla y reintenta cuando el servicio se recupere."
                 : "No se pudo guardar: revisa la conexión o tus permisos",

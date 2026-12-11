@@ -64,8 +64,13 @@ NODE
 )
 mapfile -t user_ids <<< "$user_ids"
 docker exec -i "supabase_db_$project" psql -U postgres -d postgres -v ON_ERROR_STOP=1 \
-  -v adm="${user_ids[0]}" -v adm2="${user_ids[1]}" <<'SQL'
+  -v adm="${user_ids[0]}" -v adm2="${user_ids[1]}" -v rec="${user_ids[2]}" -v ent="${user_ids[3]}" <<'SQL'
 INSERT INTO public.perfiles (user_id, rol) VALUES (:'adm'::uuid, 'ADM'), (:'adm2'::uuid, 'ADM');
+-- Las identidades no administrativas son perfiles históricos sintéticos del
+-- PostgreSQL efímero. Solo este fixture omite el guard que bloquea altas reales.
+ALTER TABLE public.perfiles DISABLE TRIGGER trg_perfiles_solo_admin;
+INSERT INTO public.perfiles (user_id, rol) VALUES (:'rec'::uuid, 'REC'), (:'ent'::uuid, 'ENT');
+ALTER TABLE public.perfiles ENABLE TRIGGER trg_perfiles_solo_admin;
 SELECT count(*) AS migraciones_aplicadas FROM supabase_migrations.schema_migrations;
 SQL
 
@@ -83,6 +88,8 @@ NODE_PATH="$stack/sql-deps/node_modules" \
   node "$root/tests/sql/reversiones-matricula.mjs"
 docker exec "supabase_db_$project" psql -U postgres -d erp_reversiones_test -v ON_ERROR_STOP=1 \
   -c 'DROP SCHEMA public CASCADE; CREATE SCHEMA public;'
+echo "Regresión numérica aislada: entrenadores, sedes y meses consecutivos"
+node --test "$root/tests/unit/proyeccion-saldos-planilla.test.mjs"
 echo "SQL regresión: asistencias-integridad"
 NODE_PATH="$stack/sql-deps/node_modules" \
   ERP_SQL_TEST_URL=postgresql://postgres:postgres@127.0.0.1:54322/erp_reversiones_test \
@@ -110,6 +117,18 @@ ERP_SQL_TEST_URL=postgresql://postgres:postgres@127.0.0.1:54322/postgres \
 echo "SQL concurrencia: horarios-ronda3a"
 ERP_SQL_TEST_URL=postgresql://postgres:postgres@127.0.0.1:54322/postgres \
   NODE_PATH="$stack/sql-deps/node_modules" node "$root/tests/sql/horarios-ronda3a.mjs"
+echo "SQL regresión: personal-planillas"
+ERP_SQL_TEST_URL=postgresql://postgres:postgres@127.0.0.1:54322/postgres \
+  NODE_PATH="$stack/sql-deps/node_modules" node "$root/tests/sql/personal-planillas.mjs"
+echo "SQL concurrencia real de planillas: dos ADM"
+ERP_SQL_TEST_URL=postgresql://postgres:postgres@127.0.0.1:54322/postgres \
+  NODE_PATH="$stack/sql-deps/node_modules" node "$root/tests/sql/personal-planillas-concurrencia.mjs"
+echo "SQL concurrencia: personal"
+ERP_SQL_TEST_URL=postgresql://postgres:postgres@127.0.0.1:54322/postgres \
+  NODE_PATH="$stack/sql-deps/node_modules" node "$root/tests/sql/personal-concurrencia.mjs"
+echo "SQL integridad histórica: personal"
+ERP_SQL_TEST_URL=postgresql://postgres:postgres@127.0.0.1:54322/postgres \
+  NODE_PATH="$stack/sql-deps/node_modules" node "$root/tests/sql/personal-historico.mjs"
 
 cd "$root"
 echo "Build Next.js"
