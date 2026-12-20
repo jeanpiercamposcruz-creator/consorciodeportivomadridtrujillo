@@ -13,6 +13,7 @@ on:
       - auditoria/codex-personal-planillas
       - auditoria/codex-dashboard-gerencial
       - auditoria/codex-preregistro-publico
+      - auditoria/entrega-sitiosw
       - auditoria/primera-revision
     paths:
       - '.github/workflows/supabase-local.yml'
@@ -61,7 +62,7 @@ jobs:
           git fetch --no-tags origin c2ecff485971070b0023e48b48886360b5559e02
           git diff --exit-code c2ecff485971070b0023e48b48886360b5559e02 HEAD -- supabase/migrations
       - name: Verificar migraciones certificadas y de Prerregistro
-        if: github.ref == 'refs/heads/auditoria/codex-dashboard-gerencial' || github.ref == 'refs/heads/auditoria/primera-revision' || github.ref == 'refs/heads/auditoria/codex-preregistro-publico'
+        if: github.ref == 'refs/heads/auditoria/codex-dashboard-gerencial' || github.ref == 'refs/heads/auditoria/primera-revision' || github.ref == 'refs/heads/auditoria/codex-preregistro-publico' || github.ref == 'refs/heads/auditoria/entrega-sitiosw'
         run: |
           expected=127
           if test -f supabase/migrations/20261209100000_preregistro_publico_seguro.sql; then
