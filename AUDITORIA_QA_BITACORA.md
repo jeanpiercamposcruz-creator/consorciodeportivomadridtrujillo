@@ -1275,3 +1275,7 @@ La tercera prueba nueva recorre botones/formularios reales de Personal y Planill
 - `supabase-local.yml` conserva las ramas y controles previos e incluye Dashboard, `ERP_ONLY_AUTH=false`, comprobación exacta de 127 archivos y diff de migraciones frente al código certificado, ESLint, TypeScript, módulos y el runner efímero completo (build, 6 unitarias, 13 suites SQL y 64 Playwright).
 - Antes de publicar se exige `git diff --check` limpio y verificación de que no cambió ningún otro archivo. El SHA publicado, run IDs, resultados reales y estado de ambos checks automáticos de Vercel se registrarán en un comentario del PR #9, sin otro commit documental. Los resultados post-push aún no se dan por aprobados en esta entrada.
 - Sin fusión de PR #9, sin cambios a PR #8/#10, `main`, producción, QA alojado, datos reales o registros históricos; sin contratación, retry manual ni redeploy manual.
+
+## Integración de Prerregistro Público — preparación
+
+Se incorpora la rama de PR #10 sobre la auditoría actual, conservando las certificaciones anteriores. Se requiere comprobar CI completo antes de fusionar. SITIOSW fue identificado por el propietario como producción. El conector SQL de SITIOSW devolvió 28P01 al consultar migraciones y una consulta de solo lectura. No se modificó producción.

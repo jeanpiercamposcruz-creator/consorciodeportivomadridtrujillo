@@ -149,30 +149,10 @@ async function adjCommit(id) {
   }
 }
 /* Borra de Storage lo reemplazado/eliminado, solo si la ficha guardada ya no lo referencia */
-async function adjLimpiar(id) {
-  const del = [...new Set(DDEL)].filter((x) => DOC_PATH.test(x || ""));
+async function adjLimpiar() {
+  // Los documentos ya confirmados requieren una política del propietario.
+  // La RLS también impide que otro cliente borre sus referencias históricas.
   DDEL = [];
-  if (!del.length) return;
-  try {
-    await sv;
-    const r = await sb(
-      "/rest/v1/alumnos?id=eq." +
-        encodeURIComponent(id) +
-        "&select=doc_dni_frente,doc_seguro,doc_ficha",
-    );
-    if (!r.ok) return;
-    const j = (await r.json())[0];
-    if (!j) return;
-    const en = new Set([j.doc_dni_frente, j.doc_seguro, j.doc_ficha]),
-      b = del.filter((x) => !en.has(x));
-    if (b.length) {
-      const r = await sb("/storage/v1/object/documentos", {
-        method: "DELETE",
-        body: JSON.stringify({ prefixes: b }),
-      });
-      await r.text().catch(() => "");
-    }
-  } catch (e) {}
 }
 /* Foto: recorte cuadrado centrado, 200x200 JPEG (se guarda en alumnos.foto como antes) */
 function fotoData(f) {

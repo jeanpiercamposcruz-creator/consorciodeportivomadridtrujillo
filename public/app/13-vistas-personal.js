@@ -424,9 +424,10 @@ async function calcularBorradorPlanilla(id) {
 async function emitirBorradorPlanilla(id) {
   if (!id) return toast("Elige un borrador existente para emitir.");
   try {
-    await ejecutarPlanillaRpc("erp_emitir_planilla", { p_planilla_id: id }, "Planilla emitida y congelada.");
+    await ejecutarPlanillaRpc("erp_emitir_planilla", { p_planilla_id: id });
     window.__ERP_PLANILLA_PREVIEW = null;
     await sincronizarVistaPlanilla(id);
+    toast("Planilla emitida y congelada.");
   } catch (error) { toast(error.message); }
 }
 async function pagarPlanilla(id) {
