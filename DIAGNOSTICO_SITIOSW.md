@@ -18,3 +18,12 @@ La conexión SQL volvió a funcionar. El conector pudo consultar metadatos y lis
 4. Confirmar respaldo recuperable, configuración de Edge Functions y destino Vercel. Presentar SQL y SHA exactos para autorización de producción.
 
 No se realizaron escrituras en SITIOSW. La rama de entrega y el PR permanecen en revisión.
+
+## Ensayo de transición parcial
+[Diagnóstico aislado](https://github.com/jeanpiercamposcruz-creator/consorciodeportivomadridtrujillo/actions/runs/50572520111) completado. Se reconstruyó la estructura pública mediante metadatos, sin filas reales, con políticas y funciones relevantes. Es una reproducción parcial del entorno.
+
+Se ensayó `qa/supabase-local/sitiosw-puente-experimental.sql` únicamente en la base efímera. Convierte el día numérico a texto conservando el valor y calcula abonos/saldos según el orden de cuotas y el pago acumulado. Verifica primero contrato, cuotas, estados y conciliación de Caja. La prueba sintética distribuyó correctamente S/125 entre dos cuotas de S/100 y rechazó una diferencia de Caja. No se ha probado sobre datos reales.
+
+El ensayo individual de los 130 archivos arrojó 99 compatibles individualmente y 31 que requieren revisión sobre la estructura inicial. Algunos dependen de migraciones anteriores. Este conteo no representa 31 defectos independientes ni valida una secuencia de actualización.
+
+La siguiente fase consiste en construir la secuencia incremental completa, revisar sus efectos sobre datos históricos y probarla de principio a fin con datos representativos. El puente es experimental y permanece fuera de `supabase/migrations`. No ejecutarlo en producción.
