@@ -1,0 +1,52 @@
+#!/usr/bin/env bash
+set -euo pipefail
+[[ "${CI:-}" == true && "${GITHUB_ACTIONS:-}" == true ]] || { echo "Solo GitHub Actions con base efímera" >&2; exit 1; }
+root=$(cd "$(dirname "$0")/../.." && pwd)
+stack=$(mktemp -d)
+project="erp-preflight-${stack##*.}"
+project=${project,,}
+cleanup() {
+  supabase --workdir "$stack" stop --project-id "$project" --no-backup >/dev/null 2>&1 || true
+  rm -rf -- "$stack"
+}
+trap cleanup EXIT
+mkdir -p "$stack/supabase"
+cat > "$stack/supabase/config.toml" <<CONFIG
+project_id = "$project"
+[api]
+port = 54321
+[db]
+port = 54322
+major_version = 17
+[db.seed]
+enabled = false
+CONFIG
+export SUPABASE_INTERNAL_IMAGE_REGISTRY=docker.io
+supabase --workdir "$stack" start -x studio,mailpit,imgproxy,postgres-meta,edge-runtime,logflare,vector,supavisor,realtime
+db="supabase_db_$project"
+docker exec -i "$db" psql -X -U postgres -d postgres -v ON_ERROR_STOP=1 -q < "$root/qa/supabase-local/sitiosw-schema.sql"
+docker exec "$db" psql -X -U postgres -d postgres -v ON_ERROR_STOP=1 -Atc "SELECT 'horarios.dia_semana=' || data_type FROM information_schema.columns WHERE table_schema='public' AND table_name='horarios' AND column_name='dia_semana'"
+ok=0
+failed=0
+summary="$stack/resultados.md"
+printf '# Compatibilidad individual con estructura SITIOSW\n\nCada archivo se ejecuta por separado y se revierte. Las dependencias entre migraciones aún no se aplican. Este resultado no certifica una actualización completa.\n\n| Migración | Resultado |\n|---|---|\n' > "$summary"
+for file in "$root"/supabase/migrations/*.sql; do
+  name=${file##*/}
+  # Las migraciones no pueden cerrar la transacción de la prueba.
+  if grep -Eiq '^[[:space:]]*(COMMIT|ROLLBACK|START TRANSACTION|END TRANSACTION)[[:space:]]*;' "$file"; then
+    printf '| %s | Revisión manual de transacción |\n' "$name" >> "$summary"
+    failed=$((failed+1))
+    continue
+  fi
+  if { printf 'BEGIN;\n'; cat "$file"; printf '\nROLLBACK;\n'; } | docker exec -i "$db" psql -X -U postgres -d postgres -v ON_ERROR_STOP=1 -q > "$stack/probe.log" 2>&1; then
+    ok=$((ok+1))
+    printf '| %s | Compatible individualmente |\n' "$name" >> "$summary"
+  else
+    failed=$((failed+1))
+    printf '| %s | Requiere revisión |\n' "$name" >> "$summary"
+    echo "$name: $(grep -m1 'ERROR:' "$stack/probe.log" || echo 'fallo de ejecución')"
+  fi
+done
+printf '\nCompatibles individualmente: %s. Requieren revisión: %s.\n' "$ok" "$failed" >> "$summary"
+cat "$summary" >> "${GITHUB_STEP_SUMMARY:?}"
+echo "Compatibles individualmente: $ok. Requieren revisión: $failed."
