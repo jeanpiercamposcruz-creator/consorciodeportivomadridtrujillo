@@ -3,28 +3,33 @@ name: Integración Supabase local
 on:
   workflow_dispatch:
   push:
-    branches: [auditoria/codex-preregistro-publico, auditoria/codex-asistencias, auditoria/codex-matriculas, auditoria/codex-finanzas, auditoria/codex-indumentaria, auditoria/codex-sedes-alquileres, auditoria/codex-horarios-categorias, auditoria/codex-personal-planillas, auditoria/codex-dashboard-gerencial, auditoria/primera-revision]
+    branches:
+      - auditoria/codex-asistencias
+      - auditoria/codex-matriculas
+      - auditoria/codex-finanzas
+      - auditoria/codex-indumentaria
+      - auditoria/codex-sedes-alquileres
+      - auditoria/codex-horarios-categorias
+      - auditoria/codex-personal-planillas
+      - auditoria/codex-dashboard-gerencial
+      - auditoria/codex-preregistro-publico
+      - auditoria/primera-revision
     paths:
       - '.github/workflows/supabase-local.yml'
       - 'qa/supabase-local/**'
-      - 'tests/sql/horarios-categorias.mjs'
       - 'playwright.local.config.ts'
       - 'supabase/migrations/**'
-      - 'supabase/functions/**'
-      - 'tests/security/**'
       - 'public/app/**'
       - 'app/**'
       - 'proxy.ts'
       - 'next.config.ts'
       - 'package.json'
       - 'package-lock.json'
-      - 'tests/example.spec.ts'
-      - 'tests/financial-math.spec.ts'
-      - 'tests/public-preregistro.spec.ts'
-      - 'tests/preregistro-storage-cleanup.spec.ts'
-      - 'tests/unit/**'
-      - 'tests/sql/**'
-      - 'qa/supabase-local/personal-planillas.spec.ts'
+      - 'tests/**'
+      - 'lib/**'
+      - 'scripts/**'
+      - 'eslint.config.*'
+      - 'tsconfig.json'
 
 permissions:
   contents: read
@@ -43,6 +48,39 @@ jobs:
         with:
           version: 2.85.0
       - run: npm ci
+      - name: Verificar integridad de las 116 migraciones físicas de Horarios
+        if: github.ref == 'refs/heads/auditoria/codex-horarios-categorias'
+        run: |
+          test "$(find supabase/migrations -maxdepth 1 -type f -name '*.sql' | wc -l)" -eq 116
+          git fetch --no-tags origin 5edb6b252482dcd0e336532c8a0abc09258bec35
+          git diff --exit-code 5edb6b252482dcd0e336532c8a0abc09258bec35 HEAD -- supabase/migrations
+      - name: Verificar integridad de las 126 migraciones físicas de Personal
+        if: github.ref == 'refs/heads/auditoria/codex-personal-planillas'
+        run: |
+          test "$(find supabase/migrations -maxdepth 1 -type f -name '*.sql' | wc -l)" -eq 126
+          git fetch --no-tags origin c2ecff485971070b0023e48b48886360b5559e02
+          git diff --exit-code c2ecff485971070b0023e48b48886360b5559e02 HEAD -- supabase/migrations
+      - name: Verificar migraciones certificadas y de Prerregistro
+        if: github.ref == 'refs/heads/auditoria/codex-dashboard-gerencial' || github.ref == 'refs/heads/auditoria/primera-revision' || github.ref == 'refs/heads/auditoria/codex-preregistro-publico'
+        run: |
+          expected=127
+          if test -f supabase/migrations/20261209100000_preregistro_publico_seguro.sql; then
+            expected=130
+          fi
+          test "$(find supabase/migrations -maxdepth 1 -type f -name '*.sql' | wc -l)" -eq "$expected"
+          test "$(find supabase/migrations -maxdepth 1 -type f -name '*.sql' -printf '%f\n' | sed -E 's/^([0-9]{14})_.*/\1/' | sort -u | wc -l)" -eq "$expected"
+          git fetch --no-tags origin 4764791424abe9ecf31098b2a690bba144677184
+          git diff --exit-code 4764791424abe9ecf31098b2a690bba144677184 HEAD -- supabase/migrations ':!supabase/migrations/20261209100000_preregistro_publico_seguro.sql' ':!supabase/migrations/20261209120000_preregistro_gestion_atomica.sql' ':!supabase/migrations/20261209140000_preregistro_verificar_documentos.sql'
+      - name: ESLint
+        run: npm run lint
+      - name: TypeScript
+        run: npx tsc --noEmit
+      - name: Verificación de módulos
+        run: npm run verificar:modulos
       - run: npx playwright install --with-deps chromium
-      - run: qa/supabase-local/run.sh
-      - run: node --test tests/security/*.test.mjs
+      - name: Regresión completa en Supabase efímero
+        run: qa/supabase-local/run.sh
+        env:
+          ERP_ONLY_AUTH: 'false'
+      - name: Pruebas de seguridad de Prerregistro
+        run: node --test tests/security/*.test.mjs
