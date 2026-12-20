@@ -38,7 +38,7 @@ for file in "$root"/supabase/migrations/*.sql; do
     failed=$((failed+1))
     continue
   fi
-  if { printf 'BEGIN;\n'; cat "$file"; printf '\nROLLBACK;\n'; } | docker exec -i "$db" psql -X -U postgres -d postgres -v ON_ERROR_STOP=1 -q > "$stack/probe.log" 2>&1; then
+  if { printf 'BEGIN;\n'; cat "$file"; printf '\n;\nROLLBACK;\n'; } | docker exec -i "$db" psql -X -U postgres -d postgres -v ON_ERROR_STOP=1 -q > "$stack/probe.log" 2>&1; then
     ok=$((ok+1))
     printf '| %s | Compatible individualmente |\n' "$name" >> "$summary"
   else
