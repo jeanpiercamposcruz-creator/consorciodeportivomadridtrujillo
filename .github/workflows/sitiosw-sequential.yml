@@ -1,0 +1,21 @@
+name: Ensayo secuencial de entrega SITIOSW
+on:
+  workflow_dispatch:
+  push:
+    branches: [auditoria/entrega-sitiosw]
+    paths:
+      - 'qa/supabase-local/sitiosw-sequential.sh'
+      - '.github/workflows/sitiosw-sequential.yml'
+permissions:
+  contents: read
+jobs:
+  transicion:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: supabase/setup-cli@v1
+        with:
+          version: 2.85.0
+      - name: Probar secuencia de actualización en réplica efímera
+        run: bash qa/supabase-local/sitiosw-sequential.sh
