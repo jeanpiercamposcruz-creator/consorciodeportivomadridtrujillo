@@ -1,0 +1,49 @@
+#!/usr/bin/env bash
+set -euo pipefail
+[[ "${CI:-}" == true && "${GITHUB_ACTIONS:-}" == true ]] || { echo "Solo GitHub Actions con base efímera" >&2; exit 1; }
+root=$(cd "$(dirname "$0")/../.." && pwd)
+stack=$(mktemp -d)
+project="erp-preflight-${stack##*.}"
+project=${project,,}
+cleanup() {
+  supabase --workdir "$stack" stop --project-id "$project" --no-backup >/dev/null 2>&1 || true
+  rm -rf -- "$stack"
+}
+trap cleanup EXIT
+mkdir -p "$stack/supabase"
+cat > "$stack/supabase/config.toml" <<CONFIG
+project_id = "$project"
+[api]
+port = 54321
+[db]
+port = 54322
+major_version = 17
+[db.seed]
+enabled = false
+CONFIG
+export SUPABASE_INTERNAL_IMAGE_REGISTRY=docker.io
+supabase --workdir "$stack" start -x studio,mailpit,imgproxy,postgres-meta,edge-runtime,logflare,vector,supavisor,realtime
+db="supabase_db_$project"
+docker exec -i "$db" psql -X -U postgres -d postgres -v ON_ERROR_STOP=1 -q < "$root/qa/supabase-local/sitiosw-schema.sql"
+# Simular la actualización de una base existente, incluyendo una matrícula,
+# dos cuotas y un ingreso sintéticos. No se conecta a ningún proyecto remoto.
+docker exec -i "$db" psql -X -U postgres -d postgres -v ON_ERROR_STOP=1 -q < "$root/qa/supabase-local/sitiosw-fixture.sql"
+bash "$root/deployment/sitiosw/build-transition.sh" > "$stack/entrega.sql"
+sha256sum "$stack/entrega.sql"
+# El mismo SQL propuesto para producción se aplica, completo, de una vez.
+docker exec -i "$db" psql -X -U postgres -d postgres -v ON_ERROR_STOP=1 -q -1 -f - < "$stack/entrega.sql"
+docker exec -i "$db" psql -X -U postgres -d postgres -v ON_ERROR_STOP=1 -q < "$root/qa/supabase-local/sitiosw-puente-aserciones.sql"
+docker exec -i "$db" psql -X -U postgres -d postgres -v ON_ERROR_STOP=1 <<'SQL'
+DO $ BEGIN
+  IF EXISTS (SELECT 1 FROM pg_policies WHERE schemaname='storage' AND tablename='objects' AND 'anon'=ANY(roles) AND cmd IN ('INSERT','ALL')) THEN
+    RAISE EXCEPTION 'Quedó una política de subida anónima directa';
+  END IF;
+  IF has_table_privilege('anon','public.preregistros','INSERT') OR has_table_privilege('anon','public.alumnos','SELECT') OR has_table_privilege('authenticated','public.alumnos','TRUNCATE') THEN
+    RAISE EXCEPTION 'Permisos históricos incompatibles con la auditoría';
+  END IF;
+  IF to_regprocedure('public.preregistro_catalogo()') IS NULL THEN
+    RAISE EXCEPTION 'Falta el catálogo público seguro';
+  END IF;
+END $;
+SQL
+echo 'Secuencia validada: cuotas, horario, permisos y catálogo.'
