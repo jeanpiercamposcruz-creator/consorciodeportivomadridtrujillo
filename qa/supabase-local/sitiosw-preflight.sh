@@ -25,6 +25,28 @@ export SUPABASE_INTERNAL_IMAGE_REGISTRY=docker.io
 supabase --workdir "$stack" start -x studio,mailpit,imgproxy,postgres-meta,edge-runtime,logflare,vector,supavisor,realtime
 db="supabase_db_$project"
 docker exec -i "$db" psql -X -U postgres -d postgres -v ON_ERROR_STOP=1 -q < "$root/qa/supabase-local/sitiosw-schema.sql"
+# Ensayo parcial de puente sobre filas sintéticas, siempre revertido.
+{
+  printf 'BEGIN;\n'
+  cat "$root/qa/supabase-local/sitiosw-fixture.sql"
+  cat "$root/qa/supabase-local/sitiosw-puente-experimental.sql"
+  cat "$root/qa/supabase-local/sitiosw-puente-aserciones.sql"
+  printf '\nROLLBACK;\n'
+} | docker exec -i "$db" psql -X -U postgres -d postgres -v ON_ERROR_STOP=1 -q
+echo "Puente experimental: distribución y día validados en datos sintéticos."
+# El puente debe rechazar una diferencia entre Caja y la matrícula.
+if {
+  printf 'BEGIN;\n'
+  cat "$root/qa/supabase-local/sitiosw-fixture.sql"
+  printf "UPDATE public.caja_movimientos SET monto=174 WHERE id='CAJA-PRUEBA';\n"
+  cat "$root/qa/supabase-local/sitiosw-puente-experimental.sql"
+  printf '\nROLLBACK;\n'
+} | docker exec -i "$db" psql -X -U postgres -d postgres -v ON_ERROR_STOP=1 -q > "$stack/guard.log" 2>&1; then
+  echo "El puente aceptó una diferencia financiera." >&2
+  exit 1
+fi
+grep -q 'Caja y matrícula requieren conciliación manual' "$stack/guard.log" || { cat "$stack/guard.log"; exit 1; }
+echo "Puente experimental: diferencia financiera rechazada."
 docker exec "$db" psql -X -U postgres -d postgres -v ON_ERROR_STOP=1 -Atc "SELECT 'horarios.dia_semana=' || data_type FROM information_schema.columns WHERE table_schema='public' AND table_name='horarios' AND column_name='dia_semana'"
 ok=0
 failed=0

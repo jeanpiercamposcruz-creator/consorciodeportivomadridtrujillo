@@ -4,7 +4,7 @@ on:
   push:
     branches: [auditoria/entrega-sitiosw]
     paths:
-      - 'qa/supabase-local/sitiosw-schema.sql'
+      - 'qa/supabase-local/sitiosw-*.sql'
       - 'qa/supabase-local/sitiosw-preflight.sh'
       - '.github/workflows/sitiosw-preflight.yml'
       - 'supabase/migrations/**'
