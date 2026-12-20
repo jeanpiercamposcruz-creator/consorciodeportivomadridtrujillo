@@ -48,7 +48,7 @@ echo "SECUENCIA: $ok aplicadas; $failed pendientes"
 docker exec -i "$db" psql -X -U postgres -d postgres -v ON_ERROR_STOP=1 -q < "$root/qa/supabase-local/sitiosw-puente-aserciones.sql"
 test "$failed" -eq 0
 docker exec -i "$db" psql -X -U postgres -d postgres -v ON_ERROR_STOP=1 <<'SQL'
-DO $ BEGIN
+DO $$ BEGIN
   IF EXISTS (SELECT 1 FROM pg_policies WHERE schemaname='storage' AND tablename='objects' AND 'anon'=ANY(roles) AND cmd IN ('INSERT','ALL')) THEN
     RAISE EXCEPTION 'Quedó una política de subida anónima directa';
   END IF;
@@ -58,6 +58,6 @@ DO $ BEGIN
   IF to_regprocedure('public.preregistro_catalogo()') IS NULL THEN
     RAISE EXCEPTION 'Falta el catálogo público seguro';
   END IF;
-END $;
+END $$;
 SQL
 echo 'Secuencia validada: cuotas, horario, permisos y catálogo.'

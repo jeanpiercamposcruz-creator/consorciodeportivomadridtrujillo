@@ -14,3 +14,5 @@ for file in "$root"/supabase/migrations/*.sql; do
   sed -E '/^[[:space:]]*(BEGIN|COMMIT)[[:space:]]*;[[:space:]]*$/Id' "$file"
   printf '\n;\n'
 done
+printf '\n-- Validaciones finales de seguridad\n'
+cat "$root/deployment/sitiosw/verify-transition.sql"
