@@ -4,7 +4,7 @@
 La conexión SQL volvió a funcionar. El conector pudo consultar metadatos y listar migraciones. `supabase_migrations.schema_migrations` no existe según `to_regclass` y el listado de migraciones está vacío. Esto no significa que el esquema esté vacío.
 
 ## Hallazgos
-- Se observaron 29 tablas públicas y 28 tablas públicas con RLS habilitado. La consulta de metadatos incluyó también vistas cuando estaban disponibles.
+- Se observaron 29 objetos en information_schema.tables del esquema público, incluidas las vistas, y 28 tablas con RLS habilitado.
 - Existen alumnos, Caja, cronograma, sedes, personal y preregistros. Se revisaron nombres y tipos de columnas sin extraer datos personales.
 - `horarios.dia_semana` es smallint en SITIOSW y text en la base de pruebas. Algunas migraciones usan operadores de expresión regular de texto sobre esa columna. Requiere adaptación y prueba antes de ejecutar.
 - En SITIOSW no aparecen `cronograma_cuotas.monto_abonado`, `cronograma_cuotas.saldo_pendiente`, `caja_movimientos.registrado_en` ni `kits_ventas.estado` que figuran en la base de pruebas. Determinar cuáles corresponden a migraciones posteriores y sus valores iniciales seguros.
