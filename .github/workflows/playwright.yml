@@ -27,7 +27,7 @@ jobs:
   quality:
     # Estas ramas y su base se validan solo con Supabase efímero.
     # head_ref identifica el origen del PR; ref_name identifica la rama en push.
-    if: ${{ !contains(fromJSON('["auditoria/codex-sedes-alquileres", "auditoria/codex-horarios-categorias", "auditoria/codex-personal-planillas", "auditoria/primera-revision"]'), github.head_ref || github.ref_name) }}
+    if: ${{ !contains(fromJSON('["auditoria/codex-sedes-alquileres", "auditoria/codex-horarios-categorias", "auditoria/codex-personal-planillas", "auditoria/codex-dashboard-gerencial", "auditoria/primera-revision"]'), github.head_ref || github.ref_name) }}
     timeout-minutes: 60
     runs-on: ubuntu-latest
     # La aplicación local se compila exclusivamente contra el proyecto Supabase QA.

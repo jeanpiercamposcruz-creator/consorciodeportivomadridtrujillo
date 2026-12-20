@@ -26,7 +26,10 @@ test.describe('Pruebas funcionales del ERP Consorcio Deportivo', () => {
 
     const diagnosticos: string[] = [];
     page = await browser.newPage();
-    page.on('pageerror', (e) => diagnosticos.push('pageerror: ' + e.message));
+    page.on('pageerror', (e) => {
+      diagnosticos.push('pageerror: ' + e.message);
+      console.log('ERP pageerror:', e.stack || e.message);
+    });
     page.on('console', (m) => {
       if (m.type() === 'error') diagnosticos.push('console: ' + m.text());
     });
@@ -640,7 +643,8 @@ test.describe('Pruebas funcionales del ERP Consorcio Deportivo', () => {
     await page.locator('#pp_reversion_fecha').fill(fecha);
     await page.locator('#pp_reversion_motivo').fill('Devolución UI QA');
     await page.locator('#pp_reversion_ref').fill('REC-UI-PLANILLA');
-    await page.locator('button[data-f="planillaRevertir"]').first().click();
+    await page.locator('#per_pay_data tr').filter({ hasText: 'QA-UI-PLANILLA' })
+      .locator('button[data-f="planillaRevertir"]').click();
     await expect(page.locator('#toast')).toContainText('Recuperación registrada en Caja con su evidencia');
     await expect(page.locator('#per_pay_data')).toContainText('Recuperación');
     await expect(page.locator('#per_pay_data')).toContainText('Emitida');
@@ -1959,8 +1963,17 @@ test.describe('Pruebas funcionales del ERP Consorcio Deportivo', () => {
     }
   });
 
+  const abrirDashboardGerencial = async () => {
+    const menu = page.locator('button[data-f=go][data-i=home]');
+    if (await menu.count()) await menu.first().click();
+    const acceso = page.locator('button.tile[data-f=go][data-i=ger]');
+    await expect(acceso).toBeVisible();
+    await acceso.click();
+    await expect(page.locator('select[data-ch=setGMm]')).toBeVisible();
+  };
+
   test('Consultar dashboard gerencial y cambiar periodo sin modificar datos', async () => {
-    await page.getByText('Dashboard Gerencial', { exact: true }).first().click();
+    await abrirDashboardGerencial();
     await expect(page.getByRole('heading', { name: 'Dashboard Gerencial', exact: true })).toBeVisible();
     await expect(page.getByRole('heading', { name: 'Balance de utilidad por sede', exact: true })).toBeVisible();
 
@@ -1980,6 +1993,177 @@ test.describe('Pruebas funcionales del ERP Consorcio Deportivo', () => {
     await expect(page.getByRole('heading', { name: 'Utilidad neta por mes' })).toBeVisible();
     await expect(page.getByRole('heading', { name: 'Matrículas registradas por mes' })).toBeVisible();
     await expect(page.getByText(/Balance de utilidad por sede/)).toBeVisible();
+  });
+
+  test('Dashboard gerencial filtra mes, sede/global y exporta cifras persistentes @dashboard-gerencial', async () => {
+    await abrirDashboardGerencial();
+    await expect(page.getByRole('heading', { name: 'Balance de utilidad por sede', exact: true })).toBeVisible();
+
+    const mes = page.locator('select[data-ch="setGMm"]');
+    const anio = page.locator('select[data-ch="setGMy"]');
+    const sede = page.locator('select[data-ch="setGers"]');
+    const esperarPlanillas = async () => page.evaluate(async () => {
+      const api = (window as unknown as { __ERP_QA_GERENCIAL__?: { esperarPlanillasQA: () => Promise<void> } }).__ERP_QA_GERENCIAL__;
+      if (!api) throw new Error('No está habilitada la espera de planillas del Dashboard QA.');
+      await api.esperarPlanillasQA();
+    });
+    await esperarPlanillas();
+    expect(await sede.locator('option').count()).toBeGreaterThanOrEqual(3);
+    await anio.selectOption({ index: 0 });
+    await mes.selectOption('10');
+    await esperarPlanillas();
+    await expect(sede).toHaveValue('*');
+    const anioSeleccionado = await anio.inputValue();
+
+    const exportar = page.getByRole('link', { name: 'Descargar TSV', exact: true });
+    const leerTsv = async () => {
+      const descarga = page.waitForEvent('download');
+      await exportar.click();
+      const archivo = await descarga;
+      expect(archivo.suggestedFilename()).toMatch(/^dashboard-gerencial-.*\.tsv$/);
+      const stream = await archivo.createReadStream();
+      if (!stream) throw new Error('No se pudo leer el TSV descargado.');
+      const fragmentos: Buffer[] = [];
+      for await (const fragmento of stream) fragmentos.push(Buffer.from(fragmento));
+      return Buffer.concat(fragmentos).toString('utf8').replace(/^\uFEFF/, '');
+    };
+    const global = await leerTsv();
+    await page.evaluate(() => {
+      Object.defineProperty(navigator, 'clipboard', { configurable: true, value: {
+        write: async (items: ClipboardItem[]) => {
+          const contenido = await items[0].getType('text/plain');
+          (window as unknown as { __dashboardExcel?: string }).__dashboardExcel = await contenido.text();
+        },
+      } });
+    });
+    await page.getByRole('button', { name: 'Copiar para Excel', exact: true }).click();
+    await expect.poll(() => page.evaluate(() => (window as unknown as { __dashboardExcel?: string }).__dashboardExcel)).toBe(global);
+    const filasGlobales = global.split('\n').map((fila) => fila.split('\t'));
+    const tablaGlobal = await page.getByRole('heading', { name: 'Balance de utilidad por sede', exact: true }).locator('xpath=..').locator('table tr').allInnerTexts();
+    const normalizarImporte = (valor: string) => Number(valor.replace(/[^0-9.-]/g, '')).toFixed(2);
+    expect(tablaGlobal.slice(1).map((fila) => fila.split('\t')[0])).toEqual(filasGlobales.slice(1, -1).map((fila) => fila[1]));
+    for (let fila = 1; fila < tablaGlobal.length; fila++) {
+      const celdas = tablaGlobal[fila].split('\t');
+      for (let columna = 0; columna < 6; columna++) expect(normalizarImporte(celdas[columna + 1])).toBe(normalizarImporte(filasGlobales[fila][columna + 2]));
+    }
+    const utilidadTablaGlobal = normalizarImporte(await page.getByText(/Utilidad neta total del mes:/).innerText());
+    expect(utilidadTablaGlobal).toBe(normalizarImporte(filasGlobales.at(-1)?.[7] || '0'));
+    const valorGraficoGlobal = (await page.locator(`svg[aria-label="Utilidad neta por mes"] g[data-i="${anioSeleccionado}-10"] title`).textContent()) || '';
+    expect(valorGraficoGlobal.endsWith(normalizarImporte(filasGlobales.at(-1)?.[7] || '0'))).toBeTruthy();
+    const leerMatriculasGrafico = async () => {
+      const titulo = (await page.locator(`svg[aria-label="Matrículas registradas por mes"] g[data-i="${anioSeleccionado}-10"] title`).textContent()) || '';
+      const coincidencia = titulo.match(/: (\d+) matrículas$/);
+      if (!coincidencia) throw new Error(`Tooltip de matrículas inesperado: ${titulo}`);
+      return Number(coincidencia[1]);
+    };
+    const matriculasGlobalesGrafico = await leerMatriculasGrafico();
+    expect(filasGlobales[0]).toEqual(['Periodo', 'Sede', 'Ingresos (S/)', 'Alquiler (S/)', 'Planilla (S/)', 'Costo kits (S/)', 'Otros egresos (S/)', 'Utilidad neta (S/)']);
+    expect(filasGlobales.slice(1).map((fila) => fila[1])).toContain('Sede sintética A');
+    expect(filasGlobales.slice(1).map((fila) => fila[1])).toContain('Sede sintética B');
+    expect(filasGlobales.at(-1)?.[1]).toBe('Total global');
+    expect(filasGlobales.slice(1).every((fila) => fila[0] === `${anioSeleccionado}-10`)).toBeTruthy();
+    for (let columna = 2; columna < 8; columna++) {
+      const sumaSedes = filasGlobales.slice(1, -1).reduce((suma, fila) => suma + Math.round(Number(fila[columna]) * 100), 0);
+      expect(sumaSedes).toBe(Math.round(Number(filasGlobales.at(-1)?.[columna]) * 100));
+    }
+    let sumaMatriculasPorSede = 0;
+    for (const sedeId of await sede.locator('option').evaluateAll((opciones) => opciones.map((opcion) => (opcion as HTMLOptionElement).value).filter((valor) => valor !== '*'))) {
+      await sede.selectOption(sedeId);
+      sumaMatriculasPorSede += await leerMatriculasGrafico();
+    }
+    expect(sumaMatriculasPorSede).toBe(matriculasGlobalesGrafico);
+
+    await sede.selectOption('SED-LOCAL-A');
+    const unaSede = await leerTsv();
+    const filasSede = unaSede.split('\n').map((fila) => fila.split('\t'));
+    expect(filasSede.slice(1).map((fila) => fila[1])).toEqual(['Sede sintética A', 'Total filtrado']);
+    expect(filasSede[1].slice(2)).toEqual(filasSede[2].slice(2));
+    const tablaSede = await page.getByRole('heading', { name: 'Balance de utilidad por sede', exact: true }).locator('xpath=..').locator('table tr').allInnerTexts();
+    expect(tablaSede[1].split('\t').slice(1, 7).map(normalizarImporte)).toEqual(filasSede[1].slice(2).map(normalizarImporte));
+    const valorGraficoSede = (await page.locator(`svg[aria-label="Utilidad neta por mes"] g[data-i="${anioSeleccionado}-10"] title`).textContent()) || '';
+    expect(valorGraficoSede.endsWith(normalizarImporte(filasSede[1][7]))).toBeTruthy();
+
+    await page.getByRole('button', { name: 'Filtrar', exact: true }).click();
+    await expect(page.getByText('Filtro de fecha: Últimos 12 meses', { exact: true })).toHaveCount(2);
+    await page.reload();
+    await expect(page.getByText('Alumnos activos')).toBeVisible({ timeout: 60000 });
+    await abrirDashboardGerencial();
+    await expect(page.getByRole('heading', { name: 'Balance de utilidad por sede', exact: true })).toBeVisible();
+    await expect(page.locator('select[data-ch="setGMy"]')).toHaveValue(anioSeleccionado);
+    await expect(page.locator('select[data-ch="setGMm"]')).toHaveValue('10');
+    await expect(page.locator('select[data-ch="setGers"]')).toHaveValue('SED-LOCAL-A');
+    await expect(page.getByText('Filtro de fecha: Últimos 12 meses', { exact: true })).toHaveCount(2);
+    await esperarPlanillas();
+    expect(await leerTsv()).toBe(unaSede);
+    await page.locator('select[data-ch="setGers"]').selectOption('*');
+    const trasRecarga = await leerTsv();
+    const filasRecarga = trasRecarga.split('\n').map((fila) => fila.split('\t'));
+    expect(filasRecarga.slice(1).map((fila) => fila[1])).toEqual(filasGlobales.slice(1).map((fila) => fila[1]));
+    expect(filasRecarga.slice(1).map((fila) => fila.slice(2))).toEqual(filasGlobales.slice(1).map((fila) => fila.slice(2)));
+  });
+
+  test('Dashboard gerencial no hereda filtros al cambiar a un usuario sin preferencias @dashboard-gerencial', async () => {
+    test.skip(!segundoUsuario, 'La regresión de cambio de usuario requiere dos cuentas ADM sintéticas.');
+    await abrirDashboardGerencial();
+
+    const mes = page.locator('select[data-ch="setGMm"]');
+    const anio = page.locator('select[data-ch="setGMy"]');
+    const sede = page.locator('select[data-ch="setGers"]');
+    await mes.selectOption('10');
+    await anio.selectOption({ index: 0 });
+    await sede.selectOption('SED-LOCAL-A');
+    const rango12Meses = page.getByText('Filtro de fecha: Últimos 12 meses', { exact: true });
+    if (!(await rango12Meses.count())) await page.getByRole('button', { name: 'Filtrar', exact: true }).click();
+    await expect(rango12Meses).toHaveCount(2);
+
+    const preferenciasDashboard = () => page.evaluate(() => Object.keys(localStorage)
+      .filter((clave) => clave.startsWith('cdmt:dashboard-gerencial:v1:')));
+    expect(await preferenciasDashboard()).toHaveLength(1);
+    await page.getByRole('button', { name: 'Salir', exact: true }).click();
+    await expect(page.locator('#lu')).toBeVisible();
+    await page.locator('#lu').fill(segundoUsuario!);
+    await page.locator('#lp').fill(password!);
+    await page.getByRole('button', { name: /Iniciar sesión/i }).click();
+    await page.locator('#lu').fill('');
+    await page.locator('#lp').fill('');
+    await expect(page.getByText('Alumnos activos')).toBeVisible({ timeout: 90000 });
+
+    await abrirDashboardGerencial();
+    const ahoraLima = await page.evaluate(() => new Intl.DateTimeFormat('en-CA', {
+      timeZone: 'America/Lima', year: 'numeric', month: '2-digit', day: '2-digit',
+    }).format(new Date()));
+    await expect(page.locator('select[data-ch="setGMy"]')).toHaveValue(ahoraLima.slice(0, 4));
+    await expect(page.locator('select[data-ch="setGMm"]')).toHaveValue(ahoraLima.slice(5, 7));
+    await expect(page.locator('select[data-ch="setGers"]')).toHaveValue('*');
+    await expect(page.getByText('Filtro de fecha: Año ' + ahoraLima.slice(0, 4), { exact: true })).toHaveCount(2);
+    expect(await preferenciasDashboard()).toHaveLength(1);
+
+    await page.getByRole('button', { name: 'Salir', exact: true }).click();
+    await expect(page.locator('#lu')).toBeVisible();
+    await page.locator('#lu').fill(usuario!);
+    await page.locator('#lp').fill(password!);
+    await page.getByRole('button', { name: /Iniciar sesión/i }).click();
+    await page.locator('#lu').fill('');
+    await page.locator('#lp').fill('');
+    await expect(page.getByText('Alumnos activos')).toBeVisible({ timeout: 90000 });
+  });
+
+  test('Dashboard bloquea cifras definitivas y exportaciones si falla el RPC de devengo @dashboard-gerencial', async () => {
+    await page.route('**/rest/v1/rpc/erp_dashboard_planillas', (route) => route.fulfill({ status: 503, contentType: 'application/json', body: '{"message":"QA temporalmente no disponible"}' }));
+    await page.reload();
+    await expect(page.getByText('Alumnos activos')).toBeVisible({ timeout: 60000 });
+    const menu = page.locator('button[data-f=go][data-i=home]');
+    if (await menu.count()) await menu.first().click();
+    const acceso = page.locator('button.tile[data-f=go][data-i=ger]');
+    await expect(acceso).toBeVisible();
+    await acceso.click();
+    await expect(page.getByText(/No se pudo consultar el devengo/)).toBeVisible({ timeout: 30000 });
+    await expect(page.getByText(/cifras definitivas y exportaciones están bloqueadas/)).toBeVisible();
+    await expect(page.getByRole('link', { name: 'Descargar TSV', exact: true })).toHaveCount(0);
+    await expect(page.getByRole('button', { name: 'Copiar para Excel', exact: true })).toHaveCount(0);
+    await page.unroute('**/rest/v1/rpc/erp_dashboard_planillas');
+    await page.getByRole('button', { name: 'Reintentar consulta financiera', exact: true }).click();
+    await expect(page.getByRole('link', { name: 'Descargar TSV', exact: true })).toBeVisible({ timeout: 30000 });
   });
 
 
@@ -2131,7 +2315,7 @@ test.describe('Pruebas funcionales del ERP Consorcio Deportivo', () => {
     }
 
     // El Dashboard calcula esos mismos importes desde caja_movimientos.
-    await page.getByText('Dashboard Gerencial', { exact: true }).first().click();
+    await abrirDashboardGerencial();
     await expect(page.getByRole('heading', { name: 'Dashboard Gerencial', exact: true })).toBeVisible();
     await page.locator('select[data-ch="setGMm"]').selectOption(mes);
     await page.locator('select[data-ch="setGMy"]').selectOption(anio);

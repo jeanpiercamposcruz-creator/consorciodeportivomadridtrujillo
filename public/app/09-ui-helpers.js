@@ -181,9 +181,28 @@ const XL = {
         .map((x) => [x.f, sn(x.sede), x.t === "I" ? "Ingreso" : "Egreso", x.c, x.d, +x.m]),
     ];
   },
+  ger: () => {
+    const sedes = GS === "*" ? S.sedes : S.sedes.filter((s) => s.id === GS);
+    const enCentimos = (n) => Math.round((Number(n) || 0) * 100);
+    const detalle = sedes.map((s) => {
+      const r = gerRow(s, GM);
+      return [GM, s.nombre, ...[r.ing, r.al, r.pl, r.kc, r.eg, r.u].map((n) => enCentimos(n) / 100)];
+    });
+    const centimosTotales = detalle.reduce((a, r) => r.slice(2).map((v, i) => a[i] + enCentimos(v)), [0, 0, 0, 0, 0, 0]);
+    const total = centimosTotales.map((n) => n / 100);
+    return [
+      ["Periodo", "Sede", "Ingresos (S/)", "Alquiler (S/)", "Planilla (S/)", "Costo kits (S/)", "Otros egresos (S/)", "Utilidad neta (S/)"],
+      ...detalle,
+      [GM, GS === "*" ? "Total global" : "Total filtrado", ...total],
+    ];
+  },
+};
+const datosExportacion = (k) => {
+  const datos = XL[k]();
+  return k === "ger" ? [datos[0], datos.slice(1)] : datos;
 };
 function cp(k) {
-  const [h, r0] = XL[k](),
+  const [h, r0] = datosExportacion(k),
     r = r0.map((x) => x.map((c) => (typeof c === "string" && /^[=+\-@]/.test(c) ? "'" + c : c))),
     t = [h, ...r]
       .map((x) => x.map((c) => String(c ?? "").replace(/[\t\r\n]+/g, " ")).join("\t"))
@@ -207,6 +226,15 @@ function cp(k) {
       toast("No se pudo copiar");
     }
   }
+}
+function urlTsv(k) {
+  const [h, r0] = datosExportacion(k),
+    r = r0.map((x) => x.map((c) => (typeof c === "string" && /^[=+\-@]/.test(c) ? "'" + c : c))),
+    texto = [h, ...r]
+      .map((x) => x.map((c) => String(c ?? "").replace(/[\t\r\n]+/g, " ")).join("\t"))
+      .join("\n"),
+    contenido = "\uFEFF" + texto;
+  return "data:text/tab-separated-values;charset=utf-8," + encodeURIComponent(contenido);
 }
 /* ==================================================================
    12. ÍCONOS, MÓDULOS Y ENRUTADOR

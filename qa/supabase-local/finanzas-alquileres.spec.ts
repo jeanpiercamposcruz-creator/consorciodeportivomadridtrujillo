@@ -13,6 +13,7 @@ const amount = (text: string) => Number(text.replace(/[^\d.-]/g, ''));
 
 test('Finanzas y Dashboard Gerencial concilian alquiler contractual sin duplicar Caja', { tag: '@finanzas-alquileres' }, async ({ page, request }) => {
   test.setTimeout(60_000);
+  page.on('pageerror', (error) => console.log('Finanzas pageerror:', error.stack || error.message));
   await page.goto('/');
   await page.locator('#lu').fill(process.env.ERP_USER!);
   await page.locator('#lp').fill(process.env.ERP_PASSWORD!);
@@ -101,7 +102,9 @@ test('Finanzas y Dashboard Gerencial concilian alquiler contractual sin duplicar
   await expect(filaCaja).toBeVisible();
   expect(amount((await filaCaja.locator('td').nth(5).innerText()).trim())).toBe(120);
 
-  await page.getByText('Dashboard Gerencial', { exact: true }).first().click();
+  await page.locator('button[data-f=go][data-i=home]').click();
+  await page.locator('button.tile[data-f=go][data-i=ger]').click();
+  await expect(page.locator('select[data-ch="setGMm"]')).toBeVisible();
   await page.locator('select[data-ch="setGMm"]').selectOption(month.slice(5, 7));
   await page.locator('select[data-ch="setGMy"]').selectOption(month.slice(0, 4));
   const balance = page.locator('table').filter({ has: page.getByRole('columnheader', { name: 'Alquiler', exact: true }) });
