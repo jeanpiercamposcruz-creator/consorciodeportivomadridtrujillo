@@ -1279,3 +1279,7 @@ La tercera prueba nueva recorre botones/formularios reales de Personal y Planill
 ## Integración de Prerregistro Público — preparación
 
 Se incorpora la rama de PR #10 sobre la auditoría actual, conservando las certificaciones anteriores. Se requiere comprobar CI completo antes de fusionar. SITIOSW fue identificado por el propietario como producción. El conector SQL de SITIOSW devolvió 28P01 al consultar migraciones y una consulta de solo lectura. No se modificó producción.
+
+## Prioridad actual — entrega SITIOSW (2026-12-19, Lima)
+
+El propietario solicitó priorizar la modificación del ERP real. El PR #11 y la rama `auditoria/entrega-sitiosw` contienen la versión candidata. El acceso SQL a SITIOSW se recuperó. La revisión de solo lectura confirmó el esquema histórico y conciliación básica de cuotas y Caja. Las 130 migraciones se ejecutaron en secuencia sobre una réplica sintética; se está verificando la transacción completa con el generador `deployment/sitiosw/build-transition.sh`. Las variables de producción SUPABASE_URL y NEXT_PUBLIC_SUPABASE_URL del proyecto principal Vercel apuntan a SITIOSW. No repetir módulos certificados. Consultar el PR #11, sus checks y el diagnóstico de entrega antes de continuar. Falta verificar respaldo recuperable y autorización concreta para aplicar SQL, desplegar las Edge Functions y actualizar main/Vercel. No aplicar cambios al esquema real por suposición.
