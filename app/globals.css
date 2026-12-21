@@ -2207,3 +2207,32 @@ label.chk.wide {
 .alf { flex: none; width: 64px; height: 64px; border-radius: 50%; overflow: hidden; display: grid; place-items: center; background: var(--ac2); border: 2px solid var(--ac); }
 .alf img { width: 100%; height: 100%; object-fit: cover; }
 .alf.sin { color: var(--mu); }
+
+/* --- Celular: cabecera en una línea, píldoras y filtros en 2 columnas --- */
+@media (max-width: 600px) and (orientation: portrait) {
+  header { flex-wrap: nowrap; }
+  header .mu { display: none; }
+  header .hl, header img { max-height: 34px; width: auto; }
+  header button { padding: 6px 10px; font-size: 0.85rem; white-space: nowrap; }
+  .pills { gap: 6px; }
+  .pill { flex: 1 1 calc(50% - 6px); padding: 5px 10px 5px 5px; gap: 7px; }
+  .pill .pic { width: 28px; height: 28px; }
+  .pill .pn { font-size: 1rem; }
+  .pill small { font-size: 0.68rem; }
+  .pill.atajo { flex: 1 1 calc(50% - 6px); justify-content: flex-start; padding-right: 10px; font-size: 0.82rem; }
+  .hrow h2 { font-size: 1.25rem; }
+  .card > .fg:has(#q) { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px 8px; }
+  .card > .fg:has(#q) > label:first-child { grid-column: 1 / -1; }
+  main { padding-bottom: 72px; }
+}
+
+/* El panel de inicio heredaba texto blanco sobre tarjetas claras */
+.hcols .card { color: var(--text-primary); }
+.hcols .card h3 { color: var(--text-primary); }
+.lst li, .lst li * { color: inherit; }
+
+/* Caja en celular: saldo y reporte uno debajo del otro */
+@media (max-width: 900px) {
+  .cajagrid { grid-template-columns: minmax(0, 1fr) !important; }
+  .cajagrid > .card { min-width: 0; }
+}
