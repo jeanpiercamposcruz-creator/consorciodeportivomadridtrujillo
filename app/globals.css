@@ -512,6 +512,29 @@ main {
   max-width: 560px;
 }
 
+/* --- Pre-registro público en 3 pasos --- */
+.login.login--wide.pre { max-width: 900px; margin: 4vh auto; }
+.pre .card h3 { margin: 4px 0 8px; }
+.pre-steps { display: flex; gap: 8px; margin: 0 0 12px; }
+.pre-st { flex: 1; display: flex; align-items: center; gap: 8px; font-size: 13px; color: var(--mu); }
+.pre-st b { display: inline-grid; place-items: center; width: 26px; height: 26px; border-radius: 50%; border: 2px solid currentColor; }
+.pre-st.now, .pre-st.ok { color: var(--ac); font-weight: 700; }
+.pre-st.now b { background: var(--ac); border-color: var(--ac); color: #fff; }
+.fg.pre-g5 { grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 8px 10px; }
+.fg.pre-g2 { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px 16px; }
+.pre-doc { grid-column: 1 / -1; margin: 4px 0 0; font-size: 12px; }
+.pre input[type="file"] { font-size: 12px; max-width: 100%; }
+.pre-res { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px 20px; }
+.pre-res div { display: flex; gap: 8px; border-bottom: 1px solid var(--bd); padding-bottom: 4px; }
+.pre-res b { min-width: 96px; }
+.pre-btn { margin-top: 14px; display: flex; gap: 10px; justify-content: flex-end; }
+.pre [hidden] { display: none !important; }
+@media (max-width: 760px) {
+  .fg.pre-g5, .pre-res { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .fg.pre-g2 { grid-template-columns: 1fr; }
+  .pre-st span { display: none; }
+}
+
 /* --- Kits: formulario + camiseta --- */
 .kitw {
   display: grid;

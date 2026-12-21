@@ -15,10 +15,12 @@ test('un fallo del envío restaura el formulario sin escrituras directas desde n
     await page.goto(new URL('#prereg',url).toString());
     await expect(page.locator('#pp_b')).toBeEnabled();
     for(const [id,value] of [['pp_n','Persona'],['pp_a','Sintética'],['pp_d','12345678'],['pp_ap','Tutor Sintético'],['pp_c','987654321'],['pp_f',`${year}-06-15`]]) await page.locator('#'+id).fill(value);
+    await page.locator('#pp_sig').click();
     await page.locator('#pp_m').selectOption('Virtual');
     await page.locator('#pp_dp').selectOption('DEP-QA');
     await page.locator('#pp_sd').selectOption('SED-QA');
     await page.locator('#pp_h').selectOption('HOR-QA');
+    await page.locator('#pp_sig').click();
     await page.locator('#pp_b').click();
     await expect(page.locator('#toast')).toContainText('No se pudo enviar');
     await expect(page.locator('#pp_b')).toBeEnabled();

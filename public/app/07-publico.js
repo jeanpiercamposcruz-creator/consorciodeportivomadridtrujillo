@@ -23,10 +23,50 @@ function filtrarOfertaPre() {
   select.innerHTML = o(options.map((h) => [h.horario_id, `CAT-${h.categoria} · ${["", "Lunes", "Martes", "Miércoles", "Jueves", "Viernes", "Sábado", "Domingo"][Number(h.dia)]} ${h.inicio}–${h.fin}`]), "", "Elige un horario disponible");
   select.disabled = !options.length;
 }
+let PREPASO = 1;
+function prePaso(n) {
+  PREPASO = n;
+  document.querySelectorAll(".pre-p").forEach((p) => { p.hidden = +p.dataset.p !== n; });
+  document.querySelectorAll(".pre-st").forEach((p) => { p.classList.toggle("now", +p.dataset.p === n); p.classList.toggle("ok", +p.dataset.p < n); });
+  $("#pp_ant").hidden = n === 1; $("#pp_sig").hidden = n === 3; $("#pp_b").hidden = n !== 3;
+  if (n === 3) preResumen();
+}
+function preErrAlumno() {
+  const { d, e } = validarAlumno({
+    nom: v("pp_n"), ape: v("pp_a"), dni: v("pp_d"), ac: v("pp_c"), am: v("pp_e"),
+    an: v("pp_ap"), seg: v("pp_sg"), nac: v("pp_f"), sex: v("pp_s"), mod: "Formativo", con: "Ninguna", est: "Activo", cm: 0, cmen: 0, pag: 0,
+  });
+  if (!RX.dni.test(d.dni)) e.push("El DNI debe tener 8 dígitos");
+  if (!/^[0-9]{9}$/.test(d.ac)) e.push("El celular debe tener 9 dígitos");
+  if (!d.an) e.push("Escribe el nombre del apoderado");
+  if (!catOk(Number(d.nac.slice(0, 4)))) e.push(`Solo se aceptan nacidos entre ${anioLimaActual() - 17} y ${anioLimaActual() - 5}`);
+  return { d, e };
+}
+function preOferta(d) {
+  return PRE_OFERTAS.find((h) => h.horario_id === v("pp_h") && h.sede_id === v("pp_sd") && h.deporte_id === v("pp_dp") && h.categoria === Number(d.nac.slice(0, 4)));
+}
+function preSig() {
+  const { d, e } = preErrAlumno();
+  if (PREPASO === 1) return e.length ? toast(e[0]) : prePaso(2);
+  if (e.length) return toast(e[0]);
+  if (!preOferta(d)) return toast("Elige un horario disponible para la sede, deporte y categoría");
+  prePaso(3);
+}
+function preResumen() {
+  const t = (id) => $("#" + id).selectedOptions[0]?.textContent || "";
+  const n = ["pp_fo", "pp_dn", "pp_sf", "pp_fm"].filter((id) => $("#" + id).files[0]).length;
+  $("#pp_res").innerHTML = [["Modalidad", t("pp_m")], ["Alumno", v("pp_n") + " " + v("pp_a")], ["DNI", v("pp_d")], ["Nacimiento", v("pp_f")], ["Apoderado", v("pp_ap")], ["Celular", v("pp_c")], ["Deporte", t("pp_dp")], ["Sede", t("pp_sd")], ["Horario", t("pp_h")], ["Documentos", n ? n + " adjunto" + (n > 1 ? "s" : "") : "Ninguno"]]
+    .map(([k, x]) => `<div><b>${esc(k)}</b><span>${esc(x)}</span></div>`).join("");
+}
 async function pubPre() {
   document.title = "Pre-registro | CDMT";
   PRE_OFERTAS = [];
-  DOM.app.innerHTML = `<main class="login login--wide"><section class=card><img src="${LOGO}" class=lg alt="CDMT"><h3>Pre-registro de alumno</h3><p class=mu>Completa los datos obligatorios (*). La sede validará la solicitud antes de confirmar la matrícula.</p><div class=fg>${fl("Modalidad *", "<select id=pp_m>" + o([["Presencial", "Presencial (en la sede)"], ["Virtual", "Virtual (desde casa)"]]) + "</select>")}${fl("Nombres *", "<input id=pp_n maxlength=60 required>")}${fl("Apellidos *", "<input id=pp_a maxlength=60 required>")}${fl("DNI del alumno *", "<input id=pp_d maxlength=8 inputmode=numeric data-in=digits required>")}${fl("Sexo *", "<select id=pp_s>" + o([["M", "Masculino"], ["F", "Femenino"]]) + "</select>")}${fl("Fecha de nacimiento *", "<input id=pp_f type=date required>")}${fl("Deporte *", "<select id=pp_dp disabled></select>")}${fl("Sede *", "<select id=pp_sd disabled></select>")}${fl("Horario / categoría *", "<select id=pp_h disabled></select>")}${fl("Apoderado *", "<input id=pp_ap maxlength=80 required>")}${fl("Celular del apoderado *", "<input id=pp_c maxlength=9 inputmode=numeric data-in=digits required>")}${fl("Correo (opcional)", "<input id=pp_e maxlength=120 type=email>")}${fl("Seguro médico (opcional)", "<input id=pp_sg maxlength=60>")}<h4>Documentos opcionales</h4><p class=mu>JPG, PNG o PDF · máximo 5 MB por archivo. Adjunta únicamente documentos del alumno necesarios para la validación; también puedes presentarlos en la sede. Los archivos quedan privados para revisión administrativa.</p>${fl("Foto del alumno (opcional)", '<input type=file id=pp_fo accept="image/jpeg,image/png">')}${fl("DNI (ambos lados, opcional)", '<input type=file id=pp_dn accept="image/jpeg,image/png,application/pdf">')}${fl("Seguro médico (opcional)", '<input type=file id=pp_sf accept="image/jpeg,image/png,application/pdf">')}${fl("Ficha de notaría (opcional)", '<input type=file id=pp_fm accept="image/jpeg,image/png,application/pdf">')}<input id=pp_w class="u-hidden" tabindex=-1 autocomplete=off></div><div class=row><button id=pp_b data-f=enviarPre disabled>Enviar pre-registro</button></div></section></main>`;
+  PREPASO = 1;
+  DOM.app.innerHTML = `<main class="login login--wide pre"><section class=card><img src="${LOGO}" class=lg alt="CDMT"><h3>Pre-registro de alumno</h3><div class=pre-steps>${[[1, "Alumno y apoderado"], [2, "Sede y horario"], [3, "Resumen y envío"]].map(([n, t]) => `<div class="pre-st${n === 1 ? " now" : ""}" data-p=${n}><b>${n}</b><span>${t}</span></div>`).join("")}</div>
+<div class="pre-p fg pre-g5" data-p=1>${fl("Nombres *", "<input id=pp_n maxlength=60 required>")}${fl("Apellidos *", "<input id=pp_a maxlength=60 required>")}${fl("DNI del alumno *", "<input id=pp_d maxlength=8 inputmode=numeric data-in=digits required>")}${fl("Sexo *", "<select id=pp_s>" + o([["M", "Masculino"], ["F", "Femenino"]]) + "</select>")}${fl("Fecha de nacimiento *", "<input id=pp_f type=date required>")}${fl("Apoderado *", "<input id=pp_ap maxlength=80 required>")}${fl("Celular *", "<input id=pp_c maxlength=9 inputmode=numeric data-in=digits required>")}${fl("Correo", "<input id=pp_e maxlength=120 type=email>")}${fl("Seguro médico", "<input id=pp_sg maxlength=60>")}<p class="mu pre-doc">Documentos opcionales · JPG, PNG o PDF · máx. 5 MB</p>${fl("Foto del alumno", '<input type=file id=pp_fo accept="image/jpeg,image/png">')}${fl("DNI (ambos lados)", '<input type=file id=pp_dn accept="image/jpeg,image/png,application/pdf">')}${fl("Seguro médico", '<input type=file id=pp_sf accept="image/jpeg,image/png,application/pdf">')}${fl("Ficha de notaría", '<input type=file id=pp_fm accept="image/jpeg,image/png,application/pdf">')}</div>
+<div class="pre-p fg pre-g2" data-p=2 hidden>${fl("Modalidad *", "<select id=pp_m>" + o([["Presencial", "Presencial (en la sede)"], ["Virtual", "Virtual (desde casa)"]]) + "</select>")}${fl("Deporte *", "<select id=pp_dp disabled></select>")}${fl("Sede *", "<select id=pp_sd disabled></select>")}${fl("Horario / categoría *", "<select id=pp_h disabled></select>")}</div>
+<div class="pre-p" data-p=3 hidden><div id=pp_res class=pre-res></div></div>
+<input id=pp_w class="u-hidden" tabindex=-1 autocomplete=off><div class="row pre-btn"><button id=pp_ant class=g data-f=preAnt hidden>Anterior</button><button id=pp_sig data-f=preSig>Siguiente</button><button id=pp_b data-f=enviarPre disabled hidden>Enviar pre-registro</button></div></section></main>`;
   for (const id of ["pp_f", "pp_dp", "pp_sd"]) $("#" + id).addEventListener("change", filtrarOfertaPre);
   try {
     const response = await sb("/rest/v1/rpc/preregistro_catalogo", { method: "POST", body: "{}", timeout: 8000 });
@@ -49,15 +89,8 @@ async function pubPre() {
 async function enviarPre() {
   const b = $("#pp_b");
   if (!b || b.disabled || PRE_ENVIANDO || v("pp_w")) return;
-  const { d, e } = validarAlumno({
-    nom: v("pp_n"), ape: v("pp_a"), dni: v("pp_d"), ac: v("pp_c"), am: v("pp_e"),
-    an: v("pp_ap"), seg: v("pp_sg"), nac: v("pp_f"), sex: v("pp_s"), mod: "Formativo", con: "Ninguna", est: "Activo", cm: 0, cmen: 0, pag: 0,
-  });
-  if (!RX.dni.test(d.dni)) e.push("El DNI debe tener 8 dígitos");
-  if (!/^[0-9]{9}$/.test(d.ac)) e.push("El celular debe tener 9 dígitos");
-  if (!d.an) e.push("Escribe el nombre del apoderado");
-  if (!catOk(Number(d.nac.slice(0, 4)))) e.push(`Solo se aceptan nacidos entre ${anioLimaActual() - 17} y ${anioLimaActual() - 5}`);
-  const offer = PRE_OFERTAS.find((h) => h.horario_id === v("pp_h") && h.sede_id === v("pp_sd") && h.deporte_id === v("pp_dp") && h.categoria === Number(d.nac.slice(0, 4)));
+  const { d, e } = preErrAlumno();
+  const offer = preOferta(d);
   if (!offer) e.push("Elige un horario disponible para la sede, deporte y categoría");
   if (!["Presencial", "Virtual"].includes(v("pp_m"))) e.push("Elige Presencial o Virtual");
   if (e.length) return toast(e[0]);

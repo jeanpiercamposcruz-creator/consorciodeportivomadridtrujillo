@@ -125,6 +125,8 @@ Object.assign(FN, {
   recEnviar: () => recEnviar(),
   recCambiar: () => recCambiar(),
   enviarPre: () => enviarPre(),
+  preSig: () => preSig(),
+  preAnt: () => prePaso(PREPASO - 1),
   qrPadres: () => qrPadres(),
   qrFotoAbrir: () => qrFotoAbrir(),
   scan: () => scan(),

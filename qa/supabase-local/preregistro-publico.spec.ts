@@ -5,19 +5,24 @@ import { cleanHistory } from './preregistro-fixtures';
 
 const base='http://127.0.0.1:54321';
 const headers={apikey:process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!,Authorization:'Bearer '+process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!};
-async function fill(page: import('@playwright/test').Page) {
+// hasta: 1 = datos del alumno, 2 = sede y horario, 3 = resumen listo para enviar.
+async function fill(page: import('@playwright/test').Page, hasta = 3) {
   await page.goto('/#prereg');
   await expect(page.locator('#pp_b')).toBeEnabled();
-  await page.locator('#pp_m').selectOption('Virtual');
   await page.locator('#pp_n').fill('Persona');
   await page.locator('#pp_a').fill('Sintética');
   await page.locator('#pp_d').fill('80987655');
   await page.locator('#pp_f').fill(`${new Date().getUTCFullYear()-12}-06-15`);
+  await page.locator('#pp_ap').fill('Tutor Sintético');
+  await page.locator('#pp_c').fill('987654321');
+  if (hasta === 1) return;
+  await page.locator('#pp_sig').click();
+  await page.locator('#pp_m').selectOption('Virtual');
   await page.locator('#pp_dp').selectOption('DEP-LOCAL');
   await page.locator('#pp_sd').selectOption('SED-LOCAL-A');
   await page.locator('#pp_h').selectOption('HOR-LOCAL-A');
-  await page.locator('#pp_ap').fill('Tutor Sintético');
-  await page.locator('#pp_c').fill('987654321');
+  if (hasta === 2) return;
+  await page.locator('#pp_sig').click();
 }
 
 test('catálogo fallido mantiene bloqueado el envío @preregistro-publico', async ({page})=>{
@@ -30,20 +35,23 @@ test('catálogo fallido mantiene bloqueado el envío @preregistro-publico', asyn
 test('DNI, celular y horario son obligatorios; categoría y sede filtran la oferta @preregistro-publico', async ({page})=>{
   let submissions=0;
   page.on('request',request=>{if(request.url().includes('/functions/v1/preregistro-submit')) submissions++;});
-  await fill(page);
+  await fill(page, 1);
   await page.locator('#pp_d').fill('');
-  await page.locator('#pp_b').click();
+  await page.locator('#pp_sig').click();
   await expect(page.locator('#toast')).toContainText('DNI');
   await page.locator('#pp_d').fill('80987655');
   await page.locator('#pp_c').fill('1');
-  await page.locator('#pp_b').click();
+  await page.locator('#pp_sig').click();
   await expect(page.locator('#toast')).toContainText('9 dígitos');
   await page.locator('#pp_c').fill('987654321');
+  await page.locator('#pp_sig').click();
+  await page.locator('#pp_dp').selectOption('DEP-LOCAL');
   await page.locator('#pp_sd').selectOption('SED-LOCAL-B');
   await expect(page.locator('#pp_h option[value="HOR-LOCAL-A"]')).toHaveCount(0);
+  await page.locator('#pp_ant').click();
   await page.locator('#pp_f').fill('1900-01-01');
   await expect(page.locator('#pp_h')).toBeDisabled();
-  await page.locator('#pp_b').click();
+  await page.locator('#pp_sig').click();
   await expect(page.locator('#toast')).toContainText('Solo se aceptan nacidos');
   expect(submissions).toBe(0);
 });
