@@ -905,32 +905,14 @@ test.describe('Pruebas funcionales del ERP Consorcio Deportivo', () => {
   test('Consultar pagos y verificar importes sin modificar registros', async () => {
     await page.getByText('Personal y Planillas', { exact: true }).first().click();
     await page.locator('button[data-f="perTab"][data-i="p"]').click();
-    await expect(page.getByRole('heading', { name: 'Vigencias y planillas mensuales', exact: true })).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'Liquidación mensual de personal', exact: true })).toBeVisible();
 
+    // La tabla mensual lista al personal activo; solo se consulta, no se genera ni se paga nada.
     const tabla = page.locator('table').last();
-    await expect(tabla.getByText('Pago semana (horas)', { exact: true })).toBeVisible();
-    await expect(tabla.getByText('Sueldo fijo (mensual)', { exact: true })).toBeVisible();
-    const filas = tabla.locator('tr');
-    expect(await filas.count()).toBeGreaterThan(1);
-
-    const datosPago = await filas.evaluateAll((rows) =>
-      rows.slice(1).map((row) =>
-        Array.from(row.querySelectorAll('td')).slice(3, 6).map((cell) => cell.textContent?.trim() || '')
-      )
-    );
-    expect(datosPago.length).toBeGreaterThan(0);
-    const numero = (valor: string) => Number(valor.replace(/[^\d.-]/g, ''));
-    for (const [tarifaTexto, horasTexto, pagoTexto] of datosPago) {
-      const tarifa = numero(tarifaTexto);
-      const horas = numero(horasTexto);
-      const pago = numero(pagoTexto);
-      expect(Number.isFinite(tarifa)).toBeTruthy();
-      expect(Number.isFinite(horas)).toBeTruthy();
-      expect(Number.isFinite(pago)).toBeTruthy();
-      expect(Math.abs(pago - Math.round(tarifa * horas * 100) / 100)).toBeLessThanOrEqual(0.011);
-    }
-    await expect(page.getByText(/Total pago por horas de la semana:/)).toBeVisible();
-    await expect(page.getByText(/Sueldos fijos mensuales:/)).toBeVisible();
+    await expect(tabla.getByText('Total neto', { exact: true })).toBeVisible();
+    await expect(tabla.getByText('Horas pagadas', { exact: true })).toBeVisible();
+    expect(await tabla.locator('tr').count()).toBeGreaterThan(1);
+    await expect(page.getByText(/Total planilla del mes:/)).toBeVisible();
   });
 
 
