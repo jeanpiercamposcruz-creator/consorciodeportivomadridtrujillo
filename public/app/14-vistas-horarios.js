@@ -39,12 +39,13 @@ function horCal() {
 VW.horarios = () => {
   const anio = anioLimaActual(),
     sd = S.hor.filter((h) => !(+h.dia >= 1 && +h.dia <= 7));
-  return `<div class=card><h3>Categorías ${anio}</h3><div class=row>${cats()
+  const ht = (t) => (HT === t ? "" : "hidden");
+  return `<div class="row htabs">${[["l", "Horarios registrados"], ["c", "Calendario semanal"], ["n", "Nuevo horario y deporte"]].map(([t, n]) => `<button class="${HT === t ? "" : "g"}" data-f=horTab data-i=${t}>${n}</button>`).join("")}</div><div class=htab data-t=n ${ht("n")}><div class=hgrid><div class=card><h3>Categorías ${anio}</h3><div class=row>${cats()
     .map((c) => `<span class="b ok">CAT-${c}</span>`)
     .join(
       "",
-    )}</div></div><div class=card><h3>Nuevo deporte</h3><div class=row>${'<input id=d_n placeholder="Nombre">'}<input id=d_c maxlength=3 placeholder="Código (3 letras)"><button data-f=addDep>Agregar deporte</button></div><p class=mu>${S.deportes.map((d) => d.id + " " + d.nombre).join(" · ")}</p></div><div class=card><h3>Nuevo horario</h3><div class=fg>${fl("Sede", "<select id=h_s>" + o(S.sedes.filter((s) => sedEst(s) === "Activa").map((s) => [s.id, s.nombre])) + "</select>")}${fl("Deporte", "<select id=h_d>" + o(S.deportes.map((s) => [s.id, s.nombre])) + "</select>")}${fl("Inicio", "<input id=h_i type=time value=16:00>")}${fl("Fin", "<input id=h_f type=time value=18:00>")}<div class="fgrp u-col-full" role="group" aria-labelledby=h_cl><span class=fgrp-l id=h_cl>Categorías</span><div class="chk-grid" id=h_c>${cats().map((c) => `<label class=chk><input type=checkbox value=${c}><span>CAT-${c} (${anio - c} años)</span></label>`).join("")}</div></div><div class="fgrp u-col-full" role="group" aria-labelledby=h_pl><span class=fgrp-l id=h_pl>Profesores</span><div class="chk-grid" id=h_p>${S.personal.filter((p) => p.rol === "ENT" && Number(p.activo) === 1 && ["Planilla", "Locación de servicios", "Por horas"].includes(p.tc) && p.fi && p.fi <= today() && (!p.ff || p.ff >= today())).map((p) => `<label class=chk><input type=checkbox value="${esc(p.id)}"><span>${esc(p.nom)}</span></label>`).join("") || "<span class=mu>No hay profesores activos. Regístralos en Personal y Planillas.</span>"}</div></div>
-</div><div class="fgrp u-m-8-0-0" role="group" aria-labelledby=h_dl><span class=fgrp-l id=h_dl>Días de la semana</span><div class=dias>${[1, 2, 3, 4, 5, 6, 7].map((d) => `<label class=chk><input type=checkbox class=h_dia value=${d}><span>${DIAS[d]}</span></label>`).join("")}</div></div><p class=mu>Se crea un horario por cada día y categoría elegidos. Se bloquean los cruces de profesores y de categorías.</p><div class=row><button data-f=addHor>Guardar horario</button></div></div><div class=card><div class=row><h3 class="u-m-0 u-flex-1">Calendario semanal</h3><select data-ch=horSede aria-label="Filtrar por sede">${o(S.sedes.map((s) => [s.id, s.nombre]), HFS, "Todas las sedes")}</select></div>${horCal()}</div>${
+    )}</div></div><div class=card><h3>Nuevo deporte</h3><div class=row>${'<input id=d_n placeholder="Nombre">'}<input id=d_c maxlength=3 placeholder="Código (3 letras)"><button data-f=addDep>Agregar deporte</button></div></div></div><div class=card><h3>Nuevo horario</h3><div class=fg>${fl("Sede", "<select id=h_s>" + o(S.sedes.filter((s) => sedEst(s) === "Activa").map((s) => [s.id, s.nombre])) + "</select>")}${fl("Deporte", "<select id=h_d>" + o(S.deportes.map((s) => [s.id, s.nombre])) + "</select>")}${fl("Inicio", "<input id=h_i type=time value=16:00>")}${fl("Fin", "<input id=h_f type=time value=18:00>")}<div class="fgrp u-col-full" role="group" aria-labelledby=h_cl><span class=fgrp-l id=h_cl>Categorías</span><div class="chk-grid" id=h_c>${cats().map((c) => `<label class=chk><input type=checkbox value=${c}><span>CAT-${c} (${anio - c} años)</span></label>`).join("")}</div></div><div class="fgrp u-col-full" role="group" aria-labelledby=h_pl><span class=fgrp-l id=h_pl>Profesores</span><div class="chk-grid" id=h_p>${S.personal.filter((p) => p.rol === "ENT" && Number(p.activo) === 1 && ["Planilla", "Locación de servicios", "Por horas"].includes(p.tc) && p.fi && p.fi <= today() && (!p.ff || p.ff >= today())).map((p) => `<label class=chk><input type=checkbox value="${esc(p.id)}"><span>${esc(p.nom)}</span></label>`).join("") || "<span class=mu>No hay profesores activos. Regístralos en Personal y Planillas.</span>"}</div></div>
+</div><div class="fgrp u-m-8-0-0" role="group" aria-labelledby=h_dl><span class=fgrp-l id=h_dl>Días de la semana</span><div class=dias>${[1, 2, 3, 4, 5, 6, 7].map((d) => `<label class=chk><input type=checkbox class=h_dia value=${d}><span>${DIAS[d]}</span></label>`).join("")}</div></div><div class=row><button title="Se crea un horario por cada día y categoría elegidos. Se bloquean los cruces de profesores y de categorías." data-f=addHor>Guardar horario</button></div></div></div><div class=htab data-t=c ${ht("c")}><div class=card><div class=row><h3 class="u-m-0 u-flex-1">Calendario semanal</h3><select data-ch=horSede aria-label="Filtrar por sede">${o(S.sedes.map((s) => [s.id, s.nombre]), HFS, "Todas las sedes")}</select></div>${horCal()}</div></div><div class=htab data-t=l ${ht("l")}>${
     sd.length
       ? `<div class=card><h3>Horarios sin día asignado</h3><p class=mu>Estos horarios son anteriores al calendario. Elige el día para incluirlos.</p>${tbl(
           ["Código", "Sede", "Deporte", "Categoría", "Horario", "Día"],
@@ -71,7 +72,7 @@ VW.horarios = () => {
         }
         return `<tr><td>${id}</td><td>${esc(DIAS[h.dia] || "-")}</td><td>${esc(sn(h.sede))}</td><td>${esc(dn(h.dep))}</td><td>CAT-${esc(h.cat)}</td><td>${esc(h.ini)}-${esc(h.fin)}</td><td>${esc(h.profs.map(nomP).join(", "))}</td><td><span class="b ${on ? "ok" : "no"}">${on ? "Activo" : "Inactivo"}</span></td><td><button data-f=horEdit data-i="${id}">Modificar</button> <button class="s act ${on ? "ban" : "g"}" data-f=horEst data-i="${id}" title="${on ? "Desactivar" : "Activar"}" aria-label="${on ? "Desactivar" : "Activar"}">${on ? iac("block") : iac("check")}</button> <button class="s r act" data-f=delHor data-i="${id}" title="Quitar" aria-label="Quitar">${iac("trash")}</button></td></tr>`;
       }),
-  )}<div class=row><button class=g data-f=cp data-i=hor>Copiar para Excel</button></div></div>`;
+  )}<div class=row><button class=g data-f=cp data-i=hor>Copiar para Excel</button></div></div></div>`;
 };
 function addDep() {
   const c = v("d_c").toUpperCase(),
@@ -184,7 +185,43 @@ const delHor = (id) => {
 };
 
 /* Acciones nuevas de la parte 2 (se mezclan en FN, ON_INPUT y ON_CHANGE) */
+/* Gráfico de rueda (como el de NetBeans): alumnos activos por deporte; los deportes menores se agrupan en «Otros». */
+function svgDonut(alumnos) {
+  const cuenta = new Map();
+  for (const a of alumnos) cuenta.set(dn(a.dep), (cuenta.get(dn(a.dep)) || 0) + 1);
+  const orden = [...cuenta].sort((a, b) => b[1] - a[1]), segs = orden.slice(0, 3).map(([l, n]) => ({ l, n })), resto = orden.slice(3).reduce((t, x) => t + x[1], 0);
+  if (resto) segs.push({ l: "Otros", n: resto });
+  const tot = alumnos.length, col = ["#14633f", "#a8650a", "#6b8f71", "#b8b09a"], r = 40, c = 2 * Math.PI * r;
+  if (!tot) return "<p class=mu>Sin alumnos activos.</p>";
+  let acc = 0;
+  const arcos = segs.map((g, i) => {
+    const len = (g.n / tot) * c, el = `<circle r="${r}" cx=60 cy=60 fill=none stroke="${col[i]}" stroke-width=20 stroke-dasharray="${len} ${c - len}" stroke-dashoffset="${-acc}" transform="rotate(-90 60 60)"/>`;
+    acc += len;
+    return el;
+  }).join("");
+  return `<div class=donut><svg viewBox="0 0 120 120" width=130 height=130 role=img aria-label="Alumnos activos por deporte">${arcos}<text x=60 y=66 text-anchor=middle font-size=20 font-weight=700 fill=currentColor>${tot}</text></svg><ul>${segs.map((g, i) => `<li><i style="background:${col[i]}"></i>${esc(g.l)} · ${g.n}</li>`).join("")}</ul></div>`;
+}
 const NEW_FN = {
+  horTab: (i) => {
+    HT = i; // sin R(): conserva lo escrito en el formulario
+    document.querySelectorAll(".htab").forEach((e) => { e.hidden = e.dataset.t !== i; });
+    document.querySelectorAll(".htabs button").forEach((b) => b.classList.toggle("g", b.dataset.i !== i));
+  },
+  cajaRecibo: (id) => cajaRecibo(id),
+  msgRapido: () => msgRapido("m"),
+  msgWa: (id) => msgEnviar(id, "wa"),
+  msgMail: (id) => msgEnviar(id, "mail"),
+  msgTodos: () => msgTodos(),
+  perVer: (id) => perFicha(id),
+  perAsig: (id) => perAsigModal(id),
+  perAsigOk: () => perAsigOk(),
+  carnetPrint: (id) => carnetPrint(id),
+  matFicha: (id) => matFicha(id),
+  matPaso: (i) => {
+    MPASO = Math.min(3, Math.max(1, i === "prev" ? MPASO - 1 : i === "next" ? MPASO + 1 : +i)); // sin R(): así no se borra lo escrito
+    document.querySelectorAll(".mpaso").forEach((e) => { e.hidden = +e.dataset.p !== MPASO; });
+    document.querySelectorAll(".mpasos button").forEach((b) => b.classList.toggle("g", +b.dataset.i !== MPASO));
+  },
   horEdit: (id) => { HORARIO_EDITANDO = id; R(); },
   horSave: (id) => guardarEdicionHorario(id),
   horCancel: () => { HORARIO_EDITANDO = null; R(); },
@@ -213,23 +250,12 @@ const NEW_FN = {
     R();
   },
   delCtr: (i) => delCtr(i),
-  addCc: () => addCc(),
-  ccEd: (i) => {
-    EK = i;
-    R();
-  },
-  cancelCc: () => {
-    EK = null;
-    R();
-  },
-  delCc: (i) => delCc(i),
-  ccAuto: () => ccAuto(),
   perTab: (i) => {
     PERT = i;
     EP = null;
     PFOTO = "";
     R();
-    if (i === "p") renderPlanillasEnPersonal();
+    if (i === "p") liqCargar();
   },
   perSedAdd: () => perSedAdd(),
   perSedDel: (i) => perSedDel(i),
@@ -248,14 +274,21 @@ const NEW_IN = {
   },
 };
 const NEW_CH = {
+  msgTipo: () => msgRapido($("#msg_tipo").value),
   perFoto: (el) => perFotoSel(el),
+  perSel: (el) => { EP = el.value; R(); },
+  perAsisMes: (el) => { PAM = el.value; R(); },
   horSede: (el) => {
     HFS = el.value;
     R();
   },
   horDia: (el) => horDia(el),
 };
+let MPASO = 1;
+let HT = "l";
+const MPASOS = [[1, "Alumno y apoderado"], [2, "Sede y horario"], [3, "Plan de pagos"]];
 VW.mat = () => {
+  const hp = (n) => (n === MPASO ? "" : "hidden");
   const a = ED
     ? S.alu.find((x) => x.id === ED)
     : PRE
@@ -275,7 +308,7 @@ VW.mat = () => {
   const r = (k, x, t = "text", e = "") =>
     `<input id=m_${k} type=${t} value="${esc(x)}" data-r=1 class="${x ? "" : "bad"}" data-in=ck ${e}>`;
   adjInit(a);
-  return `<div class=card><h3>${ED ? "Ficha " + esc(ED) : PRE ? "Matrícula desde pre-registro (" + esc(PRE.modalidad) + ")" : "Nueva matrícula"} <span class=mu>· fecha ${esc(a.fecha || today())}</span></h3><p class=mu>Puedes guardar con datos pendientes: los campos en rojo se completan después.</p><div class=msec><h4 class=bh><span class=mnum>1</span>Datos del alumno</h4><div class=mtop><div class=mleft><div class="fg mfields">${fl("Nombres", `<input id=m_nom value="${esc(a.nom || "")}">`)}${fl("Apellidos", `<input id=m_ape value="${esc(a.ape || "")}">`)}${fl("DNI", r("dni", a.dni || "", "text", "maxlength=8 inputmode=numeric data-d=1"))}${fl("Sexo", "<select id=m_sex>" + o([["M", "Masculino"], ["F", "Femenino"]], a.sex) + "</select>")}${fl("Fecha de nacimiento", `<input id=m_nac type=date value="${esc(a.nac || "")}" data-ch=upHor>`)}${fl("Categoría y edad", '<b id=m_cat class="u-py-8">-</b>')}${fl("Seguro médico", r("seg", a.seg || ""))}</div><label class="chk"><input type=checkbox id=m_cons ${a.cons ? "checked" : ""}><span>Consentimiento de protección de datos personales (Ley N° 29733)</span></label></div><div class=mfoto><span class=mfoto-l>Foto del alumno</span><button type=button class="foto-box" id=foto_box data-f=adjFoto aria-label="Elegir foto del alumno">${fotoBox()}</button></div></div></div><div class=msec><h4 class=bh><span class=mnum>2</span>Apoderado y contacto</h4><div class=fg>${fl("Apoderado", r("an", a.an || ""))}${fl("Celular", r("ac", a.ac || "", "text", "maxlength=9 inputmode=numeric data-d=1"))}${fl("Correo", r("am", a.am || "", "email"))}</div></div><div class=mcols><div class=msec><h4 class=bh><span class=mnum>3</span>Inscripción, sede y horario</h4><div class=fg>${fl("Deporte", "<select id=m_dep data-ch=upHor>" + o(S.deportes.map((d) => [d.id, d.nombre]), a.dep) + "</select>")}${fl("Sede", "<select id=m_sed data-ch=upHor>" + o(S.sedes.map((d) => [d.id, d.nombre]), a.sede) + "</select>")}${fl("Horario", "<select id=m_hor></select>")}${fl("Condición", "<select id=m_con>" + o(["Ninguna", "Media Beca", "Becado"].map((x) => [x, x]), a.con) + "</select>")}${fl("Modalidad", "<select id=m_mod>" + o(["Formativo", "Competitivo"].map((x) => [x, x]), a.mod) + "</select>")}${fl("Estado", "<select id=m_est>" + o(["Activo", "Inactivo"].map((x) => [x, x]), a.est) + "</select>")}</div></div><div class=msec><h4 class=bh><span class=mnum>4</span>Facturación y cronograma de cuotas</h4><div class=bill><div class=fg>${fl("Costo matrícula (S/)", `<input id=m_cm data-in=cron type=number min=0 value="${esc(a.cm)}">`)}${fl("Costo mensualidad (S/)", `<input id=m_cmen data-in=cron type=number min=0 value="${esc(a.cmen)}">`)}${fl("Plan / Meses contratados", `<input id=m_mes data-in=cron type=number min=0 max=36 step=1 value="${esc(a.mes)}">`)}${fl("Monto pagado (S/)", `<input id=m_pag data-in=cron type=number min=0 value="${esc(a.pag)}">`)}${fl("Monto a pagar hoy (S/)", `<input id=m_hoy type=number min=0 step=0.01 data-in=cron value="0">`)}${fl("Método de pago", "<select id=m_mp>" + o([["Efectivo", "Efectivo"], ["Transferencia", "Transferencia"], ["Yape/Plin", "Yape/Plin"]], a.mp || "Efectivo") + "</select>")}</div><div class="cron"><b>Cronograma de cuotas generado automáticamente</b><div id=cron_t></div></div></div></div></div><div class=row id=ad_r>${adjBoton()}</div><div class=row><button data-f=matPay>Guardar matrícula</button><button class=g data-f=limpiarMat>Limpiar formulario</button><button class=g data-f=carnetMat>Generar carnet</button><button class=g data-f=qrPadres>QR para padres</button><button class=g data-f=go data-i=dir>Cancelar</button></div></div>`;
+  return `<div class=card><h3>${ED ? "Ficha " + esc(ED) : PRE ? "Matrícula desde pre-registro (" + esc(PRE.modalidad) + ")" : "Nueva matrícula"} <span class=mu>· fecha ${esc(a.fecha || today())}</span></h3><div class="row mpasos">${MPASOS.map(([n, t]) => `<button type=button class="${n === MPASO ? "" : "g"}" data-f=matPaso data-i=${n}>${n}. ${t}</button>`).join("")}</div><div class=mpaso data-p=1 ${hp(1)}><div class=msec><h4 class=bh><span class=mnum>1</span>Datos del alumno</h4><div class=mtop><div class=mleft><div class="fg mfields">${fl("Nombres", `<input id=m_nom value="${esc(a.nom || "")}">`)}${fl("Apellidos", `<input id=m_ape value="${esc(a.ape || "")}">`)}${fl("DNI", r("dni", a.dni || "", "text", "maxlength=8 inputmode=numeric data-d=1"))}${fl("Sexo", "<select id=m_sex>" + o([["M", "Masculino"], ["F", "Femenino"]], a.sex) + "</select>")}${fl("Fecha de nacimiento", `<input id=m_nac type=date value="${esc(a.nac || "")}" data-ch=upHor>`)}${fl("Categoría y edad", '<b id=m_cat class="u-py-8">-</b>')}${fl("Seguro médico", r("seg", a.seg || ""))}</div><label class="chk"><input type=checkbox id=m_cons ${a.cons ? "checked" : ""}><span>Consentimiento de protección de datos personales (Ley N° 29733)</span></label></div><div class=mfoto><span class=mfoto-l>Foto del alumno</span><button type=button class="foto-box" id=foto_box data-f=adjFoto aria-label="Elegir foto del alumno">${fotoBox()}</button></div></div></div><div class=msec><h4 class=bh><span class=mnum>1</span>Apoderado y contacto</h4><div class=fg>${fl("Apoderado", r("an", a.an || ""))}${fl("Celular", r("ac", a.ac || "", "text", "maxlength=9 inputmode=numeric data-d=1"))}${fl("Correo", r("am", a.am || "", "email"))}</div></div></div><div class=mpaso data-p=2 ${hp(2)}><div class=msec><h4 class=bh><span class=mnum>2</span>Inscripción, sede y horario</h4><div class=fg>${fl("Deporte", "<select id=m_dep data-ch=upHor>" + o(S.deportes.map((d) => [d.id, d.nombre]), a.dep) + "</select>")}${fl("Sede", "<select id=m_sed data-ch=upHor>" + o(S.sedes.map((d) => [d.id, d.nombre]), a.sede) + "</select>")}${fl("Horario", "<select id=m_hor></select>")}${fl("Condición", "<select id=m_con>" + o(["Ninguna", "Media Beca", "Becado"].map((x) => [x, x]), a.con) + "</select>")}${fl("Modalidad", "<select id=m_mod>" + o(["Formativo", "Competitivo"].map((x) => [x, x]), a.mod) + "</select>")}${fl("Estado", "<select id=m_est>" + o(["Activo", "Inactivo"].map((x) => [x, x]), a.est) + "</select>")}</div></div></div><div class=mpaso data-p=3 ${hp(3)}><div class=msec><h4 class=bh><span class=mnum>3</span>Facturación y cronograma de cuotas</h4><div class=bill><div class=fg>${fl("Costo matrícula (S/)", `<input id=m_cm data-in=cron type=number min=0 value="${esc(a.cm)}">`)}${fl("Costo mensualidad (S/)", `<input id=m_cmen data-in=cron type=number min=0 value="${esc(a.cmen)}">`)}${fl("Plan / Meses contratados", `<input id=m_mes data-in=cron type=number min=0 max=36 step=1 value="${esc(a.mes)}">`)}${fl("Monto pagado (S/)", `<input id=m_pag data-in=cron type=number min=0 value="${esc(a.pag)}">`)}${fl("Monto a pagar hoy (S/)", `<input id=m_hoy type=number min=0 step=0.01 data-in=cron value="0">`)}${fl("Método de pago", "<select id=m_mp>" + o([["Efectivo", "Efectivo"], ["Transferencia", "Transferencia"], ["Yape/Plin", "Yape/Plin"]], a.mp || "Efectivo") + "</select>")}</div><div class="cron"><b>Cronograma de cuotas generado automáticamente</b><div id=cron_t></div></div></div></div></div><div class=row id=ad_r>${adjBoton()}</div><div class=row><button class=g data-f=matPaso data-i=prev>← Anterior</button><button class=g data-f=matPaso data-i=next>Siguiente →</button><button data-f=matPay>Guardar matrícula</button><button class=g data-f=limpiarMat>Limpiar formulario</button><button class=g data-f=carnetMat>Generar carnet</button>${ED ? `<button class=g data-f=matFicha data-i="${esc(ED)}">Ficha PDF</button>` : ""}<button class=g data-f=qrPadres>QR para padres</button><button class=g data-f=go data-i=dir>Cancelar</button></div></div>`;
 };
 
 function upHor() {
@@ -629,6 +662,30 @@ const fotoBox = () =>
   DW && DW.foto && IMG_OK.test(DW.foto)
     ? `<img src="${esc(DW.foto)}" alt="Foto del alumno"><span class="foto-cambiar">Cambiar foto</span>`
     : `<svg width="34" height="34" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 8h3l2-3h6l2 3h3v11H4z"/><circle cx="12" cy="13" r="3.5"/></svg><span>Elegir foto...</span>`;
+/* Carnet del alumno: mismo diseño que el del ERP de escritorio (85,6 x 54 mm). */
+const CARNET_CSS = ".cn{width:85.6mm;height:54mm;background:#f4efe1;position:relative;font-family:Arial,sans-serif;overflow:hidden;box-sizing:border-box;border:.2mm solid #c9c3b0;color:#16251b}.cn .h{background:#14633f;height:13mm;display:flex;align-items:center;gap:2mm;padding:0 2mm;border-bottom:.8mm solid #c9a227}.cn .lg{background:#fff;border-radius:1.2mm;padding:.8mm 1.2mm}.cn .lg img{height:8.4mm;display:block}.cn .h b{display:block;color:#fff;font-size:7.6pt}.cn .h i{display:block;font-style:normal;color:#f0dfa8;font-size:3.9pt}.cn .h u{display:block;text-decoration:none;color:#d8ebdd;font-size:3.9pt;font-weight:bold;margin-top:.6mm}.cn .bd{position:absolute;top:14mm;bottom:3.6mm;left:0;right:0;display:flex;align-items:center;gap:2.6mm;padding:0 3mm}.cn .ph{width:20mm;text-align:center}.cn .ph .c{width:16mm;height:16mm;border-radius:50%;border:.7mm solid #c9a227;margin:0 auto 1.4mm;overflow:hidden;background:#d8ebdd}.cn .ph img{width:100%;height:100%;object-fit:cover}.cn .ph .id{background:#0f4a30;color:#fff;border-radius:3mm;font-size:5pt;font-weight:bold;padding:.7mm 0}.cn .in{flex:1;min-width:0}.cn .in .n{font-size:6.2pt;font-weight:bold;text-transform:uppercase;line-height:1.15}.cn .in hr{border:0;border-top:.3mm solid #c9a227;margin:1mm 0}.cn .in small{display:block;font-size:3.3pt;color:#8a6d00;font-weight:bold;margin-top:.9mm}.cn .in span{display:block;font-size:5.4pt;font-weight:bold}.cn .q{width:19mm;height:19mm;background:#fff;border:.2mm solid #ddd;border-radius:1.5mm;padding:1mm;box-sizing:border-box}.cn .q .qr-box,.cn .q svg{width:100%;height:100%;display:block}.cn .ft{position:absolute;left:0;right:0;bottom:0;height:3.6mm;background:#14633f;border-top:.4mm solid #c9a227;color:#fff;font-size:3.4pt;text-align:center;line-height:3.4mm}";
+function carnetCard(a) {
+  const foto = IMG_OK.test(a.foto || "") ? `<img src="${esc(a.foto)}" alt="">` : '<svg viewBox="0 0 24 24" width="100%" height="100%"><circle cx="12" cy="9" r="4.2" fill="#14633f"/><path d="M3.5 24c0-5 3.7-8 8.5-8s8.5 3 8.5 8z" fill="#14633f"/></svg>';
+  return `<div class=cn><div class=h><div class=lg><img src="${location.origin}/assets/logo.png" alt=""></div><div><b>ACADEMIA "MADRID TRUJILLO"</b><i>Consorcio Deportivo Madrid Trujillo G &amp; D S.A.C.</i><u>CARNET DEL ALUMNO · TEMPORADA ${new Date().getFullYear()}</u></div></div><div class=bd><div class=ph><div class=c>${foto}</div><div class=id>ID  ${esc(a.id)}</div></div><div class=in><div class=n>${esc((a.nom + " " + a.ape).trim())}</div><hr><small>DNI</small><span>${esc(a.dni || "—")}</span><small>DISCIPLINA</small><span>${esc(dn(a.dep))} · CAT-${esc(String(a.nac || "").slice(0, 4))}</span><small>SEDE</small><span>${esc(sn(a.sede))}</span></div><div class=q>${qr(carnetUrl(a))}</div></div><div class=ft>Presenta este carnet en cada entrenamiento · Trujillo, Perú</div></div>`;
+}
+function carnetPrint(id) {
+  const a = S.alu.find((x) => x.id === id); if (!a) return;
+  const w = window.open("", "_blank"); if (!w) return toast("El navegador bloqueó la ventana emergente.");
+  w.document.write(`<!doctype html><meta charset=utf-8><title>Carnet ${esc(a.id)}</title><style>@page{size:85.6mm 54mm;margin:0}body{margin:0;background:#e9ece8}.bar{text-align:center;padding:10px}.cw{display:flex;justify-content:center}@media screen{.cn{zoom:3.2;margin-bottom:20px}}@media print{body{background:#fff}.bar{display:none}}${CARNET_CSS}</style><div class=bar><button onclick="print()">Imprimir / Guardar como PDF</button></div><div class=cw>${carnetCard(a)}</div>`);
+  w.document.close();
+}
+/* Ficha de matrícula A4 con los datos del alumno (misma estructura que la del ERP de escritorio). */
+const FICHA_CSS = "@page{size:A4;margin:12mm}*{box-sizing:border-box}body{font:11px Arial,sans-serif;color:#222;margin:0;background:#e9ece8}.bar{text-align:center;padding:10px}.bar button{padding:8px 18px;font-size:14px;cursor:pointer}.pg{width:210mm;max-width:calc(100% - 24px);margin:0 auto 20px;background:#fff;padding:12mm}.top{display:flex;gap:14px;align-items:center;border-bottom:2px solid #14633f;padding-bottom:8px;margin-bottom:10px}.top img{height:70px}.nm{flex:1}.nm b{display:block;font-size:20px;color:#14633f}.nm b.s{font-size:11px;color:#222}.nm span{display:block;font-size:10px;color:#444}.box{border:2px solid #14633f;width:56mm;text-align:center}.box .h{background:#14633f;color:#fff;font-weight:bold;padding:3px;font-size:11px}.box .n{color:#b00;font-weight:bold;font-size:16px;padding:6px}.box small{display:block;padding:0 0 4px;color:#555;font-size:9px}table{width:100%;border-collapse:collapse;margin-bottom:10px}th{background:#14633f;color:#fff;text-align:left;padding:4px 8px;font-size:11px}td{border:1px solid #cfd8cf;padding:4px 8px}td.k{background:#e8f1ea;font-weight:bold;font-size:10px;width:17%}td.ph{width:34mm;text-align:center;padding:2px}td.ph img{width:100%;max-height:32mm;object-fit:cover}.lg{color:#555;font-size:10px}.fr{display:flex;justify-content:space-between;margin-top:46px}.fr div{width:44%;border-top:1px solid #000;text-align:center;padding-top:4px;font-weight:bold}.fr small{display:block;color:#555;font-weight:normal;font-size:10px}.pie{margin-top:36px;border-top:1px solid #ccc;padding-top:4px;color:#777;font-size:9px;display:flex;justify-content:space-between}@media print{body{background:#fff}.bar{display:none}.pg{width:auto;max-width:none;margin:0;padding:0}}";
+function matFicha(id) {
+  const a = S.alu.find((x) => x.id === id); if (!a) return toast("Guarda la matrícula primero.");
+  const w = window.open("", "_blank"); if (!w) return toast("El navegador bloqueó la ventana emergente.");
+  const h = S.hor.find((x) => x.id === a.hor), sd = S.sedes.find((x) => x.id === a.sede), f = (n) => "S/ " + Number(n || 0).toFixed(2);
+  const edad = a.nac ? Math.floor((Date.now() - new Date(a.nac + "T12:00:00")) / 31557600000) : "";
+  const tot = (+a.cm || 0) + (+a.cmen || 0) * (+a.mes || 0), k = (l, v) => `<td class=k>${l}</td><td>${esc(v === 0 ? "0" : v || "—")}</td>`;
+  const foto = IMG_OK.test(a.foto || "") ? `<img src="${esc(a.foto)}" alt="">` : "";
+  w.document.write(`<!doctype html><meta charset=utf-8><title>Ficha ${esc(a.id)}</title><style>${FICHA_CSS}</style><div class=bar><button onclick="print()">Imprimir / Guardar como PDF</button></div><div class=pg><div class=top><img src="${location.origin}/assets/logo.png" alt=""><div class=nm><b>ACADEMIA "MADRID TRUJILLO"</b><b class=s>Consorcio Deportivo Madrid Trujillo G &amp; D S.A.C.</b><span>RUC 20614683369</span><span>Cal. Ignacio de Aldama N.°961, La Esperanza, Trujillo</span><span>Telef.: 999330162 · FB: Madrid de Trujillo E.F.</span></div><div class=box><div class=h>FICHA DE MATRÍCULA</div><div class=n>${esc(a.id)}</div><small>Emitida el ${esc(today())}</small></div></div><table><tr><th colspan=5>DATOS PERSONALES DEL ALUMNO</th></tr><tr>${k("Apellidos", a.ape)}${k("Nombres", a.nom)}<td class=ph rowspan=5>${foto}</td></tr><tr>${k("DNI", a.dni)}${k("Sexo", a.sex === "F" ? "Femenino" : "Masculino")}</tr><tr>${k("F. nacimiento", a.nac)}${k("Edad", edad === "" ? "" : edad + " años")}</tr><tr>${k("Seguro", a.seg)}${k("Estado", a.est)}</tr><tr>${k("Condición", a.con)}${k("Modalidad", a.mod)}</tr></table><table><tr><th colspan=4>DATOS DEL APODERADO</th></tr><tr>${k("Apoderado", a.an)}${k("Celular", a.ac)}</tr><tr>${k("Correo", a.am)}<td colspan=2></td></tr></table><table><tr><th colspan=4>SEDE, CATEGORÍA Y HORARIO</th></tr><tr>${k("Sede", sn(a.sede))}${k("Dirección", sd?.dir)}</tr><tr>${k("Disciplina", dn(a.dep))}${k("Categoría", "Categoría " + String(a.nac || "").slice(0, 4))}</tr><tr>${k("Horario", h ? (DIAS[h.dia] || "") + " " + h.ini + " - " + h.fin : "")}${k("Fecha de registro", a.fecha)}</tr></table><table><tr><th colspan=4>CONDICIONES ECONÓMICAS</th></tr><tr>${k("Matrícula", f(a.cm))}${k("Mensualidad", f(a.cmen))}</tr><tr>${k("N.° de meses", a.mes)}${k("Total contratado", f(tot))}</tr><tr>${k("Monto pagado", f(a.pag))}${k("Saldo pendiente", f(deuda(a)))}</tr></table><p class=lg>El apoderado autorizó el tratamiento de los datos personales del alumno para fines de la academia (Ley N.° 29733, Protección de Datos Personales).</p><div class=fr><div>Firma del apoderado<small>${esc(a.an || "")}</small></div><div>${FIRMA_ADMIN[0]}<small>${FIRMA_ADMIN[1]}</small><small>Consorcio Deportivo Madrid Trujillo G &amp; D S.A.C.</small></div></div><div class=pie><span>Consorcio Deportivo Madrid Trujillo G &amp; D S.A.C. · RUC 20614683369</span><span>${esc(a.id)}</span></div></div>`);
+  w.document.close();
+}
 function carnet(id) {
   const a = S.alu.find((x) => x.id === id);
   if (!a) return;
@@ -639,9 +696,7 @@ function carnet(id) {
       toast("No se pudo guardar el código QR. Inténtalo de nuevo antes de imprimir.");
       return;
     }
-    modal(
-      `<h3>${esc(a.nom + " " + a.ape)}</h3>${IMG_OK.test(a.foto || "") ? `<img src="${esc(a.foto)}" width=90 height=90 class="u-rounded-6">` : "<p class=mu>Sin foto</p>"}<p><b>${esc(a.id)}</b><br>${esc(dn(a.dep))} · CAT-${esc(a.nac.slice(0, 4))} · ${esc(sn(a.sede))}</p>${qr(carnetUrl(a))}<div class="row u-jc-center"><button data-f=print>Imprimir (PVC / papel)</button></div>`,
-    );
+    modal(`<style>${CARNET_CSS}</style><div class=cnz>${carnetCard(a)}</div><div class="row u-jc-center"><button data-f=carnetPrint data-i="${esc(a.id)}">Imprimir carnet</button><button class=g data-f=matFicha data-i="${esc(a.id)}">Ficha PDF</button></div>`);
   }).catch((e) => {
     console.error("No se pudo confirmar el código QR:", e);
     toast("No se pudo guardar el código QR. Inténtalo de nuevo.");
@@ -676,6 +731,33 @@ const dirT = () =>
       return `<tr class="${f.length ? "inc" : ""}"><td>${esc(a.id)}</td><td>${esc(a.nom + " " + a.ape)}</td><td>${a.dni ? esc(a.dni) : "<b class=u-neg>falta</b>"}</td><td>${esc(sn(a.sede))}</td><td>${esc(dn(a.dep))}</td><td>${esc(a.nac.slice(0, 4))}</td><td>${age(a.nac)}</td><td>${esc(a.est)}</td><td>${f.length ? `<span class="b no">Falta: ${f.join(", ")}</span>` : '<span class="b ok">Completa</span>'}</td><td><span class="b ${dd > 0 ? "no" : "ok"}">${dd > 0 ? "Moroso " + money(dd) : "Al día"}</span></td><td><button class="s" data-f="ed" data-i="${esc(a.id)}">Abrir</button></td></tr>`;
     }),
   );
+/* Mensajes rápidos a apoderados: abren WhatsApp Web o el correo del usuario; no envía nada solo. */
+const MSG_TXT = {
+  m: "Estimado(a) {apoderado}: le recordamos que {alumno} tiene un saldo pendiente de {monto} en la Academia Madrid Trujillo. Gracias por su atención.",
+  i: "Estimado(a) {apoderado}: en la ficha de {alumno} faltan estos datos: {faltantes}. Por favor acérquese a completarlos. Academia Madrid Trujillo.",
+  a: "Estimado(a) {apoderado}: {alumno} no registra asistencias en los últimos 15 días. ¿Todo bien? Lo esperamos en el entrenamiento. Academia Madrid Trujillo.",
+};
+const msgLista = (t) => {
+  const d = new Date(); d.setDate(d.getDate() - 15); const desde = d.toISOString().slice(0, 10);
+  return S.alu.filter((a) => a.est === "Activo" && (t === "m" ? deuda(a) > 0 : t === "i" ? falta(a).length : !S.asis.some((x) => x.t === "A" && x.ref === a.id && x.ok === true && x.f >= desde)));
+};
+const msgCel = (a) => { const n = String(a.ac || "").replace(/\D/g, ""); return n.length === 9 ? "51" + n : n.length >= 11 ? n : ""; };
+const msgTexto = (a, plantilla) => plantilla.replace("{apoderado}", a.an || "apoderado(a)").replace("{alumno}", (a.nom + " " + a.ape).trim()).replace("{monto}", "S/ " + Math.max(0, deuda(a)).toFixed(2)).replace("{faltantes}", falta(a).join(", "));
+function msgRapido(t = "m") {
+  const L = msgLista(t);
+  modal(`<h3>Mensajes rápidos</h3><div class=fg><label class=fl>Enviar a<select id=msg_tipo data-ch=msgTipo>${o([["m", "Morosos"], ["i", "Datos incompletos"], ["a", "Sin asistencias (15 días)"]], t)}</select></label></div><label class=fl>Mensaje (puedes editarlo)<textarea id=msg_t rows=3>${esc(MSG_TXT[t])}</textarea></label><div class=tw style="max-height:30vh">${tbl(["Alumno", "Apoderado", "Celular", ""], L.map((a) => `<tr><td>${esc(a.nom + " " + a.ape)}</td><td>${esc(a.an || "—")}</td><td>${esc(a.ac || "—")}</td><td><button class="s" data-f=msgWa data-i="${esc(a.id)}" ${msgCel(a) ? "" : "disabled"}>WhatsApp</button> <button class="s g" data-f=msgMail data-i="${esc(a.id)}" ${a.am ? "" : "disabled"}>Correo</button></td></tr>`))}</div><p class=mu>${L.length} alumno(s). WhatsApp y Correo abren tu aplicación con el mensaje listo; tú pulsas «Enviar».</p><div class="row u-jc-center"><button class=g data-f=msgTodos>Correo a todos (copia oculta)</button></div>`);
+}
+function msgEnviar(id, via) {
+  const a = S.alu.find((x) => x.id === id), t = $("#msg_t")?.value || ""; if (!a) return;
+  const txt = msgTexto(a, t);
+  if (via === "wa") window.open("https://wa.me/" + msgCel(a) + "?text=" + encodeURIComponent(txt), "_blank", "noopener");
+  else window.open("mailto:" + a.am + "?subject=" + encodeURIComponent("Academia Madrid Trujillo") + "&body=" + encodeURIComponent(txt), "_blank");
+}
+function msgTodos() {
+  const t = $("#msg_tipo").value, L = msgLista(t).filter((a) => a.am); if (!L.length) return toast("Ninguno tiene correo registrado.");
+  const gen = ($("#msg_t")?.value || "").replace("un saldo pendiente de {monto}", "un saldo pendiente").replace("{apoderado}", "apoderado(a)").replace("{alumno}", "su hijo(a)").replace("{faltantes}", "algunos datos");
+  window.open("mailto:?bcc=" + L.map((a) => a.am).join(",") + "&subject=" + encodeURIComponent("Academia Madrid Trujillo") + "&body=" + encodeURIComponent(gen), "_blank");
+}
 VW.dir = () => {
   const sel = (k, l, a) =>
     fl(l, `<select data-ch=dfSet data-i=${k}>${o(a, DF[k], "Todos")}</select>`);
@@ -699,7 +781,7 @@ VW.dir = () => {
     "p",
     "Pago",
     ["Al día", "Moroso"].map((x) => [x, x]),
-  )}</div><div class=row><button data-f=go data-i=mat>+ Nueva matrícula</button><button class=g data-f=clearDF>Limpiar filtros</button></div></div><div class=card><div id=dt>${dirT()}</div><div class=row><button class=g data-f=cp data-i=dir>Copiar para Excel</button></div></div>`;
+  )}</div><div class=row><button data-f=go data-i=mat>+ Nueva matrícula</button><button class=g data-f=clearDF>Limpiar filtros</button><button class=g data-f=msgRapido>Mensajes rápidos</button></div></div><div class=card><div id=dt>${dirT()}</div><div class=row><button class=g data-f=cp data-i=dir>Copiar para Excel</button></div></div>`;
 };
 VW.asis = () => {
   const hs = S.hor.filter((h) => U.rol !== "ENT" || h.profs.includes(U.id)),
@@ -883,7 +965,7 @@ VW.kits = () => {
     S.kits.map((k) => {
       const anulada = k.est === "Anulada";
       const key = esc(k._id || k.id || k.code || k.codigo || "");
-      return `<tr><td>${esc(k.code)}</td><td>${esc(k.al)}</td><td>${esc(k.p)}</td><td>${esc(k.t)}</td><td>${esc(k.n)} ${esc(k.u)}</td><td>${esc(k.f)}</td><td>${esc(k.e || "Pendiente")}</td><td>${money(k.pr)}</td><td><span class="b ${anulada ? "no" : "ok"}">${anulada ? "Anulada" : "Activa"}</span></td>${adm ? `<td>${money(k.c)}</td><td><b>${money(anulada ? 0 : k.pr - k.c)}</b></td>` : ""}<td>${anulada ? "—" : `<button class="s g act" data-f=kitEd data-i="${key}" title="Modificar" aria-label="Modificar">${iac("edit")}</button> <button class="s r act" data-f=delKit data-i="${key}" title="Anular" aria-label="Anular">${iac("trash")}</button>`}</td></tr>`;
+      return `<tr><td>${esc(k.code)}</td><td>${esc(k.al)}</td><td>${esc(k.p)}</td><td>${esc(k.t)}</td><td>${esc(k.n)} ${esc(k.u)}</td><td>${esc(k.f)}</td><td>${esc(k.e || "Pendiente")}</td><td>${money(k.pr)}</td><td><span class="b ${anulada ? "no" : "ok"}">${anulada ? "Anulada" : "Activa"}</span></td>${adm ? `<td>${money(k.c)}</td><td><b>${money(anulada ? 0 : k.pr - k.c)}</b></td>` : ""}<td>${anulada ? "—" : `<button class="s g" data-f=kitComprobante data-i="${key}">Comprobante</button> <button class="s g act" data-f=kitEd data-i="${key}" title="Modificar" aria-label="Modificar">${iac("edit")}</button> <button class="s r act" data-f=delKit data-i="${key}" title="Anular" aria-label="Anular">${iac("trash")}</button>`}</td></tr>`;
     }))}<div class=row><button class=g data-f=cp data-i=kits>Copiar para Excel</button>${U.rol === "ADM" ? `<button class=g data-f=toggleKS>${KS ? "Ocultar" : "Mostrar"} costos y utilidad</button>` : ""}</div>${adm ? `<p><b>Utilidad total de indumentaria: ${money(S.kits.filter((k) => k.est !== "Anulada").reduce((t, k) => t + k.pr - k.c, 0))}</b></p>` : ""}</div>`;
 };
 let KIT_SAVE_PENDING = false;
@@ -960,6 +1042,7 @@ function saveKit() {
 
   let mensajeGuardadoKit = "";
   let kitPendingStorageKey = "";
+  let kitNuevoId = "";
   if (editKey) {
     if (!existingEdit) {
       KE = null;
@@ -1020,6 +1103,7 @@ function saveKit() {
     S.kits.push({ _id: id, ...kit });
     S.caja.push({ f: kit.f || today(), sede: kit.sede, t: "I", c: "Indumentaria", d: kit.aid, m: kit.pr, k: "kit|" + id });
     mensajeGuardadoKit = "Venta registrada";
+    kitNuevoId = id;
   }
 
   KIT_SAVE_PENDING = true;
@@ -1029,9 +1113,28 @@ function saveKit() {
     if (!editKey && (SAVE_OK || !errorTransporteIncierto)) {
       if (kitPendingStorageKey) try { localStorage.removeItem(kitPendingStorageKey); } catch (_) {}
     }
+    // El navegador solo abre la ventana de impresión tras un clic: por eso el botón.
+    if (kitNuevoId && SAVE_OK) modal(`<h3>Venta registrada</h3><p>¿Imprimir el comprobante de pago?</p><div class=row><button data-f=kitComprobante data-i="${esc(kitNuevoId)}">Imprimir comprobante</button><button class=g data-f=cl>Ahora no</button></div>`);
   });
   KSEL = KNUM = KQ = "";
   R();
+}
+function cajaRecibo(id) {
+  const x = S.caja.find((m) => String(m._id) === String(id)); if (!x) return toast("No se encontró el movimiento.");
+  const ing = x.t === "I", w = window.open("", "_blank"); if (!w) return toast("El navegador bloqueó la ventana emergente.");
+  w.document.write(reciboDoc({ titulo: "RECIBO DE " + (ing ? "INGRESO" : "EGRESO"), num: "CAJA-" + String(x._id).slice(0, 8).toUpperCase(), importe: +x.m,
+    filas: [[[ing ? "Recibí de:" : "Pagado a:", x.d || "—"]], [["Por concepto de:", x.c || "—"], ["Sede:", sn(x.sede)]], [["Fecha:", x.f]]] }));
+  w.document.close();
+}
+function kitComprobante(id) {
+  const k = S.kits.find((x) => String(x._id) === String(id)); if (!k) return toast("No se encontró la venta.");
+  const al = S.alu.find((x) => x.id === k.aid), w = window.open("", "_blank"); if (!w) return toast("El navegador bloqueó la ventana emergente.");
+  const dep = S.deportes.map((d) => reciboCb(d.nombre || d.nom || d.id, al && d.id === al.dep)).join("");
+  w.document.write(reciboDoc({ titulo: "RECIBO DE INGRESO", num: String(k.code || "").replace(/^KIT-?/i, "") || "—", importe: +k.pr,
+    filas: [[["Recibí de:", k.al || "—"]], [["Por concepto de:", reciboCb("Inscripción", 0) + reciboCb("Pensión", 0) + reciboCb("Uniforme", 1), 1], ["Disciplina:", dep, 1]],
+      [["Detalle del pago:", "1 x " + k.p + " · talla " + k.t + (k.n || k.u ? " · camiseta " + k.n + " " + k.u : "")], ["Sede:", sn(k.sede)]],
+      [["Medio de pago:", reciboCb("YAPE", 0) + reciboCb("Transf. Banco", 0) + reciboCb("Efectivo", 0), 1], ["F.P.P.", '<span class=fpp style="display:inline-block;vertical-align:middle"></span>', 1]]] }));
+  w.document.close();
 }
 function delKit(id) {
   const targetId = String(id ?? "").trim();
@@ -1195,13 +1298,24 @@ VW.caja = () => {
       ${fl("Monto (S/)", `<input id=c_m type=number min=0.01 step=0.01 max="${reversa ? saldo : 99999}">`)}
       </div><div class=row><button data-f=addCaja data-i="${esc(s)}" data-j="${esc(reversa ? original._id : "")}"${ocupado}>${reversa ? "Confirmar reversión" : "Registrar movimiento"}</button>
       ${reversa ? '<button class=g data-f=seleccionarReversionCaja>Cancelar</button>' : ""}</div>`;
-  return `<div class=card>${sede}${global && !pendiente ? "" : formulario}</div><div class=card>${periodo}<h3>${global ? "Saldo global" : "Saldo de " + esc(sn(s))}: ${money(b)}</h3>${tbl(
+  const cts = (x) => Math.round((+x.m || 0) * 100),
+    filasRep = S.sedes.map((z) => {
+      const mv = S.caja.filter((x) => x.sede === z.id),
+        ing = mv.filter((x) => x.t === "I").reduce((t, x) => t + cts(x), 0) / 100,
+        egr = mv.filter((x) => x.t !== "I").reduce((t, x) => t + cts(x), 0) / 100;
+      return [z.nombre, ing, egr, Math.round((ing - egr) * 100) / 100];
+    }),
+    totalRep = filasRep.reduce((t, r) => t + Math.round(r[3] * 100), 0) / 100;
+  const kIng = visibles.filter((x) => x.t === "I"), kEgr = visibles.filter((x) => x.t !== "I"),
+    kpi = (cls, l, v, n) => `<div class="kcard ${cls}"><small>${l}</small><b>${v}</b><span class=mu>${n}</span></div>`,
+    suma = (a) => money(a.reduce((t, x) => t + Math.round((+x.m || 0) * 100), 0) / 100);
+  return `<div class=kp3>${kpi("ok", "Ingresos", suma(kIng), kIng.length + (kIng.length === 1 ? " movimiento" : " movimientos"))}${kpi("bad", "Egresos", suma(kEgr), kEgr.length + (kEgr.length === 1 ? " movimiento" : " movimientos"))}${kpi("gold", "Saldo disponible", money(b), global ? "todas las sedes" : esc(sn(s)))}</div><div class="card cajaform">${sede}${global && !pendiente ? "" : `<h3>Nuevo movimiento</h3>${formulario}`}</div><div class=cajagrid><div class=card>${periodo}<h3>${global ? "Saldo global" : "Saldo de " + esc(sn(s))}: ${money(b)}</h3>${tbl(
     ["Fecha", ...(global ? ["Sede"] : []), "Tipo", "Concepto", "Detalle", "Trazabilidad", "Monto", "Acciones"],
-    visibles.slice().reverse().map((x) => `<tr><td>${esc(x.f)}</td>${global ? `<td>${esc(sn(x.sede))}</td>` : ""}<td><span class="b ${x.t === "I" ? "ok" : "no"}">${x.t === "I" ? "Ingreso" : "Egreso"}</span></td><td>${esc(x.c)}</td><td>${esc(x.d)}</td><td>${esc(cajaAuditoria(x))}</td><td>${money(x.m)}</td><td>${
+    visibles.slice().reverse().map((x) => `<tr><td>${esc(x.f)}</td>${global ? `<td>${esc(sn(x.sede))}</td>` : ""}<td><span class="b ${x.t === "I" ? "ok" : "no"}">${x.t === "I" ? "Ingreso" : "Egreso"}</span></td><td class=wr>${esc(x.c)}</td><td class=wr>${esc(x.d)}</td><td>${esc(cajaAuditoria(x))}</td><td>${money(x.m)}</td><td>${x._id ? `<button class="s g" data-f=cajaRecibo data-i="${esc(x._id)}">Recibo</button> ` : ""}${
       !global && !pendiente && saldoReversibleCaja(x, reversiones) > 0
         ? `<button class=g data-f=seleccionarReversionCaja data-i="${esc(x._id)}">Revertir</button>` : ""
     }</td></tr>`),
-  )}<div class=row><button class=g data-f=cp data-i=caja>Copiar para Excel</button></div></div>`;
+  )}<div class=row><button class=g data-f=cp data-i=caja>Copiar para Excel</button></div></div><div class=card><h3>Reporte de saldo por sede</h3>${tbl(["Sede", "Ingresos", "Egresos", "Saldo"], filasRep.map(([n, i, e, sd]) => `<tr><td>${esc(n)}</td><td>${money(i)}</td><td>${money(e)}</td><td><b>${money(sd)}</b></td></tr>`))}<p><b>Saldo total: ${money(totalRep)}</b></p></div></div>`;
 };
 
 function cajaPay(sede, original, boton, idPendiente) {
@@ -1505,11 +1619,13 @@ VW.ger = () => {
     gerExportUrl = urlTsv("ger"),
     gerExportName = `dashboard-gerencial-${GM}-${GS === "*" ? "global" : GS}.tsv`,
     aviso = `Datos de ${MFULL[+mm - 1].toLowerCase()} parciales: fin de mes en progreso`;
-  return `<div class=card><div class="row u-m-0">${fl("Mes a analizar", `<select data-ch=setGMm>${o(MFULL.map((n, i) => [String(i + 1).padStart(2, "0"), n]), mm)}</select>`)}${fl("Año", `<select data-ch=setGMy>${o(yrs.map((n) => [String(n), String(n)]), yy)}</select>`)}${fl("Sede", `<select data-ch=setGers>${o([["*", "Todas las sedes"], ...S.sedes.map((s) => [s.id, s.nombre])], GS)}</select>`)}<p class=mu>Utilidad neta = Ingresos − Alquileres − Planilla − Costo de kits − Otros egresos</p></div></div><div class=card><h3>Balance de utilidad por sede</h3>${tbl(
+  const sm = (k) => rows.reduce((t, r) => t + Math.round((+r[k] || 0) * 100), 0) / 100,
+    kg = (cls, l, v) => `<div class="kcard ${cls}"><small>${l}</small><b>${v}</b></div>`;
+  return `<div class=card><div class="row u-m-0">${fl("Mes a analizar", `<select data-ch=setGMm>${o(MFULL.map((n, i) => [String(i + 1).padStart(2, "0"), n]), mm)}</select>`)}${fl("Año", `<select data-ch=setGMy>${o(yrs.map((n) => [String(n), String(n)]), yy)}</select>`)}${fl("Sede", `<select data-ch=setGers>${o([["*", "Todas las sedes"], ...S.sedes.map((s) => [s.id, s.nombre])], GS)}</select>`)}<p class=mu>Utilidad neta = Ingresos − Alquileres − Planilla − Costo de kits − Otros egresos</p></div></div><div class=kp4>${kg("ok", "Ingresos totales", money(sm("ing")))}${kg("gold", "Alquileres y sedes", money(sm("al")))}${kg("warn", "Planillas y personal", money(sm("pl")))}${kg(tot < 0 ? "bad" : "ok", "Utilidad neta total", money(tot))}</div><div class=gmid><div class=card><h3>Balance de utilidad por sede</h3>${tbl(
     ["Sede", "Ingresos", "Alquiler", "Planilla", "Costo kits", "Otros egresos", "Utilidad neta", "Rendimiento"],
     rows.map(
       (r, ri) =>
         `<tr><td>${esc(r.s.nombre)}</td><td>${money(r.ing)}</td><td>${money(r.al)}</td><td>${money(r.pl)}</td><td>${money(r.kc)}</td><td>${money(r.eg)}</td><td><b class="${r.u < 0 ? "u-neg" : "u-pos"}">${money(r.u)}</b>${parcial ? `<span class=warn title="${aviso}" aria-label="${aviso}">${WARN}</span>` : ""}</td><td><div class=rend><div class="bar ${r.u < 0 ? "n" : ""}${NAVF ? " ga" : ""}" data-dw="${(Math.abs(r.u) / mx) * 100}" data-dx=${ri}></div>${spark(r.tr)}</div></td></tr>`,
     ),
-  )}<p><b>Utilidad neta total del mes: ${money(tot)}</b></p><div class=row><button class=g data-f=cp data-i=ger>Copiar para Excel</button><a class=g data-export=gerencial href="${esc(gerExportUrl)}" download="${esc(gerExportName)}">Descargar TSV</a></div>${parcial ? `<p class=mu>${aviso}.</p>` : ""}</div><div class=gcharts><div class=card><div class="row ghd"><h3>Utilidad neta por mes <span class=mu>(clic en barra para ver mes)</span></h3><button class="g s" data-f=gerRango>Filtrar</button></div><p class=mu>Filtro de fecha: ${GR === "anio" ? "Año " + yy : "Últimos 12 meses"}</p>${svgBars(ms, nets, hoyYm)}</div><div class=card><h3>Matrículas registradas por mes</h3><p class=mu>Filtro de fecha: ${GR === "anio" ? "Año " + yy : "Últimos 12 meses"}</p>${svgLine(ms, mats)}</div></div>`;
+  )}<p><b>Utilidad neta total del mes: ${money(tot)}</b></p><div class=row><button class=g data-f=cp data-i=ger>Copiar para Excel</button><a class=g data-export=gerencial href="${esc(gerExportUrl)}" download="${esc(gerExportName)}">Descargar TSV</a></div>${parcial ? `<p class=mu>${aviso}.</p>` : ""}</div><div class=card><h3>Alumnos activos por deporte</h3>${svgDonut(S.alu.filter((a) => a.est === "Activo"))}</div></div><div class=gcharts><div class=card><div class="row ghd"><h3>Utilidad neta por mes <span class=mu>(clic en barra para ver mes)</span></h3><button class="g s" data-f=gerRango>Filtrar</button></div><p class=mu>Filtro de fecha: ${GR === "anio" ? "Año " + yy : "Últimos 12 meses"}</p>${svgBars(ms, nets, hoyYm)}</div><div class=card><h3>Matrículas registradas por mes</h3><p class=mu>Filtro de fecha: ${GR === "anio" ? "Año " + yy : "Últimos 12 meses"}</p>${svgLine(ms, mats)}</div></div>`;
 };

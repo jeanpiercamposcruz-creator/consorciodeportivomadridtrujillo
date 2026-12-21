@@ -5,6 +5,16 @@
 const FN = {
   ...NEW_FN,
   planillasDash: () => cargarDashboardPlanillas(),
+  liqCargar: () => liqCargar(),
+  liqGenerar: () => liqGenerar(),
+  liqPagar: () => liqPagar(),
+  liqExcel: () => liqExcel(),
+  liqPago: (i) => liqPago(i),
+  liqPagoGuardar: (i) => liqPagoGuardar(i),
+  liqBoleta: (i) => liqBoleta(i),
+  liqBoletaAbrir: (i) => liqBoletaAbrir(i),
+  liqBoletaMail: (i) => liqBoletaEnviar(i, "mail"),
+  liqBoletaWa: (i) => liqBoletaEnviar(i, "wa"),
   planillaTarifa: () => registrarTarifaPlanilla(),
   planillaCrear: () => crearBorradorPlanilla(),
   planillaActualizar: (i) => actualizarBorradorPlanilla(i),
@@ -70,6 +80,7 @@ const FN = {
     R();
   },
   delKit: (i) => delKit(i),
+  kitComprobante: (i) => kitComprobante(i),
   cancelKit: () => {
     KE = null;
     KNUM = "";
@@ -110,6 +121,9 @@ Object.assign(FN, {
   out: () => out(),
   eye: () => eye(),
   doLogin: () => doLogin(),
+  recuperar: () => recuperar(),
+  recEnviar: () => recEnviar(),
+  recCambiar: () => recCambiar(),
   enviarPre: () => enviarPre(),
   qrPadres: () => qrPadres(),
   qrFotoAbrir: () => qrFotoAbrir(),

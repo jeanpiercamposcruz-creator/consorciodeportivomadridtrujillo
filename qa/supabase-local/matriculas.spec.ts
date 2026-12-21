@@ -51,17 +51,20 @@ test('persiste matrícula, abonos en dos sedes y reversos auditables al recargar
 
   await abrirDirectorio();
   await page.getByRole('button', { name: 'Nueva matrícula' }).click();
+  await page.locator('[data-f=matPaso][data-i="1"]').click();
   await page.locator('#m_nom').fill('Alumno');
   await page.locator('#m_ape').fill('Sintético');
   await page.locator('#m_dni').fill(dni);
   await page.locator('#m_sex').selectOption('M');
   await page.locator('#m_nac').fill((new Date().getFullYear() - 12) + '-06-15');
+  await page.locator('[data-f=matPaso][data-i="2"]').click();
   await page.locator('#m_mod').selectOption('Formativo');
   await page.locator('#m_con').selectOption('Ninguna');
   await page.locator('#m_est').selectOption('Activo');
   await page.locator('#m_dep').selectOption('DEP-LOCAL');
   await page.locator('#m_sed').selectOption('SED-LOCAL-A');
   await page.locator('#m_hor').selectOption('HOR-LOCAL-A');
+  await page.locator('[data-f=matPaso][data-i="3"]').click();
   await page.locator('#m_cm').fill('50');
   await page.locator('#m_cmen').fill('90');
   await page.locator('#m_mes').fill('2');
@@ -76,8 +79,10 @@ test('persiste matrícula, abonos en dos sedes y reversos auditables al recargar
   const [primero] = await leer<Movimiento[]>(cajaRuta);
   expect(primero).toMatchObject({ tipo: 'I', sede_id: 'SED-LOCAL-A', monto: 70 });
 
+  await page.locator('[data-f=matPaso][data-i="2"]').click();
   await page.locator('#m_sed').selectOption('SED-LOCAL-B');
   await page.locator('#m_hor').selectOption('HOR-LOCAL-B');
+  await page.locator('[data-f=matPaso][data-i="3"]').click();
   await page.locator('#m_hoy').fill('50');
   await expect(page.locator('#m_pag')).toHaveValue('120');
   await guardar(true);
@@ -160,6 +165,8 @@ test('persiste matrícula, abonos en dos sedes y reversos auditables al recargar
   expect(await leer('alumnos?dni=eq.' + dniConcurrente + '&select=id')).toHaveLength(1);
   await page.reload();
   await abrirFicha();
+  await page.locator('[data-f=matPaso][data-i="3"]').click();
   await expect(page.locator('#m_pag')).toHaveValue('60');
+  await page.locator('[data-f=matPaso][data-i="2"]').click();
   await expect(page.locator('#m_sed')).toHaveValue('SED-LOCAL-B');
 });

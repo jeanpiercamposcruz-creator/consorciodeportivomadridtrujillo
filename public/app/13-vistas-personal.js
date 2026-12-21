@@ -65,10 +65,37 @@ VW.personal = () =>
     [
       ["d", "Datos Generales"],
       ["c", "Contratos"],
+      ["s", "Asignación de Sedes"],
+      ["k", "Certificaciones"],
+      ["a", "Asistencia"],
       ["p", "Pagos y Liquidaciones"],
     ],
     "perTab",
-  )}</div>` + (PERT === "c" ? perCtr() : PERT === "p" ? perPay() : perDatos());
+  )}</div>` + ({ c: perCtr, s: perSedesTab, k: perCertTab, a: perAsisTab, p: perPay }[PERT] || perDatos)();
+let PAM = "";
+const perSelHtml = () => {
+  if (!EP && S.personal[0]) EP = S.personal[0].id; // en estas pestañas siempre hay una persona elegida
+  return `<div class=card><div class=fg>${fl("Personal / Entrenador", `<select id=per_sel data-ch=perSel>${o(S.personal.map((p) => [p.id, `${p.nom} (${p.id})`]), EP)}</select>`)}</div></div>`;
+};
+const perVacio = '<div class=card><p class=mu>Aún no hay personal registrado. Regístralo en «Datos Generales».</p></div>';
+function perSedesTab() {
+  if (!S.personal.length) return perVacio;
+  const sel = perSelHtml(), SL = perSedes(EP), th = SL.reduce((t, x) => t + (+x.hs || 0), 0);
+  return sel + `<div class=card><h3>Sedes asignadas</h3>${tbl(["Sede", "Horario", "Horas por semana", ""], SL.map((x) => `<tr><td>${esc(sn(x.sede))}</td><td>${esc(x.hr)}</td><td>${esc(x.hs)}</td><td><button class="s r act" data-f=perSedDel data-i="${esc(x.id)}" title="Quitar" aria-label="Quitar">${iac("trash")}</button></td></tr>`))}<p class=mu>Total de horas por semana: <b>${th}</b></p></div><div class=card><h3>Asignar una sede</h3><div class=fg>${fl("Sede", `<select id=ps_s>${o(S.sedes.filter((s) => sedEst(s) === "Activa").map((s) => [s.id, s.nombre]))}</select>`)}${fl("Horario (si lo dejas vacío se toma de Horarios)", '<input id=ps_h>')}${fl("Horas por semana", '<input id=ps_r type=number min=0 max=168 step=0.01>')}</div><button data-f=perSedAdd>Asignar sede</button></div>`;
+}
+function perCertTab() {
+  if (!S.personal.length) return perVacio;
+  const sel = perSelHtml(), CL = perCert(EP);
+  return sel + `<div class=card><h3>Certificaciones y licencias</h3>${tbl(["Certificación", "Entidad emisora", "Vencimiento", "Estado", ""], CL.map((x) => `<tr><td>${esc(x.cert)}</td><td>${esc(x.ent)}</td><td>${esc(x.ven || "-")}</td><td><span class="b ${certEst(x) === "Vigente" ? "ok" : "no"}">${certEst(x)}</span></td><td><button class="s r act" data-f=perCerDel data-i="${esc(x.id)}" title="Quitar" aria-label="Quitar">${iac("trash")}</button></td></tr>`))}</div><div class=card><h3>Agregar certificación</h3><div class=fg>${fl("Certificación o licencia *", '<input id=pc_c>')}${fl("Entidad emisora", '<input id=pc_e>')}${fl("Fecha de vencimiento", '<input id=pc_v type=date>')}</div><button data-f=perCerAdd>Agregar</button></div>`;
+}
+function perAsisTab() {
+  if (!S.personal.length) return perVacio;
+  const sel = perSelHtml(), mes = PAM || today().slice(0, 7), p = S.personal.find((x) => x.id === EP) || {},
+    L = S.asis.filter((x) => x.t === "P" && x.ref === EP && String(x.f).startsWith(mes)).sort((a, b) => String(a.f).localeCompare(String(b.f))),
+    hor = (x) => S.hor.find((h) => h.id === x.h), horas = (x) => (hor(x) ? hrs(hor(x)) : 0),
+    tot = L.filter((x) => x.ok).reduce((t, x) => t + horas(x), 0);
+  return sel + `<div class=card><div class=row><h3 class="u-m-0 u-flex-1">Asistencia de ${esc(p.nom || "")}</h3><label>Mes <input id=pa_mes type=month value="${esc(mes)}" data-ch=perAsisMes></label></div>${tbl(["Fecha", "Horario", "Estado", "Horas"], L.map((x) => { const h = hor(x); return `<tr><td>${esc(x.f)}</td><td>${h ? esc(`${sn(h.sede)} · ${dn(h.dep)} ${h.cat} · ${h.ini}-${h.fin}`) : "-"}</td><td><span class="b ${x.ok ? "ok" : "no"}">${x.ok ? "Asistió" : "Faltó"}</span></td><td>${x.ok ? horas(x).toFixed(2) : "-"}</td></tr>`; }))}<p><b>Total de horas del mes: ${tot.toFixed(2)}</b></p></div>`;
+}
 const perTbl = () => {
   const q = PQ.toLowerCase(),
     L = S.personal.filter(
@@ -78,7 +105,7 @@ const perTbl = () => {
     ["Código", "DNI", "Nombres", "Rol", "Especialidad", "Sedes", "Contrato", "Tarifa (S/)", "Estado", ""],
     L.map((p) => {
       const id = esc(p.id);
-      return `<tr><td>${id}</td><td>${esc(p.dni)}</td><td>${esc(p.nom)}</td><td>${esc(p.rol)}</td><td>${esc(p.esp)}</td><td>${esc(perSedTxt(p))}</td><td>${esc(p.tc || "-")}</td><td>${+p.precio ? (+p.precio).toFixed(2) : "--"}</td><td><span class="b ${p.activo ? "ok" : "no"}">${p.activo ? "Activo" : "Inactivo"}</span></td><td><button class="s g act" data-f=perEd data-i="${id}" title="Modificar" aria-label="Modificar">${iac("edit")}</button> <button class="s act ${p.activo ? "ban" : "g"}" data-f=togP data-i="${id}" title="${p.activo ? "Desactivar" : "Activar"}" aria-label="${p.activo ? "Desactivar" : "Activar"}">${p.activo ? iac("block") : iac("check")}</button></td></tr>`;
+      return `<tr><td>${id}</td><td>${esc(p.dni)}</td><td>${esc(p.nom)}</td><td>${esc(p.rol)}</td><td>${esc(p.esp)}</td><td>${esc(perSedTxt(p))}</td><td>${esc(p.tc || "-")}</td><td>${+p.precio ? (+p.precio).toFixed(2) : "--"}</td><td><span class="b ${p.activo ? "ok" : "no"}">${p.activo ? "Activo" : "Inactivo"}</span></td><td><button class="s g act" data-f=perVer data-i="${id}" title="Ver ficha" aria-label="Ver ficha">${iac("eye")}</button> <button class="s g act" data-f=perAsig data-i="${id}" title="Asignar sede y horario" aria-label="Asignar sede y horario">${iac("user")}</button> <button class="s g act" data-f=perEd data-i="${id}" title="Modificar" aria-label="Modificar">${iac("edit")}</button> <button class="s act ${p.activo ? "ban" : "g"}" data-f=togP data-i="${id}" title="${p.activo ? "Desactivar" : "Activar"}" aria-label="${p.activo ? "Desactivar" : "Activar"}">${p.activo ? iac("block") : iac("check")}</button></td></tr>`;
     }),
   );
 };
@@ -110,26 +137,7 @@ function perDatos() {
       ) +
       "</select>",
   )}<div class=fchk><span class=fchk-l>Varias sedes</span><label class="chk fchk-box"><input type=checkbox id=p_mv ${e.mv ? "checked" : ""}><span>Permite dictar en varias sedes</span></label></div></div></div><div class=row><button data-f=addPer>${EP ? "Guardar cambios" : "Guardar"}</button>${EP ? "<button class=g data-f=cancelPer>Cancelar</button>" : ""}</div></div>`;
-  let paneles = '<div class=card><p class=mu>Guarda al personal para asignarle sedes y certificaciones.</p></div>';
-  if (EP) {
-    const SL = perSedes(EP),
-      CL = perCert(EP),
-      th = SL.reduce((t, x) => t + (+x.hs || 0), 0);
-    paneles = `<div class=pgrid><div class=card><h3>Sedes asignadas</h3>${tbl(
-      ["Sede", "Horario", "Horas sem.", ""],
-      SL.map(
-        (x) =>
-          `<tr><td>${esc(sn(x.sede))}</td><td>${esc(x.hr)}</td><td>${esc(x.hs)}</td><td><button class="s r act" data-f=perSedDel data-i="${esc(x.id)}" title="Quitar" aria-label="Quitar">${iac("trash")}</button></td></tr>`,
-      ),
-    )}<div class=row><select id=ps_s>${o(S.sedes.filter((s) => sedEst(s) === "Activa").map((s) => [s.id, s.nombre]))}</select><input id=ps_h placeholder="Horario (vacío = se toma de Horarios)"><input id=ps_r type=number min=0 max=168 step=0.01 placeholder="Horas sem."><button data-f=perSedAdd>Asignar sede</button></div><p class=mu>Total de horas semanales: <b>${th}</b></p></div><div class=card><h3>Certificaciones y acreditaciones</h3>${tbl(
-      ["Certificación", "Entidad", "Vencimiento", "Estado", ""],
-      CL.map(
-        (x) =>
-          `<tr><td>${esc(x.cert)}</td><td>${esc(x.ent)}</td><td>${esc(x.ven || "-")}</td><td><span class="b ${certEst(x) === "Vigente" ? "ok" : "no"}">${certEst(x)}</span></td><td><button class="s r act" data-f=perCerDel data-i="${esc(x.id)}" title="Quitar" aria-label="Quitar">${iac("trash")}</button></td></tr>`,
-      ),
-    )}<div class=row><input id=pc_c placeholder="Certificación"><input id=pc_e placeholder="Entidad"><input id=pc_v type=date><button data-f=perCerAdd>Agregar</button></div></div></div>`;
-  }
-  return `${form}${paneles}<div class=card><div class=row><h3 class="u-m-0 u-flex-1">Personal registrado</h3><input id=p_q data-in=perQ placeholder="Buscar por DNI, nombre, cargo o especialidad..." value="${esc(PQ)}"></div><div id=per_t>${perTbl()}</div><div class=row><button class=g data-f=cp data-i=personal>Copiar para Excel</button></div><p><b>Total de personal: ${S.personal.length} · Activos: ${act} · Inactivos: ${S.personal.length - act}</b></p></div>`;
+  return `${form}<div class=card><div class=row><h3 class="u-m-0 u-flex-1">Personal registrado</h3><input id=p_q data-in=perQ placeholder="Buscar por DNI, nombre, cargo o especialidad..." value="${esc(PQ)}"></div><div id=per_t>${perTbl()}</div><div class=row><button class=g data-f=cp data-i=personal>Copiar para Excel</button></div><p><b>Total de personal: ${S.personal.length} · Activos: ${act} · Inactivos: ${S.personal.length - act}</b></p></div>`;
 }
 function addPer() {
   const n = limpiar(v("p_n"), 60),
@@ -260,13 +268,14 @@ async function sincronizarVistaPlanilla(id, fecha = "") {
   await refrescarCachePlanillasUtilidad(meses);
   await renderPlanillasEnPersonal();
 }
+const msgPlanilla = (m) => /schema cache|Could not find the function/i.test(m) ? "Las planillas aún no están habilitadas en esta base de datos. Pide al administrador técnico que aplique las actualizaciones pendientes." : m;
 async function pedirDashboardPlanillas(periodo) {
   if (!/^\d{4}-\d{2}-01$/.test(periodo || "")) throw new Error("Selecciona un mes válido.");
   const r = await sb("/rest/v1/rpc/erp_dashboard_planillas", {
     method: "POST", body: JSON.stringify({ p_mes: periodo }),
   });
   const body = await r.json().catch(() => ({}));
-  if (!r.ok) throw new Error(body.message || body.msg || "No se pudo consultar la conciliación de planillas.");
+  if (!r.ok) throw new Error(msgPlanilla(body.message || body.msg || "No se pudo consultar la conciliación de planillas."));
   return body;
 }
 const periodoDesdeMes = (mes) => /^\d{4}-\d{2}$/.test(mes || "") ? mes + "-01" : periodoPlanilla();
@@ -308,10 +317,125 @@ async function cargarDashboardPlanillas() {
   try { pintarDashboardPlanillas(await pedirDashboardPlanillas(periodoDesdeMes($("#planillas_dash_mes")?.value))); }
   catch (error) { if (el) el.innerHTML = `<p class=bad>${esc(error.message)}</p>`; }
 }
+/* ---- Liquidación mensual simple (tabla por persona + boleta). Usa los mismos RPC de planillas. ---- */
+const LIQ = { calc: {}, nota: {} };
+const liqPeriodo = () => periodoDesdeMes($("#liq_mes")?.value || today().slice(0, 7));
+const liqPlanilla = (pid) => (PER_PLANILLA_CACHE?.planillas || []).find((p) => p.personal_id === pid && p.periodo === liqPeriodo() && p.estado !== "ANULADA");
+const liqHoras = (c) => (c?.lineas || []).filter((l) => l.tipo === "HORA").reduce((s, l) => s + (+l.minutos || 0), 0) / 60;
+const liqImporte = (c, hora) => (c?.lineas || []).filter((l) => (l.tipo === "HORA") === hora).reduce((s, l) => s + (+l.monto || 0), 0);
+const liqTotal = (p) => { const pl = liqPlanilla(p.id), c = LIQ.calc[pl?.id]; return c ? +c.total : pl && pl.estado !== "BORRADOR" ? +pl.devengo || 0 : null; };
 function perPay() {
-  const personas = S.personal.filter((p) => p.activo).map((p) => [p.id, `${p.nom} (${p.id})`]);
-  const sedes = S.sedes.filter((s) => sedEst(s) === "Activa");
-  return `<div class=card><h3>Vigencias y planillas mensuales</h3><p class=mu>Los importes legacy no se copian como condiciones aprobadas. Registra una vigencia explícita en PEN; la base de datos bloquea otras monedas, modalidades incompletas y fechas retroactivas.</p><div class=fg>${fl("Personal", `<select id=pp_persona>${o(personas, "", "Seleccionar personal...")}</select>`)}${fl("Modalidad", `<select id=pp_modalidad>${o([["POR_HORAS","Por horas"],["SUELDO_FIJO","Sueldo fijo"],["MIXTA","Mixta"]], "POR_HORAS")}</select>`)}${fl("Vigente desde", `<input id=pp_desde type=date value="${today()}" min="${today()}">`)}${fl("Moneda", '<input id=pp_moneda maxlength=3 value="PEN" readonly>')}${fl("Tarifa por hora", '<input id=pp_tarifa type=number min="0.01" step="0.01" placeholder="Obligatoria por horas/mixta">')}${fl("Sueldo mensual", '<input id=pp_fijo type=number min="0.01" step="0.01" placeholder="Obligatorio fijo/mixto">')}${fl("Horas incluidas (mixta)", '<input id=pp_horas type=number min="0" step="0.01">')}${fl("Unidad horas incluidas", '<input id=pp_unidad value="MES">')}</div><button data-f=planillaTarifa>Registrar vigencia tarifaria</button><hr><div class=fg>${fl("Periodo del servicio", `<input id=pp_periodo type=month value="${today().slice(0, 7)}">`)}</div><fieldset class="u-mt-12"><legend>Distribución del sueldo fijo por sede</legend><label class=chk><input id=pp_prorratear type=checkbox><span>Prorratear sueldo por días calendario de vigencia</span></label><p class=mu>Selecciona las sedes aplicables y asigna porcentajes que sumen 100. Para modalidades sin sueldo fijo, deja la distribución vacía.</p><div class=grid t2 id=pp_asignaciones>${sedes.map((s) => `<label class=chk><input type=checkbox data-sede="${esc(s.id)}"><span>${esc(s.nombre)}</span><input aria-label="Porcentaje para ${esc(s.nombre)}" data-porcentaje="${esc(s.id)}" type=number min="0.01" max="100" step="0.01" placeholder="%" disabled></label>`).join("") || '<span class=mu>No hay sedes activas.</span>'}</div></fieldset><fieldset class="u-mt-12"><legend>Horas variables aprobadas (solo modalidad mixta)</legend><p class=mu>Agrega cada asistencia aprobada y sus minutos variables; deja la lista vacía para declarar que no hay horas variables.</p><div id=pp_variables><div class="row pp-variable"><label>ID de asistencia <input data-asistencia placeholder="Identificador de asistencia"></label><label>Minutos aprobados <input data-minutos type=number min="1" step="1" placeholder="Minutos"></label><button class="s g" data-f=planillaVariableQuitar type=button aria-label="Quitar asistencia">Quitar</button></div></div><button class="s g" data-f=planillaVariableAgregar type=button>Agregar asistencia</button></fieldset><button data-f=planillaCrear>Crear borrador persistido</button><button class=g data-f=planillaCargar>Recargar desde Supabase</button><div id=per_pay_data><p class=mu>Recarga para consultar borradores, emisiones, pagos y saldo persistidos.</p></div></div>`;
+  const sedes = S.sedes.filter((s) => sedEst(s) === "Activa").map((s) => [s.id, s.nombre]);
+  return `<div class=card><div class=row><h3 class="u-m-0 u-flex-1">Liquidación mensual de personal</h3><label>Periodo <input id=liq_mes type=month value="${today().slice(0, 7)}"></label></div><p class=mu>1) Genera las liquidaciones del mes. 2) Revisa los importes y abre la boleta de cada persona. 3) Paga todo desde Caja.</p><div id=liq_botones hidden class=row><button data-f=liqGenerar>Generar liquidaciones del mes</button><button class=g data-f=liqCargar>Actualizar</button></div><div id=liq_data><p class=mu>Consultando…</p></div><div id=liq_pago hidden class=row>${fl("Sede de Caja", `<select id=liq_sede>${o(sedes)}</select>`)}<button data-f=liqPagar>Emitir y pagar en Caja</button><button class=g data-f=liqExcel>Exportar a Excel</button></div></div>`;
+}
+function liqRender() {
+  const el = $("#liq_data"); if (!el) return;
+  ["#liq_botones", "#liq_pago"].forEach((s) => { if ($(s)) $(s).hidden = false; });
+  const act = S.personal.filter((p) => p.activo);
+  const vacio = act.length && !act.some((p) => liqPlanilla(p.id)) ? '<p class=mu><b>Aún no hay liquidaciones para este mes.</b> Pulsa «Generar liquidaciones del mes» para calcularlas.</p>' : "";
+  let total = 0;
+  const rows = act.map((p) => {
+    const pl = liqPlanilla(p.id), c = LIQ.calc[pl?.id], t = liqTotal(p), est = pl ? estadoPlanillaUI(pl) : "SIN_GENERAR";
+    if (t) total += t;
+    const etiqueta = { SIN_GENERAR: "Sin generar", BORRADOR: "Calculada", EMITIDA: "Emitida", PARCIALMENTE_PAGADA: "Pago parcial", PAGADA: "Pagada" }[est] || est;
+    const nota = LIQ.nota[p.id] ? `<br><small class=bad>${esc(LIQ.nota[p.id])}</small>` : "";
+    return `<tr><td>${esc(p.id)}</td><td>${esc(p.nom)}</td><td>${esc(p.rol || "")}</td><td>${esc(p.jor || "-")}</td><td>${c ? liqHoras(c).toFixed(2) + " h" : "—"}</td><td>${c ? money(liqImporte(c, false)) : "—"}</td><td>${c ? money(liqImporte(c, true)) : "—"}</td><td><b>${t === null ? "—" : money(t)}</b></td><td><span class="b ${est === "PAGADA" ? "ok" : ""}">${etiqueta}</span>${nota}</td><td><button class="s g" data-f=liqPago data-i="${esc(p.id)}">Definir pago</button></td><td>${t ? `<button class="s g act" data-f=liqBoleta data-i="${esc(p.id)}" title="Boleta" aria-label="Boleta">${iac("edit")}</button>` : ""}</td></tr>`;
+  });
+  el.innerHTML = vacio + tbl(["Código", "Personal", "Rol", "Jornada", "Horas dictadas", "Sueldo fijo", "Horas pagadas", "Total neto", "Estado", "Tarifa", "Boleta"], rows) + `<p class=u-ta-r><b>Total planilla del mes: ${money(total)}</b></p>`;
+}
+async function liqCargar() {
+  try {
+    PER_PLANILLA_CACHE = await pedirDashboardPlanillas(liqPeriodo());
+    for (const pl of PER_PLANILLA_CACHE.planillas || []) {
+      if (pl.estado !== "BORRADOR" || LIQ.calc[pl.id]) continue;
+      try { LIQ.calc[pl.id] = await ejecutarPlanillaRpc("erp_calcular_borrador_planilla", { p_planilla_id: pl.id }); delete LIQ.nota[pl.personal_id]; }
+      catch (e) { LIQ.nota[pl.personal_id] = e.message; }
+    }
+  } catch (e) { const el = $("#liq_data"); if (el) el.innerHTML = `<p class=bad>${esc(e.message)}</p>`; return; }
+  liqRender();
+}
+async function liqGenerar() {
+  await liqCargar();
+  const nuevos = S.personal.filter((p) => p.activo && !liqPlanilla(p.id));
+  for (const p of nuevos) {
+    const sedes = S.psedes.filter((x) => x.pid === p.id), parametros = sedes.length === 1 ? { asignaciones: [{ sede_id: sedes[0].sede, porcentaje: 100 }] } : {}; // varias sedes: el reparto % lo decide el usuario en Avanzado
+    try { await ejecutarPlanillaRpc("erp_crear_borrador_planilla", { p_personal_id: p.id, p_periodo: liqPeriodo(), p_parametros: parametros }); delete LIQ.nota[p.id]; }
+    catch (e) { LIQ.nota[p.id] = e.message; }
+  }
+  await liqCargar();
+  toast("Liquidaciones generadas; revisa las filas con aviso.");
+}
+async function liqPagar() {
+  const sede = v("liq_sede"), listas = S.personal.filter((p) => { const pl = liqPlanilla(p.id); return pl && LIQ.calc[pl.id] || pl && ["EMITIDA", "PARCIALMENTE_PAGADA"].includes(estadoPlanillaUI(pl)); });
+  if (!sede || !listas.length) return toast("No hay liquidaciones listas para pagar o falta la sede de Caja.");
+  if (!confirm(`Se emitirán y pagarán ${listas.length} liquidaciones desde la Caja seleccionada. La emisión congela los importes. ¿Continuar?`)) return;
+  for (const p of listas) {
+    let pl = liqPlanilla(p.id);
+    try {
+      if (pl.estado === "BORRADOR") { await ejecutarPlanillaRpc("erp_emitir_planilla", { p_planilla_id: pl.id }); await liqCargar(); pl = liqPlanilla(p.id); }
+      const saldo = +pl.saldo;
+      if (!(saldo > 0)) continue;
+      const fecha = today(), ref = `Liquidación ${pl.periodo.slice(0, 7)} ${p.id}`;
+      const operacion = await idOperacionPlanilla("pago", JSON.stringify([pl.id, saldo, fecha, sede, ref]));
+      await ejecutarPlanillaRpc("erp_pagar_planilla", { p_planilla_id: pl.id, p_operacion_id: operacion, p_monto: saldo, p_fecha: fecha, p_sede_caja_id: sede, p_referencia: ref });
+      delete LIQ.nota[p.id];
+    } catch (e) { LIQ.nota[p.id] = e.message; }
+  }
+  PER_PLANILLA_CACHE = null; await liqCargar();
+  toast("Proceso de pago terminado; revisa las filas con aviso.");
+}
+function liqPago(id) {
+  const p = S.personal.find((x) => x.id === id); if (!p) return;
+  const [y, m] = today().split("-").map(Number), sig = m === 12 ? `${y + 1}-01-01` : `${y}-${String(m + 1).padStart(2, "0")}-01`, fijo = +p.sf > 0;
+  modal(`<h3>Definir pago de ${esc(p.nom)}</h3><div class=fg>${fl("¿Cómo se le paga?", `<select id=lp_tipo>${o([["POR_HORAS", "Por horas dictadas"], ["SUELDO_FIJO", "Sueldo fijo mensual"]], fijo ? "SUELDO_FIJO" : "POR_HORAS")}</select>`)}${fl("Monto en S/ (por hora o por mes)", `<input id=lp_monto type=number min="0.01" step="0.01" value="${esc((fijo ? p.sf : p.precio) || "")}">`)}${fl("Rige desde", `<input id=lp_desde type=date min="${today()}" value="${sig}">`)}</div><button data-f=liqPagoGuardar data-i="${esc(id)}">Guardar</button><p class=mu>La tarifa no puede empezar en una fecha pasada. Para liquidar un mes completo, que rija desde el día 1.</p>`);
+}
+async function liqPagoGuardar(id) {
+  const tipo = v("lp_tipo"), importe = monto(v("lp_monto")), desde = v("lp_desde");
+  if (!importe || importe <= 0 || !fechaOk(desde) || desde < today()) return toast("Escribe un monto válido y una fecha de hoy en adelante.");
+  try {
+    await ejecutarPlanillaRpc("erp_registrar_vigencia_tarifaria_personal", { p_personal_id: id, p_modalidad: tipo, p_vigente_desde: desde, p_moneda: "PEN", p_tarifa_hora: tipo === "POR_HORAS" ? importe : null, p_sueldo_fijo: tipo === "SUELDO_FIJO" ? importe : null, p_periodo_sueldo: tipo === "SUELDO_FIJO" ? "MES" : null, p_horas_incluidas_fijo: null, p_unidad_horas_incluidas: null }, "Tarifa guardada.");
+    cl(); delete LIQ.nota[id]; await liqCargar();
+  } catch (e) { toast(e.message); }
+}
+function liqExcel() {
+  const filas = S.personal.filter((p) => p.activo).map((p) => { const c = LIQ.calc[liqPlanilla(p.id)?.id], t = liqTotal(p); return [p.id, p.nom, p.rol || "", p.jor || "", c ? liqHoras(c).toFixed(2) : "", c ? liqImporte(c, false).toFixed(2) : "", c ? liqImporte(c, true).toFixed(2) : "", t === null ? "" : t.toFixed(2)]; });
+  const cel = (x) => { const s = String(x ?? ""); return '"' + (/^[=+\-@]/.test(s) ? "'" + s : s).replace(/"/g, '""') + '"'; };
+  const csv = "\ufeff" + [["Código", "Personal", "Rol", "Jornada", "Horas dictadas", "Sueldo fijo", "Horas pagadas", "Total neto"], ...filas].map((f) => f.map(cel).join(";")).join("\r\n");
+  const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob([csv], { type: "text/csv;charset=utf-8" })); a.download = `planilla-${liqPeriodo().slice(0, 7)}.csv`; a.click(); URL.revokeObjectURL(a.href);
+}
+const UNI = ["", "uno", "dos", "tres", "cuatro", "cinco", "seis", "siete", "ocho", "nueve", "diez", "once", "doce", "trece", "catorce", "quince", "dieciséis", "diecisiete", "dieciocho", "diecinueve", "veinte", "veintiuno", "veintidós", "veintitrés", "veinticuatro", "veinticinco", "veintiséis", "veintisiete", "veintiocho", "veintinueve"];
+const DEC = ["", "", "", "treinta", "cuarenta", "cincuenta", "sesenta", "setenta", "ochenta", "noventa"], CEN = ["", "ciento", "doscientos", "trescientos", "cuatrocientos", "quinientos", "seiscientos", "setecientos", "ochocientos", "novecientos"];
+function numLetras(n) {
+  if (n === 0) return "cero"; if (n === 100) return "cien";
+  if (n < 30) return UNI[n]; if (n < 100) return DEC[Math.floor(n / 10)] + (n % 10 ? " y " + UNI[n % 10] : "");
+  if (n < 1000) return CEN[Math.floor(n / 100)] + (n % 100 ? " " + numLetras(n % 100) : "");
+  if (n < 1000000) { const m = Math.floor(n / 1000); return (m === 1 ? "mil" : numLetras(m).replace(/veintiuno$/, "veintiún").replace(/uno$/, "un") + " mil") + (n % 1000 ? " " + numLetras(n % 1000) : ""); }
+  return String(n);
+}
+/* Boleta A4 vertical, mismo diseño que la del ERP de escritorio. */
+const BOLETA_CSS = "@page{size:A4;margin:12mm}*{box-sizing:border-box}body{font:12px Arial,sans-serif;color:#222;margin:0;background:#e9ece8}.bar{text-align:center;padding:10px}.bar button{padding:8px 18px;font-size:14px;cursor:pointer}.pg{width:210mm;max-width:calc(100% - 24px);margin:0 auto 20px;background:#fff;padding:12mm}.top{display:flex;gap:14px;align-items:center;border-bottom:2px solid #14633f;padding-bottom:8px}.top img{height:84px}.nm{flex:1}.nm b{display:block;font-size:22px;color:#14633f}.nm b.s{font-size:12px;color:#222}.nm span{display:block;font-size:11px;color:#444}.box{border:2px solid #14633f;width:62mm;text-align:center;border-radius:3px}.box .h{background:#14633f;color:#fff;font-weight:bold;padding:4px;font-size:12px}.box .n{color:#b00;font-weight:bold;font-size:15px;padding:6px 4px;word-break:break-all}.box small{display:block;padding:4px;color:#555}h2{text-align:center;font-size:15px;margin:14px 0 8px}table{width:100%;border-collapse:collapse;margin:0 0 12px}td,th{border:1px solid #cfd8cf;padding:5px 8px;text-align:left}th{background:#14633f;color:#fff;font-size:12px}td.k{background:#e8f1ea;font-weight:bold;font-size:11px;width:22%}.r{text-align:right}.sub td{background:#eef2ee;font-weight:bold;font-size:11px}.t td{background:#14633f;color:#fff;font-weight:bold;font-size:13px}.son{color:#1f3a93;font-weight:bold;margin:12px 0 6px}.lg{color:#555;font-size:11px}.fr{display:flex;justify-content:space-between;margin-top:60px}.fr div{width:44%;border-top:1px solid #000;text-align:center;padding-top:4px}.fr small{display:block;color:#555;font-size:10px}@media print{body{background:#fff}.bar{display:none}.pg{width:auto;max-width:none;margin:0;padding:0}}";
+function liqBoletaHtml(p) {
+  const pl = liqPlanilla(p.id), c = LIQ.calc[pl?.id], t = liqTotal(p), fmt = (n) => "S/ " + Number(n).toFixed(2), cod = `BLQ-${liqPeriodo().slice(0, 7).replace("-", "")}-${p.id}`;
+  const mes = new Date(liqPeriodo() + "T12:00:00").toLocaleDateString("es-PE", { month: "long", year: "numeric" });
+  const fijo = c ? liqImporte(c, false) : t, horas = c ? liqImporte(c, true) : 0, h = c ? liqHoras(c) : 0;
+  const ent = Math.floor(t), cts = Math.round((t - ent) * 100);
+  const tar = h > 0 ? fmt(horas / h) : "—", tr = (l, v) => `<td class=k>${l}</td><td>${esc(v || "—")}</td>`;
+  return `<!doctype html><meta charset=utf-8><title>${esc(cod)}</title><style>${BOLETA_CSS}</style><div class=bar><button onclick="print()">Imprimir / Guardar como PDF</button></div><div class=pg><div class=top><img src="${location.origin}/assets/logo.png" alt=""><div class=nm><b>ACADEMIA "MADRID TRUJILLO"</b><b class=s>Consorcio Deportivo Madrid Trujillo G &amp; D S.A.C.</b><span>RUC 20614683369</span><span>Cal. Ignacio de Aldama N.°961, La Esperanza, Trujillo</span><span>Telef.: 999330162 · FB: Madrid de Trujillo E.F.</span></div><div class=box><div class=h>BOLETA DE LIQUIDACIÓN</div><div class=n>${esc(cod)}</div><small>Periodo: ${esc(mes)}</small></div></div><h2>BOLETA DE LIQUIDACIÓN MENSUAL DE PERSONAL Y ENTRENADORES</h2><table><tr><th colspan=4>DATOS DEL TRABAJADOR</th></tr><tr>${tr("Nombres y apellidos", p.nom)}${tr("Código", p.id)}</tr><tr>${tr("DNI", p.dni)}${tr("Cargo", p.rol)}</tr><tr>${tr("Tipo de contrato", p.tc)}${tr("Periodo", mes)}</tr><tr>${tr("Fecha de emisión", today())}${tr("Empleador", "Consorcio Deportivo Madrid Trujillo G & D S.A.C.")}</tr></table><table><tr><th colspan=4>DETALLE DE LA LIQUIDACIÓN</th></tr><tr class=sub><td>Concepto</td><td class=r>Cantidad</td><td class=r>Tarifa</td><td class=r>Importe</td></tr><tr><td>Sueldo fijo mensual</td><td class=r>${fijo ? "1 mes" : "—"}</td><td class=r>—</td><td class=r><b>${fmt(fijo || 0)}</b></td></tr><tr><td>Horas dictadas en el mes</td><td class=r>${h.toFixed(2)} h</td><td class=r>${tar}</td><td class=r><b>${fmt(horas)}</b></td></tr><tr class=t><td colspan=3>TOTAL NETO A PAGAR</td><td class=r>${fmt(t)}</td></tr></table><p class=son>SON: ${esc(numLetras(ent).replace(/^./, (c) => c.toUpperCase()))} con ${String(cts).padStart(2, "0")}/100 soles</p><p class=lg>El importe indicado corresponde a la liquidación del periodo ${esc(mes)} y se calcula con el sueldo fijo o las horas dictadas por la tarifa pactada. El trabajador declara haber recibido el monto en conformidad.</p><div class=fr><div><b>${FIRMA_PROMOTOR[0]}</b><small>${FIRMA_PROMOTOR[1]} · EMPLEADOR</small><small>Consorcio Deportivo Madrid Trujillo G &amp; D S.A.C.</small></div><div><b>${esc(p.nom)}</b><small>DNI ${esc(p.dni || "")}</small><small>RECIBÍ CONFORME</small></div></div></div>`;
+}
+function liqBoleta(id) {
+  const p = S.personal.find((x) => x.id === id); if (!p || liqTotal(p) === null) return;
+  modal(`<h3>Boleta de liquidación</h3><p>${esc(p.nom)} · ${esc(liqPeriodo().slice(0, 7))} · ${money(liqTotal(p))}</p><div class=fg>${fl("Correo", `<input id=liq_mail value="${esc(p.correo || "")}">`)}${fl("WhatsApp", `<input id=liq_wa value="${esc(p.tel || "")}">`)}</div><div class=row><button data-f=liqBoletaAbrir data-i="${esc(id)}">Abrir / Imprimir / Guardar PDF</button><button class=g data-f=liqBoletaMail data-i="${esc(id)}">Enviar por correo</button><button class=g data-f=liqBoletaWa data-i="${esc(id)}">Enviar por WhatsApp</button></div><p class=mu>Correo y WhatsApp abren tu aplicación con el resumen; el PDF se guarda desde la ventana de impresión y se adjunta a mano.</p>`);
+}
+function liqBoletaAbrir(id) {
+  const p = S.personal.find((x) => x.id === id); if (!p) return;
+  const w = window.open("", "_blank"); if (!w) return toast("El navegador bloqueó la ventana emergente.");
+  w.document.write(liqBoletaHtml(p)); w.document.close();
+}
+function liqBoletaEnviar(id, canal) {
+  const p = S.personal.find((x) => x.id === id); if (!p) return;
+  const txt = `Boleta de liquidación ${liqPeriodo().slice(0, 7)} — ${p.nom}. Total neto a pagar: ${money(liqTotal(p))}. Consorcio Deportivo Madrid Trujillo.`;
+  if (canal === "mail") { const m = v("liq_mail").trim(); if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(m)) return toast("Correo inválido."); window.open(`mailto:${encodeURIComponent(m)}?subject=${encodeURIComponent("Boleta de liquidación " + liqPeriodo().slice(0, 7))}&body=${encodeURIComponent(txt)}`); }
+  else { let n = v("liq_wa").replace(/\D/g, ""); if (n.length === 9) n = "51" + n; if (n.length < 10) return toast("WhatsApp inválido."); window.open(`https://wa.me/${n}?text=${encodeURIComponent(txt)}`, "_blank", "noopener"); }
 }
 async function renderPlanillasEnPersonal() {
   const el = $("#per_pay_data");
@@ -339,7 +463,7 @@ async function renderPlanillasEnPersonal() {
 async function ejecutarPlanillaRpc(nombre, parametros, aviso) {
   const r = await sb(`/rest/v1/rpc/${nombre}`, { method: "POST", body: JSON.stringify(parametros) });
   const body = await r.json().catch(() => ({}));
-  if (!r.ok) throw new Error(body.message || body.msg || `Falló ${nombre}.`);
+  if (!r.ok) throw new Error(msgPlanilla(body.message || body.msg || `Falló ${nombre}.`));
   if (aviso) toast(aviso);
   return body;
 }
@@ -475,3 +599,29 @@ const togP = (id) => {
   save();
   R();
 };
+
+/* Ficha de personal (ojito) y asignación de sede y horario (personita), como en el ERP de escritorio. */
+function perFicha(id) {
+  const p = S.personal.find((x) => x.id === id); if (!p) return;
+  const cs = perCert(id), ss = perSedes(id), hs = ss.reduce((t, x) => t + (+x.hs || 0), 0);
+  const fila = (l, val) => `<div class=pfr><span>${esc(l)}</span><b>${esc(val || "—")}</b></div>`;
+  modal(`<div class=pfh><div><h3>${esc(p.nom)}</h3><span>${esc(p.id)} · ${esc(p.rol)}</span></div><span class="b ${p.activo ? "ok" : "no"}">${p.activo ? "Activo" : "Inactivo"}</span></div><div class=pfg><div><h4>Datos personales y contacto</h4>${fila("DNI", p.dni)}${fila("Especialidad", p.esp)}${fila("Teléfono", p.tel)}${fila("Correo", p.correo)}</div><div><h4>Contrato y asignación</h4>${fila("Tipo de contrato", p.tc + (p.jor ? " (" + p.jor + ")" : ""))}${fila("Vigencia", (p.fi || "—") + (p.ff ? " al " + p.ff : ""))}${fila("Sueldo fijo", money(p.sf || 0))}${fila("Tarifa por hora", money(p.precio || 0))}${fila("Sedes asignadas", ss.map((x) => sn(x.sede)).join(", "))}${fila("Horas por semana", hs.toFixed(1) + " h")}</div></div><div class=pfc><h4>Certificaciones (${cs.length})</h4>${cs.length ? cs.map((c) => `<div>${esc(c.cert)} <span class=mu>${esc(c.ent || "")} ${c.ven ? "· vence " + esc(c.ven) : ""}</span></div>`).join("") : "<span class=mu>Sin certificaciones registradas.</span>"}</div>`);
+}
+function perAsigModal(id) {
+  const p = S.personal.find((x) => x.id === id); if (!p) return;
+  const hs = S.hor.filter((h) => h.est !== "Inactivo" && +h.dia >= 1).sort((a, b) => sn(a.sede).localeCompare(sn(b.sede)) || +a.dia - +b.dia || a.ini.localeCompare(b.ini));
+  modal(`<h3>Asignar sede y horario</h3><label class=fl>Personal / Entrenador<select id=pa_p>${S.personal.filter((x) => x.activo).map((x) => `<option value="${esc(x.id)}"${x.id === id ? " selected" : ""}>${esc(x.nom)} (${esc(x.rol)})</option>`).join("")}</select></label><label class=fl>Horario y sede a asignar<select id=pa_h>${hs.map((h) => `<option value="${esc(h.id)}">${hl(h)}</option>`).join("") || "<option value=''>No hay horarios activos</option>"}</select></label><div class="row u-jc-center"><button data-f=perAsigOk>Aceptar</button></div>`);
+}
+function perAsigOk() {
+  const p = S.personal.find((x) => x.id === v("pa_p")), h = S.hor.find((x) => x.id === v("pa_h"));
+  if (!p || !h) return toast("Elige la persona y el horario");
+  if (h.profs.includes(p.id)) return toast("Esa persona ya tiene ese horario");
+  const cruce = S.hor.find((x) => x.id !== h.id && x.est !== "Inactivo" && x.profs.includes(p.id) && +x.dia === +h.dia && x.ini < h.fin && h.ini < x.fin);
+  if (cruce) return toast("Se cruza con otro horario de esa persona: " + DIAS[cruce.dia] + " " + cruce.ini + "-" + cruce.fin);
+  const act = perSedes(p.id).find((x) => x.sede === h.sede);
+  if (!act && !p.mv && perSedes(p.id).length) return toast("Esta persona no permite dictar en varias sedes");
+  h.profs.push(p.id);
+  const a = autoSede(p.id, h.sede);
+  if (act) { act.hr = a.resumen; act.hs = a.horas; } else S.psedes.push({ id: uid(), pid: p.id, sede: h.sede, hr: a.resumen, hs: a.horas });
+  cl(); save("Sede y horario asignados"); R();
+}

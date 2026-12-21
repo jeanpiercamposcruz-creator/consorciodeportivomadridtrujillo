@@ -36,6 +36,7 @@ test('Horarios: precondición de asistencia en Lima y calendario local', { tag: 
   const anioLima = Number(new Intl.DateTimeFormat('en-CA', {
     timeZone: 'America/Lima', year: 'numeric',
   }).format(new Date()));
+  await page.locator('[data-f=horTab][data-i="n"]').click();
   const categorias = await page.locator('#h_c input[type="checkbox"]').evaluateAll((inputs) =>
     inputs.map((input) => Number((input as HTMLInputElement).value))
   );
@@ -72,6 +73,7 @@ test('Horarios: recalcula categorías al cruzar el año civil de Lima sin guarda
 
   const anioInicial = Number(new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Lima', year: 'numeric' }).format(new Date()));
   const categoriasDe = async (anio: number) => {
+    await page.locator('[data-f=horTab][data-i="n"]').click();
     await expect(page.locator('#h_c')).toContainText(`CAT-${anio - 17} (${17} años)`);
     await expect(page.locator('#h_c')).toContainText(`CAT-${anio - 5} (${5} años)`);
     expect(await page.locator('#h_c input[type="checkbox"]').evaluateAll((inputs) => inputs.map((input) => Number((input as HTMLInputElement).value))))
@@ -118,6 +120,7 @@ test('Horarios: modifica, desactiva y reactiva un horario manteniendo la asignac
     await page.getByText('Horarios y Categorías', { exact: true }).first().click();
     await expect(page.getByRole('heading', { name: 'Horarios y Categorías', exact: true })).toBeVisible();
     console.log('Horarios UI: módulo abierto.');
+    await page.locator('[data-f=horTab][data-i="l"]').click();
     const row = page.locator('tr').filter({ hasText: 'ZZ-HOR-EDITABLE' });
     await row.getByRole('button', { name: 'Modificar' }).click();
     console.log('Horarios UI: editor abierto.');
@@ -166,6 +169,7 @@ test('Horarios: UI rechaza entrenador solapado al cambiar de disciplina igual qu
   await expect(page.getByRole('heading', { name: 'Horarios y Categorías', exact: true })).toBeVisible();
 
   const year = Number(new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Lima', year: 'numeric' }).format(new Date()));
+  await page.locator('[data-f=horTab][data-i="n"]').click();
   await page.locator('#h_s').selectOption('SED-LOCAL-LEGADO');
   await page.locator('#h_d').selectOption('DEP-VOL');
   await page.locator('#h_i').fill('23:40');

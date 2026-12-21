@@ -12,7 +12,7 @@ let SIDE =
     }
   })();
 const sideHtml = () =>
-  `<aside class="side ${SIDE ? "" : "off"}"><nav aria-label="Módulos"><i class=side-pill></i>${M.filter(
+  `<aside class="side ${SIDE ? "" : "off"}"><nav aria-label="Módulos"><i class=side-pill></i><button class="si ${V === "home" ? "on" : ""}" data-f="nav" data-i="home">${ico("home", 20)}<span>Inicio</span></button>${M.filter(
     (x) => x[3].includes(U.rol) && !x[5],
   )
     .map(

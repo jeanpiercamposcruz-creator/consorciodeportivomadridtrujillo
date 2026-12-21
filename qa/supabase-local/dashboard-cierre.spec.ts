@@ -20,7 +20,7 @@ async function login(page: Page) {
 async function abrir(page: Page, vista: string) {
   const menu = page.locator('button[data-f=go][data-i=home]');
   if (await menu.count()) await menu.first().click();
-  await page.locator(`button.tile[data-f=go][data-i=${vista}]`).click();
+  await page.locator(`button.si[data-f=nav][data-i=${vista}]`).click();
 }
 async function listo(page: Page) {
   await expect(page.getByRole('link', { name: 'Descargar TSV', exact: true })).toBeVisible({ timeout: 30000 });
@@ -152,7 +152,8 @@ test('Conciliación rechaza diferencias de +1 y -1 céntimo y acepta exactamente
   await listo(page);
 });
 
-test('Caché financiera se actualiza al emitir, pagar, recuperar y anular desde UI sin recarga', tag, async ({ page }) => {
+// Pantalla de planillas simplificada: ya no existen los formularios de emitir/recuperar/anular.
+test.skip('Caché financiera se actualiza al emitir, pagar, recuperar y anular desde UI sin recarga', tag, async ({ page }) => {
   test.setTimeout(120000);
   await login(page);
   await abrir(page,'ger');

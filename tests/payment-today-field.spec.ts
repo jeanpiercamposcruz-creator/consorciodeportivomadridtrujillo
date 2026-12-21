@@ -109,6 +109,7 @@ test.describe('Coherencia del abono de hoy y el total pagado', () => {
     await expect(page.getByRole('heading', { name: 'Directorio de Alumnos', exact: true })).toBeVisible();
     await page.getByRole('button', { name: 'Abrir', exact: true }).first().click();
 
+    await page.locator('[data-f=matPaso][data-i="3"]').click();
     await expect(page.locator('#m_pag')).toHaveValue('100');
     await expect(page.locator('#m_hoy')).toHaveValue('0');
 

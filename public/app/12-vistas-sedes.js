@@ -8,68 +8,46 @@ VW.sedes = () =>
     [
       ["s", "Sedes"],
       ["c", "Contratos de Alquiler"],
-      ["k", "Centros de Costo"],
     ],
     "sedTab",
-  )}</div>` + (SEDT === "c" ? vwCtr() : SEDT === "k" ? vwCc() : vwSed());
+  )}</div>` + (SEDT === "c" ? vwCtr() : vwSed());
+const conNom = (c) => String(c || "").split(" · ")[0];
+const conTel = (c) => String(c || "").split(" · ")[1] || "";
 const sedTbl = () => {
   const q = SQ.toLowerCase(),
     L = S.sedes.filter((s) => !q || `${s.id} ${s.nombre} ${s.dir}`.toLowerCase().includes(q));
   return tbl(
-    ["Código", "Sede", "Centro de costo", "Dirección", "Contacto", "Alquiler / mes", "Estado", ""],
+    ["Código", "Sede", "Dirección", "Contacto", "Teléfono", "Alquiler / mes", "Estado", ""],
     L.map((s) => {
       const on = sedEst(s) === "Activa",
         id = esc(s.id);
-      return `<tr><td>${id}</td><td>${esc(s.nombre)}</td><td>${esc(ccTxt(s.cc))}</td><td>${esc(s.dir)}</td><td>${esc(s.con)}</td><td>${money(costoSede(s))}</td><td><span class="b ${on ? "ok" : "no"}">${on ? "Activa" : "Inactiva"}</span></td><td><button class="s g act" data-f=sedEd data-i="${id}" title="Modificar" aria-label="Modificar">${iac("edit")}</button> <button class="s g act" data-f=sedCtr data-i="${id}" title="Contratos" aria-label="Contratos">${iac("doc")}</button> <button class="s act ${on ? "ban" : "g"}" data-f=sedTog data-i="${id}" title="${on ? "Desactivar" : "Activar"}" aria-label="${on ? "Desactivar" : "Activar"}">${on ? iac("block") : iac("check")}</button> <button class="s r act" data-f=delSede data-i="${id}" title="Eliminar" aria-label="Eliminar">${iac("trash")}</button></td></tr>`;
+      return `<tr><td>${id}</td><td>${esc(s.nombre)}</td><td>${esc(s.dir)}</td><td>${esc(conNom(s.con))}</td><td>${esc(conTel(s.con))}</td><td>${money(costoSede(s))}</td><td><span class="b ${on ? "ok" : "no"}">${on ? "Activa" : "Inactiva"}</span></td><td><button class="s g act" data-f=sedEd data-i="${id}" title="Modificar" aria-label="Modificar">${iac("edit")}</button> <button class="s g act" data-f=sedCtr data-i="${id}" title="Contratos" aria-label="Contratos">${iac("doc")}</button> <button class="s act ${on ? "ban" : "g"}" data-f=sedTog data-i="${id}" title="${on ? "Desactivar" : "Activar"}" aria-label="${on ? "Desactivar" : "Activar"}">${on ? iac("block") : iac("check")}</button> <button class="s r act" data-f=delSede data-i="${id}" title="Eliminar" aria-label="Eliminar">${iac("trash")}</button></td></tr>`;
     }),
   );
 };
 function vwSed() {
   const e = S.sedes.find((s) => s.id === ES) || {},
     cv = ES ? ctrVig(ES) : null,
-    tot = S.sedes.filter((s) => sedEst(s) === "Activa").reduce((t, s) => t + costoSede(s), 0);
-  return `<div class=card><h3>${ES ? "Modificar " + esc(ES) : "Datos de la sede"}</h3><div class=fg>${fl("Nombre de la sede *", `<input id=s_n value="${esc(e.nombre || "")}">`)}${fl("Código corto (3 letras) *", `<input id=s_c maxlength=3 value="${esc(ES ? ES.slice(4) : "")}" ${ES ? "disabled" : ""}>`)}${fl("Dirección", `<input id=s_d value="${esc(e.dir || "")}">`)}${fl("Contacto", `<input id=s_t value="${esc(e.con || "")}">`)}${fl(
-    "Centro de costo",
-    "<select id=s_cc>" +
-      o(
-        S.cc.filter((c) => c.activo || c.id === e.cc).map((c) => [c.id, c.codigo + " - " + c.nombre]),
-        e.cc,
-        "Seleccionar...",
-      ) +
-      "</select>",
-  )}${fl(
-    "Estado",
-    "<select id=s_e>" +
-      o(
-        [
-          ["Activa", "Activa"],
-          ["Inactiva", "Inactiva"],
-        ],
-        sedEst(e),
-      ) +
-      "</select>",
-  )}${fl(
-    "Tipo de alquiler",
-    "<select id=s_k>" +
-      o(
-        ["Mensual", "Por hora", "Anual"].map((x) => [x, x]),
-        e.tipo,
-      ) +
-      "</select>",
-  )}${fl("Costo mensual de alquiler (S/)", `<input id=s_m type=number min=0 value="${esc(cv ? cv.monto : (e.costo ?? ""))}" ${cv ? "disabled" : ""}>`)}</div><p class=mu>${cv ? `Costo vigente: <b>${money(cv.monto)} / mes</b> · contrato del ${esc(cv.ini)} al ${esc(cv.fin)}${urlOk(cv.doc) ? ` · <a href="${esc(cv.doc)}" target=_blank rel="noopener noreferrer">Ver contrato</a>` : ""}` : "Sin contrato vigente: se usa el costo mensual indicado. Puedes registrar el contrato en la pestaña Contratos de Alquiler."}</p><div class=row><button data-f=addSede>${ES ? "Guardar cambios" : "Guardar sede"}</button>${ES ? "<button class=g data-f=cancelSede>Cancelar</button>" : ""}</div></div><div class=card><div class=row><h3 class="u-m-0 u-flex-1">Sedes registradas</h3><input id=s_q data-in=sedQ placeholder="Buscar por código, nombre o dirección..." value="${esc(SQ)}"></div><div id=sed_t>${sedTbl()}</div><div class=row><button class=g data-f=cp data-i=sedes>Copiar para Excel</button></div><p><b>Total de alquileres activos: ${money(tot)} al mes</b></p></div>`;
+    tot = S.sedes.filter((s) => sedEst(s) === "Activa").reduce((t, s) => t + costoSede(s), 0),
+    panel = ES
+      ? `<h4>Contrato de alquiler</h4><p class=mu>Costo de alquiler vigente</p><p class=big>${money(cv ? cv.monto : costoSede(e))} <small>/ mes</small></p><p class=mu>Vigencia del contrato</p><p><b>${cv ? `${esc(cv.ini)} al ${esc(cv.fin)}` : "Sin contrato vigente"}</b></p><div class=row>${cv && urlOk(cv.doc) ? `<a class="s g" href="${esc(cv.doc)}" target=_blank rel="noopener noreferrer">Ver contrato</a>` : ""}<button class="s g" data-f=sedCtr data-i="${esc(ES)}">Contratos</button></div>`
+      : `<h4>Contrato de alquiler</h4><p class=mu>Elige una sede de la tabla para ver su costo de alquiler vigente, la vigencia de su contrato y el documento.</p>`;
+  return `<div class=card><h3>${ES ? "Modificar " + esc(ES) : "Datos de la sede"}</h3><div class=sedgrid><div class="fg fg4">${fl("Nombre de la sede *", `<input id=s_n value="${esc(e.nombre || "")}">`)}${fl("Código corto (3 letras) *", `<input id=s_c maxlength=3 value="${esc(ES ? ES.slice(4) : "")}" ${ES ? "disabled" : ""}>`)}${fl("Dirección", `<input id=s_d value="${esc(e.dir || "")}">`)}${fl("Estado", "<select id=s_e>" + o([["Activa", "Activa"], ["Inactiva", "Inactiva"]], sedEst(e)) + "</select>")}${fl("Nombre del contacto", `<input id=s_t value="${esc(conNom(e.con))}">`)}${fl("Teléfono del contacto", `<input id=s_tel inputmode=numeric maxlength=9 value="${esc(conTel(e.con))}">`)}${fl("Tipo de alquiler", "<select id=s_k>" + o(["Mensual", "Por hora", "Anual"].map((x) => [x, x]), e.tipo) + "</select>")}${fl("Costo mensual de alquiler (S/)", `<input id=s_m type=number min=0 value="${esc(cv ? cv.monto : (e.costo ?? ""))}" ${cv ? "disabled" : ""}>`)}</div><aside class=ctrpanel>${panel}</aside></div><div class=row><button data-f=addSede>${ES ? "Guardar cambios" : "Guardar sede"}</button>${ES ? "<button class=g data-f=cancelSede>Cancelar</button>" : ""}</div></div><div class=card><div class=row><h3 class="u-m-0 u-flex-1">Sedes registradas</h3><input id=s_q data-in=sedQ placeholder="Buscar por código, nombre o dirección..." value="${esc(SQ)}"></div><div id=sed_t>${sedTbl()}</div><div class=row><button class=g data-f=cp data-i=sedes>Copiar para Excel</button><b class=sp>Total de alquileres activos: ${money(tot)} al mes</b></div></div>`;
 }
 function addSede() {
   const n = limpiar(v("s_n"), 60),
     c = v("s_c").toUpperCase(),
-    cc = v("s_cc"),
+    cc = ES ? (S.sedes.find((s) => s.id === ES) || {}).cc || "" : "", // el centro de costo ya no se pide aquí; al editar se conserva
     est = v("s_e");
+  const cNom = limpiar(v("s_t"), 60).replace(/ · /g, " "), cTel = v("s_tel").replace(/\D/g, "");
   if (!n) return toast("Ingresa el nombre");
+  if (v("s_tel").trim() && !/^\d{6,9}$/.test(cTel)) return toast("El teléfono debe tener entre 6 y 9 números");
+  const contacto = cTel ? `${cNom} · ${cTel}` : cNom; // la base guarda un solo campo "contacto"; aquí se separa en dos cuadros
   if (!["Activa", "Inactiva"].includes(est)) return toast("Estado inválido");
-  if (S.cc.length && !S.cc.some((x) => x.id === cc)) return toast("Elige un centro de costo");
   const d = {
     nombre: n,
     dir: limpiar(v("s_d"), 120),
-    con: limpiar(v("s_t"), 80),
+    con: contacto,
     tipo: ["Mensual", "Por hora", "Anual"].includes(v("s_k")) ? v("s_k") : "Mensual",
     costo: monto(v("s_m") || 0),
     cc,
@@ -127,7 +105,7 @@ function vwCtr() {
     L = [...S.contratos].sort(
       (a, b) => a.sede.localeCompare(b.sede) || String(b.ini).localeCompare(String(a.ini)),
     );
-  return `<div class=card><h3>${EC ? "Modificar " + esc(EC) : "Nuevo contrato de alquiler"}</h3><div class=fg>${fl("Sede *", "<select id=c_s>" + o(S.sedes.map((s) => [s.id, s.nombre]), sid) + "</select>")}${fl("Inicio *", `<input id=c_i type=date value="${esc(e.ini || "")}">`)}${fl("Fin *", `<input id=c_f type=date value="${esc(e.fin || "")}">`)}${fl("Monto mensual (S/) *", `<input id=c_m type=number min=0 value="${esc(e.monto ?? "")}">`)}${fl("Enlace del contrato (opcional)", `<input id=c_u placeholder="https://..." value="${esc(e.doc || "")}">`)}<label class=chk><input type=checkbox id=c_v ${EC ? (e.vig ? "checked" : "") : "checked"}><span>Contrato vigente (aplica como costo durante su rango de fechas)</span></label></div><div class=row><button data-f=addCtr>${EC ? "Guardar cambios" : "Guardar contrato"}</button>${EC ? "<button class=g data-f=cancelCtr>Cancelar</button>" : ""}</div></div><div class=card>${tbl(
+  return `<div class=card><h3>${EC ? "Modificar " + esc(EC) : "Nuevo contrato de alquiler"}</h3><div class=fg>${fl("Sede *", "<select id=c_s>" + o(S.sedes.map((s) => [s.id, s.nombre]), sid) + "</select>")}${fl("Inicio *", `<input id=c_i type=date value="${esc(e.ini || "")}">`)}${fl("Fin *", `<input id=c_f type=date value="${esc(e.fin || "")}">`)}${fl("Monto mensual (S/) *", `<input id=c_m type=number min=0 value="${esc(e.monto ?? "")}">`)}${fl("Enlace del contrato (opcional)", `<input id=c_u placeholder="https://..." value="${esc(e.doc || "")}">`)}<input type=checkbox id=c_v hidden ${EC ? (e.vig ? "checked" : "") : "checked"}></div><div class=row><button data-f=addCtr>${EC ? "Guardar cambios" : "Guardar contrato"}</button>${EC ? "<button class=g data-f=cancelCtr>Cancelar</button>" : ""}</div></div><div class=card>${tbl(
     ["Código", "Sede", "Vigencia", "Monto / mes", "Documento", "Estado", ""],
     L.map((c) => {
       const venc = c.fin < hoy,
@@ -178,68 +156,6 @@ function delCtr(id) {
   if (contrato?.fin < today()) return toast("Los contratos históricos no se pueden eliminar");
   S.contratos = S.contratos.filter((c) => c.id !== id);
   save("Contrato eliminado");
-  R();
-}
-
-/* ---------- Centros de costo ---------- */
-function vwCc() {
-  const e = S.cc.find((c) => c.id === EK) || {};
-  return `<div class=card><h3>${EK ? "Modificar " + esc(EK) : "Nuevo centro de costo"}</h3><div class=fg>${fl("Código *", `<input id=k_c maxlength=12 value="${esc(e.codigo || nxl(S.cc, "CC-", 3))}" ${EK ? "disabled" : ""}>`)}${fl("Nombre *", `<input id=k_n value="${esc(e.nombre || "")}">`)}${fl(
-    "Estado",
-    "<select id=k_a>" +
-      o(
-        [
-          ["1", "Activo"],
-          ["0", "Inactivo"],
-        ],
-        EK ? (e.activo ? "1" : "0") : "1",
-      ) +
-      "</select>",
-  )}</div><div class=row><button data-f=addCc>${EK ? "Guardar cambios" : "Guardar centro de costo"}</button>${EK ? "<button class=g data-f=cancelCc>Cancelar</button>" : ""}${!S.cc.length && S.sedes.length ? "<button class=g data-f=ccAuto>Crear uno por cada sede existente</button>" : ""}</div></div><div class=card>${tbl(
-    ["Código", "Nombre", "Sedes asociadas", "Estado", ""],
-    S.cc.map((c) => {
-      const id = esc(c.id);
-      return `<tr><td>${id}</td><td>${esc(c.nombre)}</td><td>${esc(S.sedes.filter((s) => s.cc === c.id).map((s) => s.nombre).join(", ") || "-")}</td><td><span class="b ${c.activo ? "ok" : "no"}">${c.activo ? "Activo" : "Inactivo"}</span></td><td><button class="s g act" data-f=ccEd data-i="${id}" title="Modificar" aria-label="Modificar">${iac("edit")}</button> <button class="s r act" data-f=delCc data-i="${id}" title="Eliminar" aria-label="Eliminar">${iac("trash")}</button></td></tr>`;
-    }),
-  )}</div>`;
-}
-function addCc() {
-  const c = v("k_c").toUpperCase(),
-    n = limpiar(v("k_n"), 60),
-    a = v("k_a") === "1";
-  if (!n) return toast("Ingresa el nombre");
-  if (EK) {
-    const t = S.cc.find((x) => x.id === EK);
-    if (!t) {
-      EK = null;
-      return toast("El centro de costo ya no existe. Recarga e inténtalo de nuevo.");
-    }
-    Object.assign(t, { nombre: n, activo: a });
-  } else {
-    if (!/^[A-Z0-9-]{2,12}$/.test(c)) return toast("Código: 2 a 12 letras, números o guiones");
-    if (S.cc.some((x) => x.id === c || x.codigo === c)) return toast("Ese código ya existe");
-    S.cc.push({ id: c, codigo: c, nombre: n, activo: a });
-  }
-  EK = null;
-  save("Centro de costo guardado");
-  R();
-}
-function delCc(id) {
-  if (S.sedes.some((s) => s.cc === id))
-    return toast("No se puede eliminar: hay sedes asociadas. Desactívalo o cambia la sede.");
-  S.cc = S.cc.filter((c) => c.id !== id);
-  save("Centro de costo eliminado");
-  R();
-}
-function ccAuto() {
-  S.sedes
-    .filter((s) => !s.cc)
-    .forEach((s) => {
-      const c = nxl(S.cc, "CC-", 3);
-      S.cc.push({ id: c, codigo: c, nombre: "Sede " + s.nombre, activo: true });
-      s.cc = c;
-    });
-  save("Centros de costo creados y asignados");
   R();
 }
 

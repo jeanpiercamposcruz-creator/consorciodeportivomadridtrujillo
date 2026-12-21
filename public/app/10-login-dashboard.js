@@ -3,7 +3,26 @@
    13. LOGIN Y RENDER PRINCIPAL
    ================================================================== */
 function login() {
-  return `<main class=login><section class=card><img src="${LOGO}" alt="Consorcio Deportivo Madrid Trujillo" class=lg><div class="fg fg--single">${fl("Usuario", "<input id=lu autocomplete=username autofocus>")}${fl("Contraseña", '<div class=pw><input id=lp type=password autocomplete=current-password data-kd=enterLogin><button type=button class=eye aria-label="Mostrar u ocultar contraseña" data-f=eye><svg width=22 height=22 viewBox="0 0 24 24" fill=none stroke=currentColor stroke-width=2 stroke-linecap=round><path d="M1 12s4-7 11-7 11 7 11 7-4 7-11 7S1 12 1 12z"/><circle cx=12 cy=12 r=3 /><path id=sl d="M3 3l18 18"/></svg></button></div>')}</div><div class=row><button id=lb data-f=doLogin>Iniciar sesión</button></div></section><div id=ball class=ball><svg viewBox="0 0 100 100" aria-label="Cargando"><defs><radialGradient id="bgr" cx=".35" cy=".3" r=".8"><stop offset="0" stop-color="#fff"/><stop offset=".7" stop-color="#e3e7ea"/><stop offset="1" stop-color="#aab2b9"/></radialGradient><clipPath id="bcl"><circle cx="50" cy="50" r="46"/></clipPath></defs><circle cx="50" cy="50" r="46" fill="url(#bgr)"/><g clip-path="url(#bcl)" fill="#1f252b" stroke="#1f252b" stroke-width="1.4" stroke-linejoin="round"><polygon points="50.0,37.0 62.4,46.0 57.6,60.5 42.4,60.5 37.6,46.0"/><polygon points="50.0,18.0 37.6,9.0 42.4,-5.5 57.6,-5.5 62.4,9.0"/><polygon points="80.4,40.1 85.2,25.6 100.4,25.6 105.2,40.1 92.8,49.1"/><polygon points="68.8,75.9 84.1,75.9 88.8,90.4 76.5,99.4 64.1,90.4"/><polygon points="31.2,75.9 35.9,90.4 23.5,99.4 11.2,90.4 15.9,75.9"/><polygon points="19.6,40.1 7.2,49.1 -5.2,40.1 -0.4,25.6 14.8,25.6"/><path fill="none" d="M50.0 37.0L50.0 18.0M62.4 46.0L80.4 40.1M57.6 60.5L68.8 75.9M42.4 60.5L31.2 75.9M37.6 46.0L19.6 40.1M37.6 9.0L92.8 49.1M85.2 25.6L64.1 90.4M84.1 75.9L15.9 75.9M35.9 90.4L14.8 25.6M7.2 49.1L62.4 9.0"/></g><ellipse cx="36" cy="30" rx="16" ry="9" fill="#fff" opacity=".35" transform="rotate(-30 36 30)"/><circle cx="50" cy="50" r="46" fill="none" stroke="#8d969e" stroke-width="1.5"/></svg><span>Autenticando...</span></div></main>`;
+  return `<main class=login><section class=card><img src="${LOGO}" alt="Consorcio Deportivo Madrid Trujillo" class=lg><h2 class=lgh>Bienvenido</h2><p class="mu lgs">Ingresa tus credenciales para continuar</p><div class="fg fg--single">${fl("Usuario", "<input id=lu autocomplete=username autofocus>")}${fl("Contraseña", '<div class=pw><input id=lp type=password autocomplete=current-password data-kd=enterLogin><button type=button class=eye aria-label="Mostrar u ocultar contraseña" data-f=eye><svg width=22 height=22 viewBox="0 0 24 24" fill=none stroke=currentColor stroke-width=2 stroke-linecap=round><path d="M1 12s4-7 11-7 11 7 11 7-4 7-11 7S1 12 1 12z"/><circle cx=12 cy=12 r=3 /><path id=sl d="M3 3l18 18"/></svg></button></div>')}</div><div class=lgolv><button type=button class=lnk data-f=recuperar>¿Olvidaste tu contraseña?</button></div><button id=lb class=lgbtn data-f=doLogin>Iniciar sesión</button></section><div id=ball class=ball><svg viewBox="0 0 100 100" aria-label="Cargando"><defs><radialGradient id="bgr" cx=".35" cy=".3" r=".8"><stop offset="0" stop-color="#fff"/><stop offset=".7" stop-color="#e3e7ea"/><stop offset="1" stop-color="#aab2b9"/></radialGradient><clipPath id="bcl"><circle cx="50" cy="50" r="46"/></clipPath></defs><circle cx="50" cy="50" r="46" fill="url(#bgr)"/><g clip-path="url(#bcl)" fill="#1f252b" stroke="#1f252b" stroke-width="1.4" stroke-linejoin="round"><polygon points="50.0,37.0 62.4,46.0 57.6,60.5 42.4,60.5 37.6,46.0"/><polygon points="50.0,18.0 37.6,9.0 42.4,-5.5 57.6,-5.5 62.4,9.0"/><polygon points="80.4,40.1 85.2,25.6 100.4,25.6 105.2,40.1 92.8,49.1"/><polygon points="68.8,75.9 84.1,75.9 88.8,90.4 76.5,99.4 64.1,90.4"/><polygon points="31.2,75.9 35.9,90.4 23.5,99.4 11.2,90.4 15.9,75.9"/><polygon points="19.6,40.1 7.2,49.1 -5.2,40.1 -0.4,25.6 14.8,25.6"/><path fill="none" d="M50.0 37.0L50.0 18.0M62.4 46.0L80.4 40.1M57.6 60.5L68.8 75.9M42.4 60.5L31.2 75.9M37.6 46.0L19.6 40.1M37.6 9.0L92.8 49.1M85.2 25.6L64.1 90.4M84.1 75.9L15.9 75.9M35.9 90.4L14.8 25.6M7.2 49.1L62.4 9.0"/></g><ellipse cx="36" cy="30" rx="16" ry="9" fill="#fff" opacity=".35" transform="rotate(-30 36 30)"/><circle cx="50" cy="50" r="46" fill="none" stroke="#8d969e" stroke-width="1.5"/></svg><span>Autenticando...</span></div></main>`;
+}
+/* Bloqueo progresivo por intentos fallidos: cada 3 errores, 20 s, luego 1 min y desde el tercer bloqueo 5 min (tope).
+   shortcut: vive en el navegador (disuade, no protege); la barrera real es el límite de intentos de Supabase Auth. */
+const LK_ESPERA = [20, 60, 300];
+const lkGet = () => { try { return JSON.parse(localStorage.getItem("cdmt_lk")) || { n: 0, hasta: 0 }; } catch (_) { return { n: 0, hasta: 0 }; } };
+const lkRestante = () => Math.max(0, Math.ceil((lkGet().hasta - Date.now()) / 1000));
+const lkLimpia = () => { try { localStorage.removeItem("cdmt_lk"); } catch (_) {} };
+function lkFalla() {
+  const k = lkGet(), n = k.n + 1;
+  const hasta = n % 3 === 0 ? Date.now() + LK_ESPERA[Math.min(n / 3, LK_ESPERA.length) - 1] * 1000 : k.hasta;
+  try { localStorage.setItem("cdmt_lk", JSON.stringify({ n, hasta })); } catch (_) {}
+}
+const lkTexto = (seg) => (seg >= 60 ? Math.ceil(seg / 60) + " min" : seg + " s");
+function lkBoton() {
+  const b = $("#lb"); if (!b) return;
+  const seg = lkRestante();
+  b.disabled = seg > 0;
+  b.textContent = seg > 0 ? "Espera " + lkTexto(seg) : "Iniciar sesión";
+  if (seg > 0) setTimeout(lkBoton, 1000);
 }
 function eye() {
   const p = $("#lp"),
@@ -15,6 +34,7 @@ async function doLogin() {
   const b = $("#lb"),
     l = $("#ball");
   if (BOOTING) return toast("Se está comprobando la sesión anterior. Espera un momento.");
+  if (lkRestante()) return toast("Demasiados intentos. Espera " + lkTexto(lkRestante()) + " para volver a intentar.");
   if (b.disabled) return;
   b.disabled = true;
   b.textContent = "Verificando...";
@@ -24,6 +44,7 @@ async function doLogin() {
     b.disabled = false;
     b.textContent = "Iniciar sesión";
     l.classList.remove("on");
+    lkBoton();
   }
 }
 async function doLogin2() {
@@ -35,8 +56,10 @@ async function doLogin2() {
   $("#lp").value = "";
   try {
     await auth(credenciales, "password");
+    lkLimpia();
   } catch (e) {
     console.error("login", e);
+    if (e && (e.st === 400 || e.st === 401) && e.c !== "email_not_confirmed") lkFalla();
     return toast(
       !e || !e.st
         ? "No se pudo conectar con Supabase. Revisa tu internet o si el proyecto está pausado."
@@ -104,7 +127,7 @@ function R() {
   const m = M.find((x) => x[0] === V);
   if (m && !m[3].includes(U.rol)) V = "home";
   NAVF = V !== LASTV;
-  a.innerHTML = `<header>${V !== "home" ? '<button class="g ib" data-f=tgSide aria-label="Mostrar u ocultar el menú lateral"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 6h16M4 12h16M4 18h16"/></svg></button>' : ""}<img src="${LOGO}" alt="Consorcio Deportivo Madrid Trujillo" class=hl data-f=go data-i=home><span class=sp></span><span class=mu>${esc(U.nom)}</span>${V !== "home" ? "<button class=g data-f=go data-i=home>← Menú</button>" : ""}<button class=g data-f=out>Salir</button></header><div class=shell>${V === "home" ? "" : sideHtml()}<main class="${V === "home" ? "hm" : ""}">${V === "home" ? home() : `<h2 class=h2><span class=hi>${ico(m[4], 28)}</span> ${m[1]}</h2>` + VW[V]()}</main></div>${U ? "<button class=fab data-f=go data-i=pre>PRE-REGISTRO<span id=pb>" + (PRN ? " (" + PRN + ")" : "") + "</span></button>" : ""}`;
+  a.innerHTML = `<header>${'<button class="g ib" data-f=tgSide aria-label="Mostrar u ocultar el menú lateral"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 6h16M4 12h16M4 18h16"/></svg></button>'}<img src="${LOGO}" alt="Consorcio Deportivo Madrid Trujillo" class=hl data-f=go data-i=home><span class=sp></span><span class=mu>${esc(U.nom)}</span>${V !== "home" ? `<button class=g data-f=go data-i=home>${ico("home", 18)} Inicio</button>` : ""}<button class=g data-f=out>Salir</button></header><div class=shell>${sideHtml()}<main class="${V === "home" ? "hm" : ""}">${V === "home" ? home() : `<h2 class=h2><span class=hi>${ico(m[4], 28)}</span> ${m[1]}</h2>` + VW[V]()}</main></div>${U ? "<button class=fab data-f=go data-i=pre>PRE-REGISTRO<span id=pb>" + (PRN ? " (" + PRN + ")" : "") + "</span></button>" : ""}`;
   if (PRN === null) {
     PRN = 0;
     contarPre();
@@ -297,22 +320,30 @@ function charts() {
 }
 function home() {
   const adm = U.rol === "ADM",
+    hoy = today(),
+    dow = ((new Date(hoy + "T12:00:00").getDay() + 6) % 7) + 1,
     act = S.alu.filter((a) => a.est === "Activo"),
-    K3 = [
-      ["Alumnos activos", act.length, { e: "Activo" }],
-      ["Con datos pendientes", S.alu.filter((a) => falta(a).length).length, { e: "Incompleto" }],
-      ["Morosos", act.filter((a) => deuda(a) > 0).length, { e: "Activo", p: "Moroso" }],
-    ];
-  return `${adm ? `<div class="row u-m-0-0-14"><button class="g u-text-white"  data-f=backup>Descargar respaldo completo (JSON)</button><input type="file" id="rf" accept="application/json,.json" hidden data-ch=restaurar><button class="g u-text-white"  data-f=pickRestore>Restaurar respaldo (JSON)</button></div>${dashboardPlanillas()}` : ""}${U.rol === "ENT" ? "" : `<div class="grid t3 kp">${K3.map(([l, n, f]) => `<button class=tile data-f=kpiFilter data-i="${esc(JSON.stringify(f))}"><span class=stat>${n}</span><b>${l}</b></button>`).join("")}</div>`}<div class="grid t3 u-mt-14">${M.filter(
-    (x) => x[3].includes(U.rol) && !x[5],
-  )
-    .map(
-      (x) =>
-        `<button class=tile data-f=go data-i=${x[0]}><span class=ic>${ico(x[4])}</span><b>${x[1]}</b></button>`,
-    )
-    .join(
-      "",
-    )}</div>`;
+    pend = S.alu.filter((a) => falta(a).length).length,
+    mor = act.filter((a) => deuda(a) > 0).length,
+    saldo = S.caja.reduce((t, x) => t + (x.t === "I" ? 1 : -1) * (+x.m || 0), 0),
+    fecha = new Date(hoy + "T12:00:00").toLocaleDateString("es-PE", { weekday: "long", day: "numeric", month: "long", year: "numeric" }),
+    en30 = new Date(Date.parse(hoy + "T12:00:00") + 30 * 864e5).toISOString().slice(0, 10),
+    venc = S.contratos.filter((c) => c.vig && c.fin >= hoy && c.fin <= en30).length,
+    aten = [
+      [mor, "con deuda pendiente", `data-f=kpiFilter data-i="${esc(JSON.stringify({ e: "Activo", p: "Moroso" }))}"`],
+      [pend, "con datos por completar", `data-f=kpiFilter data-i="${esc(JSON.stringify({ e: "Incompleto" }))}"`],
+      [venc, "contratos de alquiler vencen en 30 días", "data-f=go data-i=sedes"],
+    ].filter((x) => x[0]),
+    recientes = [
+      ...S.alu.filter((a) => a.fecha).map((a) => [a.fecha, "Matrícula: " + a.nom + " " + a.ape]),
+      ...S.caja.map((x) => [x.f || "", (x.t === "I" ? "Ingreso" : "Egreso") + " · " + x.c + " · " + money(x.m)]),
+    ].sort((a, b) => String(b[0]).localeCompare(String(a[0]))).slice(0, 6),
+    clases = S.hor.filter((h) => h.est !== "Inactivo" && +h.dia === dow).sort((a, b) => String(a.ini).localeCompare(String(b.ini))),
+    lista = (items, vacio) => (items.length ? `<ul class=lst>${items.join("")}</ul>` : `<p class=mu>${vacio}</p>`);
+  const pill = (cls, ic, n, l, attrs) => `<button class=pill ${attrs}><span class="pic ${cls}">${ico(ic, 18)}</span><span><b class=pn>${n}</b><small>${l}</small></span></button>`,
+    atajo = ([id, l, ic, cls]) => `<button class="pill atajo" data-f=go data-i=${id}><span class="pic ${cls}">${ico(ic, 18)}</span>${l}</button>`,
+    kf = (f) => `data-f=kpiFilter data-i="${esc(JSON.stringify(f))}"`;
+  return `<div class=hmwrap><div class=hrow><h2>Hola, ${esc(U.nom)}</h2><span class=mu>${esc(fecha)}</span><span class=sp></span>${adm ? `<button class="s g u-text-white" data-f=backup>Descargar respaldo completo (JSON)</button><input type="file" id="rf" accept="application/json,.json" hidden data-ch=restaurar><button class="s g u-text-white" data-f=pickRestore>Restaurar respaldo (JSON)</button>` : ""}</div><div class=pills>${pill("ok", "perfiles", act.length, "Alumnos activos", kf({ e: "Activo" }))}${pill("warn", "alerta", pend, "Con datos pendientes", kf({ e: "Incompleto" }))}${pill("bad", "reloj", mor, "Morosos", kf({ e: "Activo", p: "Moroso" }))}${pill("gold", "cartera", money(saldo), "Saldo en Caja Chica", "data-f=go data-i=caja")}</div><div class=pills>${[["mat", "Nueva matrícula", "mas", "ok"], ["asis", "Tomar asistencia", "asis", "ok"], ["caja", "Registrar movimiento", "caja", "ok"], ["kits", "Venta de kit", "kits", "ok"], ["dir", "Directorio", "dir", "ok"]].map(atajo).join("")}</div><div class=hcols><div class=card><h3>Requiere atención</h3>${lista(aten.map(([n, t, at]) => `<li><b>${n}</b> ${t} <button class="s g" ${at}>Ver</button></li>`), "Todo al día.")}</div><div class=card><h3>Actividad reciente</h3>${lista(recientes.map(([f, t]) => `<li><span class=mu>${esc(f)}</span> ${esc(t)}</li>`), "Aún no hay actividad.")}</div><div class=card><h3>Plazas y horarios de hoy</h3>${lista(clases.map((h) => `<li><b>${esc(h.ini)}–${esc(h.fin)}</b> ${esc(dn(h.dep))} ${esc(h.cat)} · ${esc(sn(h.sede))} · ${S.alu.filter((a) => a.hor === h.id && a.est === "Activo").length} inscritos</li>`), "No hay clases programadas para hoy.")}</div></div></div>`;
 }
 
 // Diagnóstico de regresión: solo se publica en el proyecto QA y no persiste cambios.
@@ -343,4 +374,35 @@ if (window.__ERP_CONFIG__?.supabaseUrl === "https://yiredilknlwbzwvwlqyx.supabas
       },
     }),
   });
+}
+
+/* Recuperar contraseña: Supabase envía un código de 6 dígitos al correo; con él se fija la clave nueva.
+   shortcut: requiere que la plantilla "Reset Password" de Supabase muestre {{ .Token }}. */
+const CORREO_RECUPERACION = "cdmtru@gmail.com"; // único correo autorizado: con otro no se envía nada
+const recPost = async (ruta, cuerpo, token) => {
+  const r = await fetch(SB + "/auth/v1/" + ruta, { method: ruta === "user" ? "PUT" : "POST", headers: { apikey: KEY, "Content-Type": "application/json", ...(token ? { Authorization: "Bearer " + token } : {}) }, body: JSON.stringify(cuerpo) });
+  return { ok: r.ok, st: r.status, j: await r.json().catch(() => ({})) };
+};
+function recuperar() {
+  modal(`<h3>Recuperar contraseña</h3><div id=rec_a><p class=mu>Escribe el correo oficial. Te enviaremos un código de 6 dígitos.</p><div class="fg fg--single">${fl("Correo", "<input id=rc_e type=email autocomplete=email>")}</div><div class=row><button data-f=recEnviar>Enviar código</button></div></div><div id=rec_b hidden><p class=mu>Revisa tu correo (también en spam) y escribe el código.</p><div class="fg fg--single">${fl("Código de 6 dígitos", "<input id=rc_c inputmode=numeric maxlength=6 autocomplete=one-time-code>")}${fl("Contraseña nueva (mínimo 8)", "<input id=rc_p type=password autocomplete=new-password>")}${fl("Repite la contraseña", "<input id=rc_p2 type=password autocomplete=new-password>")}</div><div class=row><button data-f=recCambiar>Cambiar contraseña</button></div></div>`);
+}
+async function recEnviar() {
+  if (v("rc_e").toLowerCase() !== CORREO_RECUPERACION) return toast("Ese no es el correo oficial. No se envió ningún código.");
+  const r = await recPost("recover", { email: CORREO_RECUPERACION });
+  if (r.st === 429) return toast("Pediste demasiados códigos. Espera unos minutos e intenta otra vez.");
+  if (r.st >= 500) return toast("No se pudo enviar el código. Intenta más tarde.");
+  $("#rec_a").hidden = true; $("#rec_b").hidden = false;
+  toast("Te enviamos un código al correo oficial.");
+}
+async function recCambiar() {
+  const email = CORREO_RECUPERACION, token = v("rc_c").replace(/\D/g, ""), p = $("#rc_p").value;
+  if (token.length !== 6) return toast("El código tiene 6 dígitos.");
+  if (p.length < 8) return toast("La contraseña nueva debe tener al menos 8 caracteres.");
+  if (p !== $("#rc_p2").value) return toast("Las contraseñas no coinciden.");
+  const ver = await recPost("verify", { type: "recovery", email, token });
+  if (!ver.ok || !ver.j.access_token) return toast("Código incorrecto o vencido. Pide uno nuevo.");
+  const up = await recPost("user", { password: p }, ver.j.access_token);
+  fetch(SB + "/auth/v1/logout?scope=local", { method: "POST", headers: { apikey: KEY, Authorization: "Bearer " + ver.j.access_token } }).catch(() => {});
+  if (!up.ok) return toast(/different from the old/i.test(up.j.msg || "") ? "La contraseña nueva debe ser distinta a la anterior." : "No se pudo cambiar la contraseña. Pide un código nuevo.");
+  lkLimpia(); cl(); toast("Contraseña cambiada. Ya puedes iniciar sesión.");
 }

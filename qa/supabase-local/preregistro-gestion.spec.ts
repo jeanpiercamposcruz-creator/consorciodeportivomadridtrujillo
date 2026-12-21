@@ -33,7 +33,9 @@ for(const mode of ['rechazo','conversión','documentos']){
     const rpc=await request.post(base+'/rest/v1/rpc/preregistro_convertir',{headers:adm,data:{p_id:id,p_payload:[]}});expect((await rpc.json()).code).toBe('PT409');
    }else if(mode==='conversión'){
     await tr.getByRole('button',{name:'Aceptar',exact:true}).click();
+    await page.locator('[data-f=matPaso][data-i="1"]').click();
     await expect(page.locator('#m_dni')).toHaveValue(dni);await expect(page.locator('#m_hor')).toHaveValue('HOR-LOCAL-A');
+    await page.locator('[data-f=matPaso][data-i="3"]').click();
     await page.locator('#m_cm').fill('10');await page.locator('#m_cmen').fill('20');await page.locator('#m_mes').fill('2');
     // Se pierde la respuesta DESPUÉS de que PostgREST haya confirmado.
     await page.route('**/rpc/preregistro_convertir',async route=>{

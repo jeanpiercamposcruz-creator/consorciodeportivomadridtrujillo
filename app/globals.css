@@ -2027,3 +2027,137 @@ label.chk.wide {
     max-width: none;
   }
 }
+
+/* --- Panel de inicio (compacto: cabe en una pantalla) --- */
+.hmwrap { display: flex; flex-direction: column; gap: 10px; height: calc(100vh - 96px); min-height: 360px; overflow: hidden; }
+.hrow { display: flex; align-items: baseline; gap: 12px; flex-wrap: wrap; }
+.hrow h2 { margin: 0; color: #fff; font-size: 1.5rem; }
+.hrow .mu { color: rgba(255, 255, 255, 0.75); text-transform: capitalize; }
+.pills { display: flex; gap: 10px; flex-wrap: wrap; }
+.pill { display: flex; align-items: center; gap: 10px; flex: 1 1 190px; min-width: 0; padding: 7px 18px 7px 7px; border-radius: 999px; border: 1px solid var(--border-subtle); background: color-mix(in srgb, var(--bg-surface) 94%, transparent); color: var(--text-primary); font: inherit; cursor: pointer; text-align: left; }
+.pill:hover { background: var(--ac2); }
+.pill .pic { width: 34px; height: 34px; border-radius: 50%; display: grid; place-items: center; flex: none; color: #fff; }
+.pic.ok { background: #14633f; } .pic.warn { background: #d98a00; } .pic.bad { background: #c0392b; } .pic.gold { background: #a8650a; }
+.pill .pn { display: block; font-size: 1.2rem; line-height: 1.1; font-variant-numeric: tabular-nums; }
+.pill small { display: block; color: var(--text-secondary); font-size: 0.75rem; }
+.pill.atajo { flex: 1 1 auto; justify-content: center; font-weight: 600; padding-right: 20px; }
+.hcols { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; flex: 1; min-height: 0; }
+.hcols .card { display: flex; flex-direction: column; min-height: 0; margin: 0; overflow: hidden; }
+.hcols .card h3 { margin: 0 0 8px; font-size: 1rem; }
+.lst { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; overflow: auto; min-height: 0; }
+.lst li { padding-bottom: 5px; border-bottom: 1px solid var(--border-subtle); }
+@media (max-width: 900px) { .hmwrap { height: auto; overflow: visible; } .hcols { grid-template-columns: 1fr; } }
+
+/* --- Sedes: cuadrícula simétrica 4x2 + panel del contrato --- */
+.sedgrid { display: grid; grid-template-columns: 1fr 270px; gap: 14px; align-items: stretch; }
+.fg4 { grid-template-columns: repeat(4, 1fr); align-content: start; row-gap: 10px; }
+#sed_t .tw { max-height: 30vh; }
+#s_q { min-width: 280px; }
+.ctrpanel { padding: 10px 14px; border-left: 1px solid var(--border-subtle); }
+.ctrpanel h4 { margin: 0 0 8px; }
+.ctrpanel p { margin: 2px 0 8px; }
+.ctrpanel .big { font-size: 1.5rem; font-weight: 700; }
+@media (max-width: 900px) { .sedgrid { grid-template-columns: 1fr; } .fg4 { grid-template-columns: repeat(2, 1fr); } .ctrpanel { border-left: 0; } }
+
+/* --- Tablas: scroll interno, la página no crece --- */
+.tw { max-height: min(46vh, 430px); overflow: auto; }
+.tw th { position: sticky; top: 0; z-index: 1; background: var(--bg-elevated); }
+
+/* --- Login: como en NetBeans (título, enlace pequeño a la derecha, botón de ancho completo) --- */
+.lgh { text-align: center; margin: 4px 0 0; color: #0f3d20; }
+.lgs { text-align: center; margin: 0 0 10px; font-size: 0.85rem; }
+.lgolv { text-align: right; margin: 4px 0 10px; }
+.lnk { background: none; border: 0; padding: 0; min-height: 0; color: #14633f; font-size: 0.8rem; font-weight: 600; text-decoration: underline; cursor: pointer; }
+.lgbtn { width: 100%; }
+
+/* --- Pantalla fija: la página no hace scroll; solo scrollea por dentro lo que no cabe (tablas) --- */
+@media (min-width: 901px) {
+  html:has(.shell), body:has(.shell) { height: 100%; overflow: hidden; }
+  #app:has(.shell) { display: flex; flex-direction: column; height: 100vh; }
+  #app:has(.shell) > header { flex: none; }
+  #app:has(.shell) > .shell { flex: 1; min-height: 0; }
+  .shell > .side { min-height: 0; overflow: auto; }
+  .shell > main { height: 100%; display: flex; flex-direction: column; overflow: auto; }
+  .shell > main > .h2 { flex: none; margin: 0 0 6px; }
+  .shell > main > .card { flex: none; margin-bottom: 8px; }
+  .shell > main > .card:last-child { flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; overflow: auto; }
+  .shell > main > .card:last-child > .tw, .shell > main > .card:last-child > div > .tw { flex: 1 1 auto; max-height: none; min-height: 0; }
+  #sed_t .tw { max-height: none; }
+}
+
+/* --- Tarjetas de resumen (Caja y Dashboard, como en NetBeans) --- */
+.kp3, .kp4 { display: grid; gap: 10px; margin-bottom: 8px; flex: none; }
+.kp3 { grid-template-columns: repeat(3, 1fr); } .kp4 { grid-template-columns: repeat(4, 1fr); }
+.kcard { display: flex; flex-direction: column; padding: 8px 14px; border-radius: 10px; border: 1px solid var(--border-subtle); border-left: 5px solid #14633f; background: color-mix(in srgb, var(--bg-surface) 94%, transparent); }
+.kcard small { color: var(--text-secondary); } .kcard b { font-size: 1.35rem; line-height: 1.2; font-variant-numeric: tabular-nums; }
+.kcard.bad { border-left-color: #c0392b; } .kcard.gold { border-left-color: #a8650a; } .kcard.warn { border-left-color: #d98a00; }
+/* Caja: formulario en una sola fila y, debajo, movimientos | reporte por sede */
+.cajaform { display: flex; flex-wrap: wrap; align-items: end; gap: 8px; }
+.cajaform > h3 { flex: 1 0 100%; margin: 0; order: -1; }
+.cajaform > .fg { display: contents; } .cajaform > .row { margin: 0; }
+.cajaform label { flex: 1 1 130px; min-width: 110px; }
+.cajagrid { display: grid; grid-template-columns: 2fr 1fr; gap: 10px; flex: 1 1 auto; min-height: 0; }
+.cajagrid > .card { display: flex; flex-direction: column; min-height: 0; margin: 0; }
+.cajagrid .tw { flex: 1 1 auto; min-height: 0; max-height: none; }
+@media (min-width: 901px) { .gcharts { flex: none; } .gcharts svg { max-height: 150px; } .gcharts .card { margin-bottom: 0; } }
+
+/* Horarios: categorías y deporte en una fila; chips compactos */
+.hgrid { display: grid; grid-template-columns: 1.6fr 1fr; gap: 10px; flex: none; margin-bottom: 8px; }
+.hgrid > .card { margin: 0; }
+.shell > main .chk { padding: 3px 8px; min-height: 0; font-size: 0.8rem; }
+.htabs { flex: none; margin-bottom: 8px; }
+.htab { display: flex; flex-direction: column; flex: 1 1 auto; min-height: 0; }
+.htab[hidden] { display: none; }
+.htab > .card { flex: none; } .htab > .card:last-child { flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; }
+.htab > .card:last-child .tw { flex: 1 1 auto; min-height: 0; max-height: none; }
+.htabs button.g, .mpasos button.g { background: rgba(255, 255, 255, 0.92); color: #17231c; }
+
+/* --- Pantallas bajas (portátiles): todo más compacto para que nada quede fuera de la vista --- */
+@media (min-width: 901px) and (max-height: 780px) {
+  header { padding: 3px 14px; border-bottom-width: 3px; }
+  header .hl { height: 38px; }
+  .shell > main { padding: 4px 10px; }
+  .shell > main > .h2 { font-size: 1.2rem; margin: 0 0 4px; }
+  .shell > main .card { padding: 7px 10px; margin-bottom: 6px; }
+  .shell > main .card h3 { margin: 0 0 5px; font-size: 0.98rem; }
+  .shell > main .fg { gap: 5px 8px; }
+  .shell > main .fg input:not([type="file"]):not([type="checkbox"]):not([type="radio"]), .shell > main .fg select { min-height: 30px; padding: 3px 8px; }
+  .shell > main label { font-size: 0.74rem; }
+  .shell > main button { min-height: 32px; padding: 4px 12px; }
+  .shell > main .msec { padding: 6px 8px; margin: 0 0 6px; }
+  .shell > main .msec > .bh { margin: 0 0 4px; }
+  .shell > main .row { margin: 4px 0 0; }
+  .shell > main .chk { padding: 2px 7px; }
+  .shell > main .hgrid { margin-bottom: 6px; }
+}
+@media (min-width: 901px) {
+  .shell > main > .card:last-child > div:has(> .tw) { flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; }
+  .shell > main > .card:last-child > div:has(> .tw) > .tw { flex: 1 1 auto; min-height: 0; max-height: none; }
+  .hgrid { grid-template-columns: 1fr 360px; }
+}
+
+/* Dashboard: balance por sede + rueda de deportes en la misma fila */
+.gmid { display: grid; grid-template-columns: 2fr 1fr; gap: 10px; flex: 1 1 auto; min-height: 0; margin-bottom: 8px; }
+.gmid > .card { display: flex; flex-direction: column; min-height: 0; margin: 0; }
+.gmid .tw { flex: 1 1 auto; min-height: 0; max-height: none; }
+.donut { display: flex; align-items: center; gap: 14px; }
+.donut ul { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
+.donut i { display: inline-block; width: 10px; height: 10px; border-radius: 50%; margin-right: 6px; }
+
+/* Caja: las tablas se ajustan al ancho disponible (sin scroll horizontal) */
+.cajagrid { grid-template-columns: minmax(0, 1.8fr) minmax(0, 1fr); }
+.cajagrid .tw { overflow-x: hidden; }
+.cajagrid table { table-layout: auto; }
+.cajagrid th, .cajagrid td { white-space: nowrap; padding: 4px 6px; font-size: 0.8rem; }
+.cajagrid td.wr { white-space: normal; min-width: 90px; }
+.cajagrid td:last-child { white-space: nowrap; }
+.cajagrid td .s, .cajagrid td button { min-height: 26px; padding: 2px 8px; font-size: 0.75rem; }
+
+/* Ficha de personal (modal) y carnet ampliado */
+.cnz{zoom:2.4;display:flex;justify-content:center;margin-bottom:6px}
+.pfh{display:flex;justify-content:space-between;align-items:center;background:#14633f;color:#fff;margin:-16px -16px 10px;padding:12px 16px;border-radius:12px 12px 0 0}
+.pfh h3{margin:0;color:#fff}.pfh span{font-size:.85rem}
+.pfg{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.pfg h4,.pfc h4{margin:0 0 6px;font-size:.9rem}
+.pfr{display:flex;justify-content:space-between;gap:10px;padding:3px 0;border-bottom:1px solid #0001;font-size:.85rem}
+.pfc{margin-top:10px;font-size:.85rem}

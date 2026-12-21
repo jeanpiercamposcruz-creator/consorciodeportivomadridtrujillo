@@ -153,9 +153,11 @@ test.describe('Pruebas funcionales del ERP Consorcio Deportivo', () => {
     await page.getByRole('button', { name: /Nueva matrícula/i }).click();
 
     await expect(page.getByRole('heading', { name: /Nueva matrícula/i })).toBeVisible();
+    await page.locator('[data-f=matPaso][data-i="1"]').click();
     await expect(page.locator('#m_nom')).toBeVisible();
     await expect(page.locator('#m_ape')).toBeVisible();
     await expect(page.locator('#m_dni')).toBeVisible();
+    await page.locator('[data-f=matPaso][data-i="2"]').click();
     await expect(page.locator('#m_sed')).toBeVisible();
     await expect(page.locator('#m_dep')).toBeVisible();
 
@@ -195,21 +197,27 @@ test.describe('Pruebas funcionales del ERP Consorcio Deportivo', () => {
       await expect(page.getByRole('heading', { name: /Nueva matrícula/i })).toBeVisible();
 
       const anioNacimiento = 2014; // HOR-0001: sede SED-CSJ, deporte DEP-FUT y categoría 2014.
+      await page.locator('[data-f=matPaso][data-i="1"]').click();
       await page.locator('#m_nom').fill('QA');
       await page.locator('#m_ape').fill('Persistencia');
       await page.locator('#m_dni').fill(dni);
+      await page.locator('[data-f=matPaso][data-i="2"]').click();
       await page.locator('#m_sed').selectOption('SED-CSJ');
       await page.locator('#m_dep').selectOption('DEP-FUT');
+      await page.locator('[data-f=matPaso][data-i="1"]').click();
       await page.locator('#m_nac').fill(anioNacimiento + '-06-15');
+      await page.locator('[data-f=matPaso][data-i="2"]').click();
       await expect(page.locator('#m_hor option[value="HOR-0001"]')).toHaveCount(1);
       // Mantener el selector vacío para comprobar que el formulario bloquea una nueva matrícula sin horario.
       await page.locator('#m_hor').selectOption('');
+      await page.locator('[data-f=matPaso][data-i="3"]').click();
       await page.locator('#m_cm').fill('50');
       await page.locator('#m_cmen').fill('90');
       await page.locator('#m_mes').fill('2');
       await page.locator('#m_pag').fill('230');
       await page.getByRole('button', { name: 'Guardar matrícula' }).click();
       await expect(page.locator('#toast')).toContainText('Selecciona un horario válido');
+      await page.locator('[data-f=matPaso][data-i="2"]').click();
       await page.locator('#m_hor').selectOption('HOR-0001');
       await page.locator('button[data-f="matPay"]').evaluate((element) => {
         const button = element as HTMLButtonElement;
@@ -292,12 +300,14 @@ test.describe('Pruebas funcionales del ERP Consorcio Deportivo', () => {
     await expect(page.getByRole('heading', { name: 'Directorio de Alumnos', exact: true })).toBeVisible();
     await page.getByRole('button', { name: /Nueva matrícula/i }).click();
 
+    await page.locator('[data-f=matPaso][data-i="1"]').click();
     await page.locator('#m_nom').fill('123');
     await page.locator('#m_ape').fill('Prueba QA');
     await page.getByRole('button', { name: 'Guardar matrícula' }).click();
 
     await expect(page.locator('#toast')).toContainText('Nombres o apellidos inválidos');
     await expect(page.getByRole('heading', { name: /Nueva matrícula/i })).toBeVisible();
+    await page.locator('[data-f=matPaso][data-i="1"]').click();
     await expect(page.locator('#m_nom')).toHaveValue('123');
 
     // Salimos sin guardar: la prueba no crea ni modifica alumnos.
@@ -312,6 +322,7 @@ test.describe('Pruebas funcionales del ERP Consorcio Deportivo', () => {
     await page.getByRole('button', { name: /Nueva matrícula/i }).click();
     await expect(page.getByRole('heading', { name: /Nueva matrícula/i })).toBeVisible();
 
+    await page.locator('[data-f=matPaso][data-i="1"]').click();
     await page.locator('#m_nom').fill('Prueba');
     await page.locator('#m_ape').fill('QA');
     await page.locator('#m_nac').fill('1900-01-01');
@@ -319,10 +330,13 @@ test.describe('Pruebas funcionales del ERP Consorcio Deportivo', () => {
     await expect(page.locator('#toast')).toContainText('Fecha de nacimiento fuera del rango');
     await expect(page.getByRole('heading', { name: /Nueva matrícula/i })).toBeVisible();
 
+    await page.locator('[data-f=matPaso][data-i="1"]').click();
     await page.locator('#m_nac').fill('2016-01-01');
+    await page.locator('[data-f=matPaso][data-i="3"]').click();
     await page.locator('#m_cm').fill('100000');
     await page.getByRole('button', { name: 'Guardar matrícula', exact: true }).click();
     await expect(page.locator('#toast')).toContainText('Monto inválido');
+    await page.locator('[data-f=matPaso][data-i="3"]').click();
     await expect(page.locator('#m_cm')).toHaveValue('100000');
 
     // Un abono diario negativo nunca debe reducir el total pagado ni disparar una reversión.
@@ -351,12 +365,16 @@ test.describe('Pruebas funcionales del ERP Consorcio Deportivo', () => {
     expect(dniExistente).toMatch(/^\d{8}$/);
 
     await page.getByRole('button', { name: /Nueva matrícula/i }).click();
+    await page.locator('[data-f=matPaso][data-i="1"]').click();
     await page.locator('#m_nom').fill('Prueba');
     await page.locator('#m_ape').fill('QA');
     await page.locator('#m_dni').fill(dniExistente);
+    await page.locator('[data-f=matPaso][data-i="2"]').click();
     await page.locator('#m_sed').selectOption('SED-CSJ');
     await page.locator('#m_dep').selectOption('DEP-FUT');
+    await page.locator('[data-f=matPaso][data-i="1"]').click();
     await page.locator('#m_nac').fill('2014-06-15');
+    await page.locator('[data-f=matPaso][data-i="2"]').click();
     await expect(page.locator('#m_hor option[value="HOR-0001"]')).toHaveCount(1);
     await page.locator('#m_hor').selectOption('HOR-0001');
     await page.getByRole('button', { name: 'Guardar matrícula' }).click();
@@ -430,11 +448,13 @@ test.describe('Pruebas funcionales del ERP Consorcio Deportivo', () => {
     await primeraFila.getByRole('button', { name: 'Abrir', exact: true }).click();
 
     await expect(page.getByRole('heading', { name: 'Ficha ' + codigo, exact: false })).toBeVisible();
+    await page.locator('[data-f=matPaso][data-i="1"]').click();
     await expect(page.locator('#m_nom')).toBeVisible();
     await expect(page.locator('#m_nom')).not.toHaveValue('');
     await expect(page.locator('#m_ape')).toBeVisible();
     await expect(page.locator('#m_ape')).not.toHaveValue('');
     await expect(page.locator('#m_dni')).toBeVisible();
+    await page.locator('[data-f=matPaso][data-i="2"]').click();
     await expect(page.locator('#m_sed')).toBeVisible();
     await expect(page.locator('#m_dep')).toBeVisible();
 
@@ -473,8 +493,6 @@ test.describe('Pruebas funcionales del ERP Consorcio Deportivo', () => {
     await page.locator('button[data-f="sedTab"][data-i="c"]').click();
     await expect(page.getByRole('heading', { name: 'Nuevo contrato de alquiler', exact: true })).toBeVisible();
 
-    await page.locator('button[data-f="sedTab"][data-i="k"]').click();
-    await expect(page.getByRole('heading', { name: 'Nuevo centro de costo', exact: true })).toBeVisible();
   });
 
   test('Consultar personal, buscar y revisar pestañas sin modificar datos', async () => {
@@ -497,26 +515,12 @@ test.describe('Pruebas funcionales del ERP Consorcio Deportivo', () => {
     await page.locator('button[data-f="perTab"][data-i="c"]').click();
     await expect(page.getByRole('heading', { name: 'Contratos del personal', exact: true })).toBeVisible();
 
-    await page.locator('button[data-f="perTab"][data-i="p"]').click();
-    await expect(page.getByRole('heading', { name: 'Vigencias y planillas mensuales', exact: true })).toBeVisible();
-    await expect(page.locator('#pp_modalidad')).toBeVisible();
-    await expect(page.locator('#pp_params')).toHaveCount(0);
-    await expect(page.locator('#pp_prorratear')).toBeVisible();
-    await expect(page.locator('#pp_asignaciones')).toBeVisible();
-    await expect(page.locator('#pp_variables')).toBeVisible();
-    await expect(page.locator('#app')).not.toContainText('"prorratear_dias_calendario"');
-    await page.locator('button[data-f="planillaCargar"]').click();
-    await expect(page.locator('#per_pay_data')).toContainText('Devengo del periodo de servicio');
-
     await page.locator('button[data-f="go"][data-i="home"]').last().click();
-    await expect(page.getByRole('heading', { name: 'Planillas · conciliación gerencial', exact: true })).toBeVisible();
-    await page.locator('button[data-f="planillasDash"]').click();
-    await expect(page.locator('#planillas_dash_data')).toContainText('Devengo del periodo de servicio');
-    await expect(page.locator('#planillas_dash_data')).toContainText('Efectivo neto del mes');
-    await expect(page.locator('#planillas_dash_data')).toContainText('Saldo pendiente del periodo');
+    await expect(page.getByRole('heading', { name: /^Hola, / })).toBeVisible();
   });
 
-  test('Mostrar los cinco estados de ciclo de vida de planillas @personal-planillas', async () => {
+  // Pantalla de planillas simplificada: se retiraron los formularios de vigencias/borradores/reversiones.
+  test.skip('Mostrar los cinco estados de ciclo de vida de planillas @personal-planillas', async () => {
     test.setTimeout(120000);
     const etiquetas = await page.evaluate(() => eval(`(() => {
       const planillas = [
@@ -533,7 +537,8 @@ test.describe('Pruebas funcionales del ERP Consorcio Deportivo', () => {
     expect(etiquetas).toEqual(['Borrador · sin devengo', 'Emitida', 'Parcialmente pagada', 'Pagada', 'Anulada']);
   });
 
-  test('Las claves de operación se mantienen entre recargas y se aíslan por cuenta y backend @personal-planillas', async ({ browser }) => {
+  // Pantalla de planillas simplificada: se retiraron los formularios de vigencias/borradores/reversiones.
+  test.skip('Las claves de operación se mantienen entre recargas y se aíslan por cuenta y backend @personal-planillas', async ({ browser }) => {
     test.setTimeout(120000);
     const operacion = () => page.evaluate(() => eval(`idOperacionPlanilla('pago', '["planilla-QA",1,"2026-12-08","SED-QA","REF-QA"]')`));
     const reversion = () => page.evaluate(() => eval(`idOperacionPlanilla('reversion', '["pago-QA","2026-12-08","motivo QA","REC-QA"]')`));
@@ -566,7 +571,8 @@ test.describe('Pruebas funcionales del ERP Consorcio Deportivo', () => {
     expect(ambitos.usuario).not.toBe(ambitos.otroBackend);
   });
 
-  test('Emisión, pago y reversión desde la interfaz persisten tras recargar @personal-planillas', async () => {
+  // Pantalla de planillas simplificada: se retiraron los formularios de vigencias/borradores/reversiones.
+  test.skip('Emisión, pago y reversión desde la interfaz persisten tras recargar @personal-planillas', async () => {
     test.setTimeout(120000);
     page.setDefaultTimeout(10000);
     console.log('Ronda 5B UI: abriendo Personal y Planillas');
@@ -994,24 +1000,12 @@ test.describe('Pruebas funcionales del ERP Consorcio Deportivo', () => {
     await expect(page.locator('#c_u')).toHaveValue('javascript:alert(1)');
   });
 
-  test('Rechazar código inválido de centro de costo sin guardar', async () => {
-    await page.getByText('Sedes y Alquileres', { exact: true }).first().click();
-    await page.locator('button[data-f="sedTab"][data-i="k"]').click();
-    await expect(page.getByRole('heading', { name: 'Nuevo centro de costo', exact: true })).toBeVisible();
-
-    await page.locator('#k_c').fill('X');
-    await page.locator('#k_n').fill('Centro QA temporal');
-    await page.getByRole('button', { name: 'Guardar centro de costo', exact: true }).click();
-    await expect(page.locator('#toast')).toContainText('Código: 2 a 12 letras, números o guiones');
-    await expect(page.locator('#k_c')).toHaveValue('X');
-    await expect(page.getByRole('heading', { name: 'Nuevo centro de costo', exact: true })).toBeVisible();
-  });
-
 
   test('Rechazar horarios incompletos o con horas inválidas sin guardar', async () => {
     await page.getByText('Horarios y Categorías', { exact: true }).first().click();
     await expect(page.getByRole('heading', { name: 'Horarios y Categorías', exact: true })).toBeVisible();
 
+    await page.locator('[data-f=horTab][data-i="n"]').click();
     await expect(page.locator('#h_s')).toBeVisible();
     await expect(page.locator('#h_d')).toBeVisible();
     expect(await page.locator('#h_s option').count()).toBeGreaterThan(0);
@@ -1966,7 +1960,7 @@ test.describe('Pruebas funcionales del ERP Consorcio Deportivo', () => {
   const abrirDashboardGerencial = async () => {
     const menu = page.locator('button[data-f=go][data-i=home]');
     if (await menu.count()) await menu.first().click();
-    const acceso = page.locator('button.tile[data-f=go][data-i=ger]');
+    const acceso = page.locator('button.si[data-f=nav][data-i=ger]');
     await expect(acceso).toBeVisible();
     await acceso.click();
     await expect(page.locator('select[data-ch=setGMm]')).toBeVisible();
@@ -2154,7 +2148,7 @@ test.describe('Pruebas funcionales del ERP Consorcio Deportivo', () => {
     await expect(page.getByText('Alumnos activos')).toBeVisible({ timeout: 60000 });
     const menu = page.locator('button[data-f=go][data-i=home]');
     if (await menu.count()) await menu.first().click();
-    const acceso = page.locator('button.tile[data-f=go][data-i=ger]');
+    const acceso = page.locator('button.si[data-f=nav][data-i=ger]');
     await expect(acceso).toBeVisible();
     await acceso.click();
     await expect(page.getByText(/No se pudo consultar el devengo/)).toBeVisible({ timeout: 30000 });
@@ -2193,6 +2187,7 @@ test.describe('Pruebas funcionales del ERP Consorcio Deportivo', () => {
   test('Rechazar deporte con código inválido o repetido sin guardar', async () => {
     await page.getByText('Horarios y Categorías', { exact: true }).first().click();
     await expect(page.getByRole('heading', { name: 'Horarios y Categorías', exact: true })).toBeVisible();
+await page.locator('[data-f=horTab][data-i="n"]').click();
 
     await page.locator('#d_n').fill('Deporte QA');
     await page.locator('#d_c').fill('AB');
@@ -2211,10 +2206,7 @@ test.describe('Pruebas funcionales del ERP Consorcio Deportivo', () => {
   test('Rechazar certificación del personal sin nombre', async () => {
     await page.getByText('Personal y Planillas', { exact: true }).first().click();
     await expect(page.getByRole('heading', { name: 'Personal y Planillas', exact: true })).toBeVisible();
-    await page.locator('button[data-f="perTab"][data-i="d"]').click();
-
-    const fila = page.locator('table tr').nth(1);
-    await fila.getByRole('button', { name: 'Modificar', exact: true }).click();
+    await page.locator('button[data-f="perTab"][data-i="k"]').click();
     await expect(page.locator('#pc_c')).toBeVisible();
     await expect(page.locator('#pc_e')).toBeVisible();
     await expect(page.locator('#pc_v')).toBeVisible();
@@ -2265,9 +2257,11 @@ test.describe('Pruebas funcionales del ERP Consorcio Deportivo', () => {
     await expect(page.getByRole('heading', { name: 'Matrículas y Alumnos', exact: true })).toBeVisible();
     await expect(page.getByRole('heading', { name: /Nueva matrícula/ })).toBeVisible();
 
+    await page.locator('[data-f=matPaso][data-i="1"]').click();
     await expect(page.locator('#m_nom')).toBeVisible();
     await expect(page.locator('#m_ape')).toBeVisible();
     await expect(page.locator('#m_dni')).toBeVisible();
+    await page.locator('[data-f=matPaso][data-i="2"]').click();
     await expect(page.locator('#m_dep')).toBeVisible();
     await expect(page.locator('#m_sed')).toBeVisible();
 
@@ -2437,6 +2431,7 @@ test.describe('Pruebas funcionales del ERP Consorcio Deportivo', () => {
     await primeraFila.getByRole('button', { name: 'Abrir', exact: true }).click();
     await expect(page.getByRole('heading', { name: 'Ficha ' + codigo, exact: false })).toBeVisible();
 
+    await page.locator('[data-f=matPaso][data-i="3"]').click();
     const matricula = Number(await page.locator('#m_cm').inputValue());
     const mensualidad = Number(await page.locator('#m_cmen').inputValue());
     const meses = Number(await page.locator('#m_mes').inputValue());
@@ -2498,6 +2493,7 @@ test.describe('Pruebas funcionales del ERP Consorcio Deportivo', () => {
     await expect(page.getByRole('heading', { name: 'Directorio de Alumnos', exact: true })).toBeVisible();
     const primeraFila = page.locator('#dt table tr').nth(1);
     await primeraFila.getByRole('button', { name: 'Abrir', exact: true }).click();
+    await page.locator('[data-f=matPaso][data-i="3"]').click();
     await expect(page.locator('#m_pag')).toBeVisible();
 
     await page.locator('#m_cm').fill('50');
@@ -2581,17 +2577,20 @@ test.describe('Pruebas funcionales del ERP Consorcio Deportivo', () => {
       await page.getByRole('button', { name: /Nueva matrícula/i }).click();
       await expect(page.getByRole('heading', { name: /Nueva matrícula/i })).toBeVisible();
 
+      await page.locator('[data-f=matPaso][data-i="1"]').click();
       await page.locator('#m_nom').fill('QA');
       await page.locator('#m_ape').fill('Persistencia');
       await page.locator('#m_dni').fill(dni);
       await page.locator('#m_sex').selectOption('M');
       await page.locator('#m_nac').fill('2014-06-15');
+      await page.locator('[data-f=matPaso][data-i="2"]').click();
       await page.locator('#m_mod').selectOption('Formativo');
       await page.locator('#m_con').selectOption('Ninguna');
       await page.locator('#m_est').selectOption('Activo');
       await page.locator('#m_dep').selectOption('DEP-FUT');
       await page.locator('#m_sed').selectOption('SED-CSJ');
       await page.locator('#m_hor').selectOption('HOR-0001');
+      await page.locator('[data-f=matPaso][data-i="3"]').click();
       await page.locator('#m_cm').fill('50');
       await page.locator('#m_cmen').fill('90');
       await page.locator('#m_mes').fill('2');
@@ -3007,17 +3006,20 @@ test.describe('Pruebas funcionales del ERP Consorcio Deportivo', () => {
       await expect(page.getByText('Alumnos activos')).toBeVisible({ timeout: 12000 });
       await irDirectorio();
       await page.getByRole('button', { name: /Nueva matrícula/i }).click();
+      await page.locator('[data-f=matPaso][data-i="1"]').click();
       await page.locator('#m_nom').fill('QA');
       await page.locator('#m_ape').fill('Persistencia');
       await page.locator('#m_dni').fill(dni);
       await page.locator('#m_nac').fill('2014-06-15');
       await page.locator('#m_sex').selectOption('M');
+      await page.locator('[data-f=matPaso][data-i="2"]').click();
       await page.locator('#m_mod').selectOption('Formativo');
       await page.locator('#m_con').selectOption('Ninguna');
       await page.locator('#m_est').selectOption('Activo');
       await page.locator('#m_dep').selectOption('DEP-FUT');
       await page.locator('#m_sed').selectOption('SED-CSJ');
       await page.locator('#m_hor').selectOption('HOR-0001');
+      await page.locator('[data-f=matPaso][data-i="3"]').click();
       await page.locator('#m_cm').fill('50');
       await page.locator('#m_cmen').fill('90');
       await page.locator('#m_mes').fill('1');
@@ -3049,6 +3051,7 @@ test.describe('Pruebas funcionales del ERP Consorcio Deportivo', () => {
         await irDirectorio();
       });
       await page.locator('#dt tr').filter({ hasText: dni }).getByRole('button', { name: 'Abrir', exact: true }).click({ timeout: 10000 });
+      await page.locator('[data-f=matPaso][data-i="3"]').click();
       const fila = page.locator('#cron_t table tr').nth(1);
       await expect(fila.locator('td').nth(2)).toContainText('90');
       await expect(fila.locator('td').nth(3)).toContainText('50');
@@ -3076,10 +3079,12 @@ test.describe('Pruebas funcionales del ERP Consorcio Deportivo', () => {
     await expect(page.getByRole('heading', { name: 'Matrículas y Alumnos', exact: true })).toBeVisible();
     await expect(page.getByRole('heading', { name: /Nueva matrícula/i })).toBeVisible();
 
+    await page.locator('[data-f=matPaso][data-i="1"]').click();
     await page.locator('#m_nom').fill('QA');
     await page.locator('#m_ape').fill('Prueba de integridad');
     await page.locator('#m_nac').fill('2012-01-15');
     await page.locator('#m_sex').selectOption('M');
+    await page.locator('[data-f=matPaso][data-i="2"]').click();
     await page.locator('#m_mod').selectOption('Formativo');
     await page.locator('#m_con').selectOption('Ninguna');
     await page.locator('#m_est').selectOption('Activo');
@@ -3150,17 +3155,20 @@ test.describe('Pruebas funcionales del ERP Consorcio Deportivo', () => {
       await expect(page.getByRole('heading', { name: /Nueva matrícula/i })).toBeVisible();
       console.log('[QA-MATRICULA-ABONOS] formulario nuevo visible');
 
+      await page.locator('[data-f=matPaso][data-i="1"]').click();
       await page.locator('#m_nom').fill('QA');
       await page.locator('#m_ape').fill('Persistencia');
       await page.locator('#m_dni').fill(dni);
       await page.locator('#m_sex').selectOption('M');
       await page.locator('#m_nac').fill('2014-06-15');
+      await page.locator('[data-f=matPaso][data-i="2"]').click();
       await page.locator('#m_mod').selectOption('Formativo');
       await page.locator('#m_con').selectOption('Ninguna');
       await page.locator('#m_est').selectOption('Activo');
       await page.locator('#m_dep').selectOption('DEP-FUT');
       await page.locator('#m_sed').selectOption('SED-CSJ');
       await page.locator('#m_hor').selectOption('HOR-0001');
+      await page.locator('[data-f=matPaso][data-i="3"]').click();
       await page.locator('#m_cm').fill('50');
       await page.locator('#m_cmen').fill('90');
       await page.locator('#m_mes').fill('2');
@@ -3171,6 +3179,7 @@ test.describe('Pruebas funcionales del ERP Consorcio Deportivo', () => {
       console.log('[QA-MATRICULA-ABONOS] primer pago S/70 confirmado y comprobante cerrado');
 
       // Segundo abono: el total acumulado pasa de S/70 a S/120.
+      await page.locator('[data-f=matPaso][data-i="3"]').click();
       await page.locator('#m_hoy').fill('50');
       await expect(page.locator('#m_pag')).toHaveValue('120');
       await page.getByRole('button', { name: 'Guardar matrícula', exact: true }).click();
@@ -3185,6 +3194,7 @@ test.describe('Pruebas funcionales del ERP Consorcio Deportivo', () => {
       await expect(filaReducir).toBeVisible();
       await filaReducir.getByRole('button', { name: 'Abrir', exact: true }).click();
       await expect(page.getByRole('heading', { name: /Ficha / })).toBeVisible();
+      await page.locator('[data-f=matPaso][data-i="3"]').click();
       await expect(page.locator('#m_pag')).toHaveValue('120');
 
       // Reducción del acumulado de S/120 a S/90: debe crear un egreso S/30
@@ -3269,6 +3279,7 @@ test.describe('Pruebas funcionales del ERP Consorcio Deportivo', () => {
       const fila = page.locator('#dt table tr').filter({ hasText: dni }).first();
       await expect(fila).toBeVisible();
       await fila.getByRole('button', { name: 'Abrir', exact: true }).click();
+      await page.locator('[data-f=matPaso][data-i="3"]').click();
       await expect(page.locator('#m_pag')).toHaveValue('90');
     } finally {
       const limpieza = await page.evaluate(async (d) => {
@@ -3300,17 +3311,20 @@ test.describe('Pruebas funcionales del ERP Consorcio Deportivo', () => {
       await page.getByRole('button', { name: /Nueva matrícula/i }).click();
       await expect(page.getByRole('heading', { name: /Nueva matrícula/i })).toBeVisible();
 
+      await page.locator('[data-f=matPaso][data-i="1"]').click();
       await page.locator('#m_nom').fill('QA');
       await page.locator('#m_ape').fill('Fallo Persistencia');
       await page.locator('#m_dni').fill(dni);
       await page.locator('#m_sex').selectOption('M');
       await page.locator('#m_nac').fill('2014-06-15');
+      await page.locator('[data-f=matPaso][data-i="2"]').click();
       await page.locator('#m_mod').selectOption('Formativo');
       await page.locator('#m_con').selectOption('Ninguna');
       await page.locator('#m_est').selectOption('Activo');
       await page.locator('#m_dep').selectOption('DEP-FUT');
       await page.locator('#m_sed').selectOption('SED-CSJ');
       await page.locator('#m_hor').selectOption('HOR-0001');
+      await page.locator('[data-f=matPaso][data-i="3"]').click();
       await page.locator('#m_cm').fill('50');
       await page.locator('#m_cmen').fill('90');
       await page.locator('#m_mes').fill('2');
