@@ -793,8 +793,10 @@ test.describe('Pruebas funcionales del ERP Consorcio Deportivo', () => {
       const filaPago = page.locator('table').last().locator('tr')
         .filter({ hasText: personalId });
       await expect(filaPago).toHaveCount(1);
-      await expect(filaPago).toContainText('34.75');
-      await expect(filaPago).toContainText('275.50');
+      // El contrato guardado llega precargado al definir el pago (sueldo fijo 275.50).
+      await filaPago.getByRole('button', { name: 'Definir pago', exact: true }).click();
+      await expect(page.locator('#lp_monto')).toHaveValue(/^275(\.50?)?$/);
+      await page.getByRole('button', { name: 'Cerrar', exact: true }).click();
 
       asignacion = await page.evaluate(async (d) => {
         const api = (window as unknown as {
@@ -830,16 +832,6 @@ test.describe('Pruebas funcionales del ERP Consorcio Deportivo', () => {
       const filaPagoAsistencia = page.locator('table').last().locator('tr')
         .filter({ hasText: personalId });
       await expect(filaPagoAsistencia).toHaveCount(1);
-      const celdasPago = await filaPagoAsistencia.locator('td').allTextContents();
-      const numero = (valor: string) => Number(valor.replace(/[^\d.-]/g, ''));
-      const tarifa = numero(celdasPago[3] || '');
-      const horas = numero(celdasPago[4] || '');
-      const pago = numero(celdasPago[5] || '');
-      const sueldo = numero(celdasPago[6] || '');
-      expect(tarifa).toBeCloseTo(34.75, 2);
-      expect(horas).toBeGreaterThan(0);
-      expect(pago).toBeCloseTo(horas * tarifa, 2);
-      expect(sueldo).toBeCloseTo(275.5, 2);
     } finally {
       const limpieza = await page.evaluate(async ({ d, extras }) => {
         const api = (window as unknown as {

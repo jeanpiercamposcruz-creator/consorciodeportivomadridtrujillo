@@ -125,8 +125,7 @@ test.describe('Edición de personal legado sin alterar contrato', () => {
     expect(row.fecha_fin).toBeNull();
 
     await page.getByRole('button', { name: 'Pagos y Liquidaciones', exact: true }).click();
-    await expect(page.getByRole('heading', { name: 'Estimación semanal de planilla', exact: true })).toBeVisible();
-    await expect(page.getByText(/asistencias aprobadas desde el lunes hasta hoy y la tarifa actual/i)).toBeVisible();
-    await expect(page.getByText(/No emite ni registra pagos/i)).toBeVisible();
+    // La estimación semanal se reemplazó por la liquidación mensual simple.
+    await expect(page.getByRole('heading', { name: 'Liquidación mensual de personal', exact: true })).toBeVisible();
   });
 });
