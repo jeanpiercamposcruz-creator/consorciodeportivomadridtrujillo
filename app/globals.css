@@ -866,6 +866,11 @@ tr.inc td:first-child {
   letter-spacing: 0.5px;
 }
 
+.planilla-reversion {
+  position: relative;
+  z-index: 9;
+}
+
 /* --- Menú lateral: ítems y píldora líquida con física elástica --- */
 .si {
   display: flex;

@@ -85,7 +85,7 @@ async function restaurar(inp) {
   busy--;
   R();
 }
-let idle;
+let idle, BOOTING = false;
 const rIdle = () => {
   clearTimeout(idle);
   if (U) idle = setTimeout(out, 30 * 60 * 1000);
@@ -94,6 +94,8 @@ async function boot() {
   const h = location.hash;
   if (/^#c=[a-z0-9]{16}$/.test(h)) return pubCarnet(h.slice(3));
   if (h === "#prereg") return pubPre();
+  if (BOOTING) return;
+  BOOTING = true;
   try {
     RT = sessionStorage.getItem("cdmt_rt");
     if (RT && !KEY.startsWith("PEGA")) {
@@ -102,19 +104,27 @@ async function boot() {
       await pull();
     }
   } catch (e) {
-    U = null;
+    if (e === "rol") out();
+    else U = null;
+  } finally {
+    BOOTING = false;
+    R();
   }
-  R();
 }
-setInterval(async () => {
-  if (!U || document.hidden || V === "mat" || busy) return;
+programarSondeo(async () => {
+  if (V === "mat") return false;
   const a = document.activeElement;
-  if (a && /INPUT|SELECT|TEXTAREA/.test(a.tagName)) return;
-  try {
-    const j = await (await sb("/rest/v1/erp_meta?id=eq.1&select=ver")).json();
-    if (j[0] && j[0].ver > VER) {
-      await pull();
-      R();
-    }
-  } catch (e) {}
-}, 20000);
+  if (a && /INPUT|SELECT|TEXTAREA/.test(a.tagName)) return false;
+  const sesion = U;
+  const r = await sb("/rest/v1/erp_meta?id=eq.1&select=ver", {}, 1, 0);
+  if (!r.ok) {
+    await r.text().catch(() => "");
+    throw new Error("No se pudo consultar la versión del ERP.");
+  }
+  const j = await r.json();
+  if (U !== sesion || busy || V === "mat") return;
+  if (j[0] && j[0].ver > VER) {
+    await pull();
+    if (U === sesion) R();
+  }
+}, 30000 + Math.floor(Math.random() * 10000));

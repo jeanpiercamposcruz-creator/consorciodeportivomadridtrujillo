@@ -1,0 +1,23 @@
+name: Diagnóstico de transición SITIOSW
+on:
+  workflow_dispatch:
+  push:
+    branches: [auditoria/entrega-sitiosw]
+    paths:
+      - 'qa/supabase-local/sitiosw-*.sql'
+      - 'qa/supabase-local/sitiosw-preflight.sh'
+      - '.github/workflows/sitiosw-preflight.yml'
+      - 'supabase/migrations/**'
+permissions:
+  contents: read
+jobs:
+  diagnostico:
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v4
+      - uses: supabase/setup-cli@v1
+        with:
+          version: 2.85.0
+      - name: Evaluar migraciones en estructura efímera
+        run: bash qa/supabase-local/sitiosw-preflight.sh

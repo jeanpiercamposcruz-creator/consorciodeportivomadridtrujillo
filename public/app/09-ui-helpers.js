@@ -8,15 +8,25 @@ const nx = (k, p) => {
 };
 const cats = () => {
   const r = [];
-  for (let y = Y - 17; y <= Y - 5; y++) r.push(y);
+  const anio = anioLimaActual();
+  for (let y = anio - 17; y <= anio - 5; y++) r.push(y);
   return r;
 };
-const catOk = (y) => y >= Y - 17 && y <= Y - 5;
+const catOk = (y) => {
+  const anio = anioLimaActual();
+  return y >= anio - 17 && y <= anio - 5;
+};
 const sn = (id) => (S.sedes.find((x) => x.id === id) || {}).nombre || "-",
   dn = (id) => (S.deportes.find((x) => x.id === id) || {}).nombre || "-";
 const hrs = (h) => {
-  const t = (x) => +x.slice(0, 2) + x.slice(3) / 60;
-  return Math.max(0, t(h.fin) - t(h.ini));
+  const minutos = (valor) => {
+    const m = /^(\d{1,2}):(\d{2})(?::\d{2}(?:\.\d+)?)?$/.exec(String(valor || ""));
+    return m ? Number(m[1]) * 60 + Number(m[2]) : NaN;
+  };
+  const inicio = minutos(h?.ini), fin = minutos(h?.fin);
+  return Number.isFinite(inicio) && Number.isFinite(fin)
+    ? Math.max(0, (fin - inicio) / 60)
+    : 0;
 };
 const hl = (h) =>
   `${esc(sn(h.sede))} · ${esc(dn(h.dep))} ${esc(h.cat)} · ${DIAS[h.dia] ? DIAS[h.dia] + " " : ""}${esc(h.ini)}-${esc(h.fin)}`;
@@ -157,23 +167,42 @@ const XL = {
       "Pedido",
       "Entrega",
       "Precio público (S/)",
+      "Estado",
     ].concat(KS ? ["Costo (S/)", "Utilidad (S/)"] : []),
     S.kits.map((k) =>
-      [k.code, k.al, k.p, k.t, k.n, k.u, k.f, k.e, +k.pr].concat(KS ? [+k.c, k.pr - k.c] : []),
+      [k.code, k.al, k.p, k.t, k.n, k.u, k.f, k.e, +k.pr, k.est || "Activa"].concat(KS ? [+k.c, k.est === "Anulada" ? 0 : k.pr - k.c] : []),
     ),
   ],
   caja: () => {
-    const s = AS.cs || S.sedes[0].id;
+    const s = sedeCajaActual();
     return [
       ["Fecha", "Sede", "Tipo", "Concepto", "Detalle", "Monto (S/)"],
-      S.caja
-        .filter((x) => x.sede === s)
+      movimientosVisiblesCaja(s)
         .map((x) => [x.f, sn(x.sede), x.t === "I" ? "Ingreso" : "Egreso", x.c, x.d, +x.m]),
     ];
   },
+  ger: () => {
+    const sedes = GS === "*" ? S.sedes : S.sedes.filter((s) => s.id === GS);
+    const enCentimos = (n) => Math.round((Number(n) || 0) * 100);
+    const detalle = sedes.map((s) => {
+      const r = gerRow(s, GM);
+      return [GM, s.nombre, ...[r.ing, r.al, r.pl, r.kc, r.eg, r.u].map((n) => enCentimos(n) / 100)];
+    });
+    const centimosTotales = detalle.reduce((a, r) => r.slice(2).map((v, i) => a[i] + enCentimos(v)), [0, 0, 0, 0, 0, 0]);
+    const total = centimosTotales.map((n) => n / 100);
+    return [
+      ["Periodo", "Sede", "Ingresos (S/)", "Alquiler (S/)", "Planilla (S/)", "Costo kits (S/)", "Otros egresos (S/)", "Utilidad neta (S/)"],
+      ...detalle,
+      [GM, GS === "*" ? "Total global" : "Total filtrado", ...total],
+    ];
+  },
+};
+const datosExportacion = (k) => {
+  const datos = XL[k]();
+  return k === "ger" ? [datos[0], datos.slice(1)] : datos;
 };
 function cp(k) {
-  const [h, r0] = XL[k](),
+  const [h, r0] = datosExportacion(k),
     r = r0.map((x) => x.map((c) => (typeof c === "string" && /^[=+\-@]/.test(c) ? "'" + c : c))),
     t = [h, ...r]
       .map((x) => x.map((c) => String(c ?? "").replace(/[\t\r\n]+/g, " ")).join("\t"))
@@ -197,6 +226,15 @@ function cp(k) {
       toast("No se pudo copiar");
     }
   }
+}
+function urlTsv(k) {
+  const [h, r0] = datosExportacion(k),
+    r = r0.map((x) => x.map((c) => (typeof c === "string" && /^[=+\-@]/.test(c) ? "'" + c : c))),
+    texto = [h, ...r]
+      .map((x) => x.map((c) => String(c ?? "").replace(/[\t\r\n]+/g, " ")).join("\t"))
+      .join("\n"),
+    contenido = "\uFEFF" + texto;
+  return "data:text/tab-separated-values;charset=utf-8," + encodeURIComponent(contenido);
 }
 /* ==================================================================
    12. ÍCONOS, MÓDULOS Y ENRUTADOR
@@ -231,11 +269,11 @@ const M = [
   ["sedes", "Sedes y Alquileres", "Sedes de terceros y costos fijos", ["ADM"], "sedes"],
   ["personal", "Personal y Planillas", "Entrenadores, horas y pago", ["ADM"], "personal"],
   ["horarios", "Horarios y Categorías", "Sede, deporte, categoría y hora", ["ADM"], "horarios"],
-  ["mat", "Matrículas y Alumnos", "Ficha del alumno y carnet", ["ADM", "REC"], "mat"],
-  ["dir", "Directorio de Alumnos", "Búsqueda, filtros y semáforo", ["ADM", "REC"], "dir"],
-  ["asis", "Toma de Asistencias", "Asistencia y pago de campo", ["ADM", "REC", "ENT"], "asis"],
-  ["kits", "Ventas de Indumentaria", "Kits, tallas y entregas", ["ADM", "REC"], "kits"],
-  ["caja", "Caja Chica y Finanzas", "Ingresos, egresos y saldo", ["ADM", "REC"], "caja"],
+  ["mat", "Matrículas y Alumnos", "Ficha del alumno y carnet", ["ADM"], "mat"],
+  ["dir", "Directorio de Alumnos", "Búsqueda, filtros y semáforo", ["ADM"], "dir"],
+  ["asis", "Toma de Asistencias", "Asistencia y pago de campo", ["ADM"], "asis"],
+  ["kits", "Ventas de Indumentaria", "Kits, tallas y entregas", ["ADM"], "kits"],
+  ["caja", "Caja Chica y Finanzas", "Ingresos, egresos y saldo", ["ADM"], "caja"],
   ["ger", "Dashboard Gerencial", "Utilidad neta por sede", ["ADM"], "ger"],
   ["pre", "Pre-registro", "Solicitudes de los padres", ["ADM"], "pre", 1],
 ];

@@ -4,6 +4,19 @@
    ================================================================== */
 const FN = {
   ...NEW_FN,
+  planillasDash: () => cargarDashboardPlanillas(),
+  planillaTarifa: () => registrarTarifaPlanilla(),
+  planillaCrear: () => crearBorradorPlanilla(),
+  planillaActualizar: (i) => actualizarBorradorPlanilla(i),
+  planillaCargar: () => renderPlanillasEnPersonal(),
+  planillaCalcular: (i) => calcularBorradorPlanilla(i),
+  planillaEmitir: (i) => emitirBorradorPlanilla(i),
+  planillaPagar: (i) => pagarPlanilla(i),
+  planillaPagoSeleccionar: (i) => PLANILLA_UI_ACTIONS.seleccionarPago(i),
+  planillaRevertir: (i) => revertirPagoPlanilla(i),
+  planillaAnular: (i) => anularPlanilla(i),
+  planillaVariableAgregar: () => PLANILLA_UI_ACTIONS.agregarVariable(),
+  planillaVariableQuitar: (_, __, ___, button) => PLANILLA_UI_ACTIONS.quitarVariable(button),
   nav: (i) => go(i),
   kSel: (i) => {
     KSEL = i;
@@ -19,9 +32,18 @@ const FN = {
     $("#k_u").classList.remove("bad");
     shirtDraw();
   },
-  preOk: (i) => {
+  preOk: async (i) => {
     const p = (PR || []).find((x) => x.id === i);
-    if (!p) return;
+    if (!p || U?.rol !== "ADM") return;
+    if (p.estado === "Rechazada") return toast("La solicitud fue rechazada");
+    if (p.estado === "Aprobada") {
+      const sesion = U;
+      try { await pull(); }
+      catch { return toast("No se pudo cargar la matrícula. Actualiza y reintenta."); }
+      if (U !== sesion) return;
+      if (!S.alu.some(a => a.id === p.alumno_id)) return toast("Matrícula no disponible");
+      ED = p.alumno_id; PREID = PRE = null; DWK = null; V = "mat"; R(); return;
+    }
     PRE = p;
     PREID = p.id;
     ED = null;
@@ -72,8 +94,12 @@ const FN = {
   ed: (i) => ed(i),
   carnet: (i) => carnet(i),
   mkA: (t, r, k) => mkA(t, r, k === "1"),
-  mkP: (r, k, z, b) => (k === "1" ? campoPay(r, b) : mkP(r, false)),
-  addCaja: (i, j, k, b) => cajaPay(i, b),
+  mkP: (r, k, z, b) => (k === "1" ? campoPay(r, b) : campoDebe(r, b)),
+  addCaja: (i, j, k, b) => cajaPay(i, j, b, k),
+  seleccionarReversionCaja: (id) => {
+    cajaOriginalId = id || "";
+    R();
+  },
 };
 /* Acciones que antes eran onclick="..." embebidos en el HTML */
 Object.assign(FN, {
@@ -155,8 +181,15 @@ const ON_CHANGE = {
   upHor: () => upHor(),
   restaurar: (el) => restaurar(el),
   setFee: (el) => {
-    S.fee = +el.value || 0;
+    const fee = monto(el.value);
+    if (fee === null) {
+      toast("El pago de campo debe ser un importe válido no negativo, con máximo dos decimales.");
+      el.value = String(S.fee ?? 5);
+      return;
+    }
+    S.fee = fee;
     save();
+    R(); // Refleja inmediatamente el nuevo estado de "Pagó" / "Sin costo".
   },
   preM: (el) => {
     PF.m = el.value;
@@ -164,14 +197,22 @@ const ON_CHANGE = {
   },
   setGM: (el) => {
     GM = el.value;
+    guardarPreferenciasGerencial();
     R();
   },
   setGMm: (el) => {
     GM = GM.slice(0, 5) + el.value;
+    guardarPreferenciasGerencial();
     R();
   },
   setGMy: (el) => {
     GM = el.value + GM.slice(4);
+    guardarPreferenciasGerencial();
+    R();
+  },
+  setGers: (el) => {
+    GS = el.value;
+    guardarPreferenciasGerencial();
     R();
   },
   csV: (el) => {
@@ -190,8 +231,19 @@ const ON_CHANGE = {
     rc(1);
   },
   asCs: (el) => {
+    cajaOriginalId = "";
     AS.cs = el.value;
     R();
+  },
+  cajaPeriodo: (el) => {
+    AS.cajaMes = el.value;
+    R();
+  },
+  cajaTipo: (el) => {
+    const select = $("#c_c");
+    if (!select) return;
+    const conceptos = conceptosCaja(el.value);
+    select.innerHTML = o(conceptos.map((x) => [x, x]), "", "Selecciona un concepto");
   },
   setA: (el, i) => setA(i, el.value),
   dfSet: (el, i) => {
@@ -219,10 +271,17 @@ Object.assign(FN, {
   carnetMat: () => (ED ? carnet(ED) : toast("Guarda la matrícula primero para generar el carnet")),
   gerMes: (i) => {
     GM = i;
+    guardarPreferenciasGerencial();
     R();
+  },
+  gerReintentar: () => {
+    const meses = [...new Set([GM, ...mesesRango(), ...lastMonths(GM, 6)])];
+    for (const mes of meses) { PLANILLA_UTILIDAD_ERROR.delete(mes); delete PLANILLA_UTILIDAD[mes]; }
+    cargarPlanillasUtilidad(meses);
   },
   gerRango: () => {
     GR = GR === "anio" ? "12m" : "anio";
+    guardarPreferenciasGerencial();
     R();
   },
   adjVer: (k) => adjVer(k),

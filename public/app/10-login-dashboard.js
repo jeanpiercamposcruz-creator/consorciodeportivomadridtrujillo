@@ -14,6 +14,7 @@ function eye() {
 async function doLogin() {
   const b = $("#lb"),
     l = $("#ball");
+  if (BOOTING) return toast("Se está comprobando la sesión anterior. Espera un momento.");
   if (b.disabled) return;
   b.disabled = true;
   b.textContent = "Verificando...";
@@ -28,8 +29,12 @@ async function doLogin() {
 async function doLogin2() {
   if (KEY.startsWith("PEGA"))
     return toast("Falta pegar la clave pública de Supabase en el archivo");
+  // Capturar la contraseña y retirarla inmediatamente del DOM para que
+  // no permanezca visible en pantalla ni en snapshots/traces tras el intento.
+  const credenciales = { email: v("lu").toLowerCase(), password: $("#lp").value };
+  $("#lp").value = "";
   try {
-    await auth({ email: v("lu").toLowerCase(), password: $("#lp").value }, "password");
+    await auth(credenciales, "password");
   } catch (e) {
     console.error("login", e);
     return toast(
@@ -47,14 +52,24 @@ async function doLogin2() {
   try {
     await sess();
   } catch (e) {
-    return toast("Este usuario no tiene permiso para entrar al sistema.");
+    console.error(e);
+    const mensaje =
+      e?.status >= 500 || /Failed to fetch|network|timed out|No se pudo validar el perfil/i.test(e?.message || "")
+        ? "No se pudo validar el perfil por un problema temporal de conexión con la base de datos. Intenta de nuevo."
+        : "Este usuario no tiene permiso para entrar al sistema.";
+    // Auth puede emitir tokens antes de que PostgREST valide el perfil.
+    // Si la validación falla, revocar/limpiar esa sesión parcial evita dejar
+    // credenciales residuales mientras el usuario permanece en el login.
+    out();
+    return toast(mensaje);
   }
   try {
     await pull();
   } catch (e) {
     console.error(e);
-    U = null;
-    return toast("No se pudo leer la base de datos. ¿Ejecutaste el script SQL?");
+    // No conservar tokens de una sesión que no pudo cargar su estado inicial.
+    out();
+    return toast("No se pudo cargar la información del ERP. Intenta iniciar sesión de nuevo.");
   }
   R();
 }
@@ -63,7 +78,10 @@ const out = () => {
   if (typeof R_REAL === "function") R = R_REAL; // payRun() pudo dejar R() anulada
   PAYB = 0;
   U = null;
-  TK = RT = null;
+  TK = RT = UID = null;
+  SESSION_VALIDATION = null;
+  SESSION_VALIDATION_UID = null;
+  SESSION_VALIDATED_UID = null;
   KS = 0;
   V = "home";
   try {
@@ -103,19 +121,93 @@ function R() {
    ================================================================== */
 const MS = ["Ene", "Feb", "Mar", "Abr", "May", "Jun", "Jul", "Ago", "Sep", "Oct", "Nov", "Dic"];
 let CS = { u: null, m: null, r: 6, v: "d", mo: today().slice(0, 7) };
+const PLANILLA_UTILIDAD = Object.create(null), PLANILLA_UTILIDAD_PENDIENTE = new Set(), PLANILLA_UTILIDAD_ERROR = new Set(), PLANILLA_UTILIDAD_REVISION = new Map();
+function cargarPlanillasUtilidad(meses) {
+  const faltantes = meses.filter((m) => (!(m in PLANILLA_UTILIDAD) || PLANILLA_UTILIDAD[m] === null) && !PLANILLA_UTILIDAD_PENDIENTE.has(m) && !PLANILLA_UTILIDAD_ERROR.has(m));
+  if (!faltantes.length || U?.rol !== "ADM") return;
+  for (const mes of faltantes) { PLANILLA_UTILIDAD_PENDIENTE.add(mes); PLANILLA_UTILIDAD_ERROR.delete(mes); PLANILLA_UTILIDAD_REVISION.set(mes, (PLANILLA_UTILIDAD_REVISION.get(mes) || 0) + 1); }
+  Promise.all(faltantes.map(async (mes) => {
+    const revision = PLANILLA_UTILIDAD_REVISION.get(mes);
+    try {
+      const r = await sb("/rest/v1/rpc/erp_dashboard_planillas", {
+        method: "POST", body: JSON.stringify({ p_mes: mes + "-01" }),
+      });
+      const data = await r.json();
+      const devengoSedes = Array.isArray(data.devengo_sedes) ? data.devengo_sedes : [];
+      const devengoSedesCentimos = devengoSedes.reduce((total, x) => total + Math.round(Number(x.monto) * 100), 0);
+      if (!r.ok || data.devengo === null || !Number.isFinite(Number(data.devengo)) || !Array.isArray(data.devengo_sedes)
+        || !Array.isArray(data.asistencias_formalizadas)
+        || devengoSedes.some((x) => !x?.sede_id || !Number.isFinite(Number(x.monto)))
+        || new Set(devengoSedes.map((x) => x.sede_id)).size !== devengoSedes.length
+        || devengoSedesCentimos !== Math.round(Number(data.devengo) * 100)) throw new Error("Respuesta financiera incompleta o no conciliada");
+      if (PLANILLA_UTILIDAD_REVISION.get(mes) === revision) PLANILLA_UTILIDAD[mes] = { devengo: Number(data.devengo), asistenciasFormalizadas: new Set(data.asistencias_formalizadas),
+        devengoSedes: new Map(devengoSedes.map((x) => [x.sede_id, Number(x.monto)])) };
+    } catch { if (PLANILLA_UTILIDAD_REVISION.get(mes) === revision) { PLANILLA_UTILIDAD[mes] = null; PLANILLA_UTILIDAD_ERROR.add(mes); } }
+    finally { if (PLANILLA_UTILIDAD_REVISION.get(mes) === revision) PLANILLA_UTILIDAD_PENDIENTE.delete(mes); }
+  })).then(() => {
+    if ($("#ch")) rc();
+    if (V === "ger") R();
+  });
+}
+async function refrescarCachePlanillasUtilidad(meses) {
+  const unicos = [...new Set((meses || []).filter((m) => /^\d{4}-(0[1-9]|1[0-2])$/.test(m || "")))];
+  if (!unicos.length || U?.rol !== "ADM") return;
+  for (const mes of unicos) {
+    delete PLANILLA_UTILIDAD[mes];
+    PLANILLA_UTILIDAD_ERROR.delete(mes);
+    PLANILLA_UTILIDAD_PENDIENTE.delete(mes);
+    PLANILLA_UTILIDAD_REVISION.set(mes, (PLANILLA_UTILIDAD_REVISION.get(mes) || 0) + 1);
+  }
+  cargarPlanillasUtilidad(unicos);
+  const limite = Date.now() + 15000;
+  while (unicos.some((mes) => PLANILLA_UTILIDAD_PENDIENTE.has(mes)) && Date.now() < limite) {
+    await new Promise((resolver) => setTimeout(resolver, 20));
+  }
+  if (unicos.some((mes) => PLANILLA_UTILIDAD_PENDIENTE.has(mes))) throw new Error("El Dashboard no terminó de actualizar la caché financiera.");
+  if (unicos.some((mes) => PLANILLA_UTILIDAD_ERROR.has(mes))) throw new Error("No se pudo actualizar la caché financiera de planillas.");
+  if (V === "ger") R();
+  if ($("#ch")) rc();
+}
+/* Usa los periodos contractuales para reconstruir alquileres históricos.
+   Si una sede nunca tuvo contratos registrados, conserva su costo legado. */
+const alquilerMes = (mes) => {
+  const [anio, numeroMes] = mes.split("-").map(Number);
+  const ultimoDia = new Date(Date.UTC(anio, numeroMes, 0)).getUTCDate();
+  const inicio = mes + "-01";
+  const fin = mes + "-" + String(ultimoDia).padStart(2, "0");
+  const mesActual = today().slice(0, 7);
+  return S.sedes.reduce((total, sede) => {
+    const historial = S.contratos.filter((contrato) => contrato.sede === sede.id);
+    if (!historial.length) return total + (+sede.costo || 0);
+    const contrato = historial
+      .filter((c) => c.ini <= fin && c.fin >= inicio && (mes <= mesActual || c.vig === true))
+      .sort((a, b) => String(b.ini).localeCompare(String(a.ini)))[0];
+    return total + (contrato ? (+contrato.monto || 0) : 0);
+  }, 0);
+};
+const estimacionPlanillaActual = (mes, asistenciasFormalizadas = new Set()) => S.asis
+  .filter((x) => x.t === "P" && x.ok && x.f.startsWith(mes) && x.f <= today() && !asistenciasFormalizadas.has(x._id))
+  .reduce((t, x) => {
+    const h = S.hor.find((h) => h.id === x.h), p = S.personal.find((p) => p.id === x.ref);
+    return h && p ? t + hrs(h) * p.precio : t;
+  }, 0);
 const uMes = (m) => {
-  const c = S.caja.filter((x) => x.f.startsWith(m)),
+  const c = cajaParaUtilidad().filter((x) => x.f?.startsWith(m)),
     ing = c.filter((x) => x.t === "I").reduce((t, x) => t + x.m, 0),
-    eg = c.filter((x) => x.t === "E").reduce((t, x) => t + x.m, 0),
-    kc = S.kits.filter((k) => k.f.startsWith(m)).reduce((t, k) => t + k.c, 0),
-    pl = S.asis
-      .filter((x) => x.t === "P" && x.ok && x.f.startsWith(m))
-      .reduce((t, x) => {
-        const h = S.hor.find((h) => h.id === x.h),
-          p = S.personal.find((p) => p.id === x.ref);
-        return h && p ? t + hrs(h) * p.precio : t;
-      }, 0),
-    al = S.sedes.reduce((t, s) => t + +s.costo, 0);
+    // Alquiler y planilla se descuentan por separado abajo; excluirlos evita duplicar egresos.
+    eg = c
+      .filter((x) => x.t === "E" && !gastoCalculadoCaja(x.c))
+      .reduce((t, x) => t + x.m, 0),
+    // Una venta anulada no debe seguir restando su costo de confección a la utilidad.
+    kc = S.kits.filter((k) => k.est !== "Anulada" && k.f.startsWith(m)).reduce((t, k) => t + k.c, 0),
+    // Combina el devengo congelado de entrenadores formalizados con la
+    // estimación legacy de los demás, sin que una vigencia suprima sus horas.
+    pl = U?.rol === "ADM"
+      ? (PLANILLA_UTILIDAD[m]
+        ? PLANILLA_UTILIDAD[m].devengo + estimacionPlanillaActual(m, PLANILLA_UTILIDAD[m].asistenciasFormalizadas)
+        : estimacionPlanillaActual(m))
+      : 0,
+    al = alquilerMes(m);
   return { ing, u: ing - eg - kc - pl - al };
 };
 const bars = (d, k) => {
@@ -160,6 +252,10 @@ function charts() {
         ing: r.ing,
       };
     });
+  cargarPlanillasUtilidad([...Array(CS.r)].map((_, j) => {
+    const d = new Date(n.getFullYear(), n.getMonth() - (CS.r - 1 - j), 1);
+    return d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0");
+  }));
   let md;
   if (CS.v === "d") {
     const [y, m] = CS.mo.split("-").map(Number),
@@ -207,7 +303,7 @@ function home() {
       ["Con datos pendientes", S.alu.filter((a) => falta(a).length).length, { e: "Incompleto" }],
       ["Morosos", act.filter((a) => deuda(a) > 0).length, { e: "Activo", p: "Moroso" }],
     ];
-  return `${adm ? `<div class="row u-m-0-0-14"><button class="g u-text-white"  data-f=backup>Descargar respaldo completo (JSON)</button><input type="file" id="rf" accept="application/json,.json" hidden data-ch=restaurar><button class="g u-text-white"  data-f=pickRestore>Restaurar respaldo (JSON)</button></div>` : ""}${U.rol === "ENT" ? "" : `<div class="grid t3 kp">${K3.map(([l, n, f]) => `<button class=tile data-f=kpiFilter data-i="${esc(JSON.stringify(f))}"><span class=stat>${n}</span><b>${l}</b></button>`).join("")}</div>`}<div class="grid t3 u-mt-14">${M.filter(
+  return `${adm ? `<div class="row u-m-0-0-14"><button class="g u-text-white"  data-f=backup>Descargar respaldo completo (JSON)</button><input type="file" id="rf" accept="application/json,.json" hidden data-ch=restaurar><button class="g u-text-white"  data-f=pickRestore>Restaurar respaldo (JSON)</button></div>${dashboardPlanillas()}` : ""}${U.rol === "ENT" ? "" : `<div class="grid t3 kp">${K3.map(([l, n, f]) => `<button class=tile data-f=kpiFilter data-i="${esc(JSON.stringify(f))}"><span class=stat>${n}</span><b>${l}</b></button>`).join("")}</div>`}<div class="grid t3 u-mt-14">${M.filter(
     (x) => x[3].includes(U.rol) && !x[5],
   )
     .map(
@@ -217,4 +313,34 @@ function home() {
     .join(
       "",
     )}</div>`;
+}
+
+// Diagnóstico de regresión: solo se publica en el proyecto QA y no persiste cambios.
+if (window.__ERP_CONFIG__?.supabaseUrl === "https://yiredilknlwbzwvwlqyx.supabase.co") {
+  Object.defineProperty(window, "__ERP_QA_DASHBOARD__", {
+    configurable: true,
+    value: Object.freeze({
+      probarAsistenciaFuturaQA() {
+        if (typeof U === "undefined" || U?.rol !== "ADM") {
+          throw new Error("La prueba del dashboard requiere una sesión administradora QA.");
+        }
+        const p = S.personal.find((x) => Number(x.activo) === 1 && Number(x.precio) > 0);
+        const h = S.hor.find((x) => x.est !== "Inactivo" && hrs(x) > 0);
+        if (!p || !h) throw new Error("No hay personal con tarifa y horario válido para la prueba QA.");
+        const hoy = today();
+        const [y, m, d] = hoy.split("-").map(Number);
+        const fecha = new Date(Date.UTC(y, m - 1, d + 1)).toISOString().slice(0, 10);
+        const mes = fecha.slice(0, 7);
+        const original = S.asis;
+        const antes = uMes(mes).u;
+        try {
+          S.asis = [...original, { t: "P", ref: p.id, ok: true, f: fecha, h: h.id }];
+          const despues = uMes(mes).u;
+          return { hoy, fecha, antes, despues, diferencia: despues - antes };
+        } finally {
+          S.asis = original;
+        }
+      },
+    }),
+  });
 }
