@@ -209,6 +209,7 @@ const NEW_FN = {
   },
   cajaRecibo: (id) => cajaRecibo(id),
   msgRapido: () => msgRapido("m"),
+  dirVista: (i) => { DIRV = i; R(); },
   msgWa: (id) => msgEnviar(id, "wa"),
   msgMail: (id) => msgEnviar(id, "mail"),
   msgTodos: () => msgTodos(),
@@ -722,7 +723,14 @@ const dirL = () => {
         String(a.id || "").includes(q)),
   );
 };
-const dirT = () =>
+let DIRV = "t";
+/* Álbum: foto + nombre y primer apellido, ordenado por código; sin foto, silueta de perfil. */
+const dirAlbum = () => {
+  const L = dirL().sort((x, y) => String(x.id).localeCompare(String(y.id)));
+  if (!L.length) return "<p class=mu>Sin alumnos con esos filtros.</p>";
+  return `<div class="tw alb">${L.map((a) => `<button class=alc data-f=ed data-i="${esc(a.id)}" title="${esc(a.nom + " " + a.ape)}"><span class="alf${IMG_OK.test(a.foto || "") ? "" : " sin"}">${IMG_OK.test(a.foto || "") ? `<img src="${a.foto}" alt="">` : `<svg width=44 height=44 viewBox="0 0 24 24" fill=none stroke=currentColor stroke-width=1.4 stroke-linecap=round stroke-linejoin=round aria-hidden=true>${IA.user}</svg>`}</span><b>${esc((a.nom || "").split(" ")[0] + " " + (a.ape || "").split(" ")[0])}</b></button>`).join("")}</div>`;
+};
+const dirT = () => DIRV === "a" ? dirAlbum() :
   tbl(
     ["Código", "Alumno", "DNI", "Sede", "Deporte", "Cat.", "Edad", "Estado", "Datos", "Pago", ""],
     dirL().map((a) => {
@@ -781,7 +789,7 @@ VW.dir = () => {
     "p",
     "Pago",
     ["Al día", "Moroso"].map((x) => [x, x]),
-  )}</div><div class=row><button data-f=go data-i=mat>+ Nueva matrícula</button><button class=g data-f=clearDF>Limpiar filtros</button><button class=g data-f=msgRapido>Mensajes rápidos</button></div></div><div class=card><div id=dt>${dirT()}</div><div class=row><button class=g data-f=cp data-i=dir>Copiar para Excel</button></div></div>`;
+  )}</div><div class=row><button data-f=go data-i=mat>+ Nueva matrícula</button><button class=g data-f=clearDF>Limpiar filtros</button><button class=g data-f=msgRapido>Mensajes rápidos</button><span class=sp></span><button class="${DIRV === "t" ? "" : "g"}" data-f=dirVista data-i=t>Lista</button><button class="${DIRV === "a" ? "" : "g"}" data-f=dirVista data-i=a>Álbum</button></div></div><div class=card><div id=dt>${dirT()}</div>${DIRV === "a" ? "" : `<div class=row><button class=g data-f=cp data-i=dir>Copiar para Excel</button></div>`}</div>`;
 };
 VW.asis = () => {
   const hs = S.hor.filter((h) => U.rol !== "ENT" || h.profs.includes(U.id)),
