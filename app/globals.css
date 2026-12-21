@@ -529,10 +529,24 @@ main {
 .pre-res b { min-width: 96px; }
 .pre-btn { margin-top: 14px; display: flex; gap: 10px; justify-content: flex-end; }
 .pre [hidden] { display: none !important; }
+.pre .lg { max-height: 78px; width: auto; max-width: 100%; display: block; margin: 0 auto; }
 @media (max-width: 760px) {
-  .fg.pre-g5, .pre-res { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  .fg.pre-g2 { grid-template-columns: 1fr; }
+  .login.login--wide.pre { margin: 8px auto; padding: 0 8px; }
+  .pre .card { padding: 12px; }
+  .pre .card h3 { margin: 2px 0 6px; font-size: 18px; }
+  .fg.pre-g5 { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px 8px; }
+  .pre-res { grid-template-columns: 1fr; gap: 4px; }
+  .pre-res div { font-size: 14px; }
+  .pre-res b { min-width: 88px; }
+  .fg.pre-g2 { grid-template-columns: 1fr; gap: 8px; }
+  .pre-st { flex: 0 0 auto; }
+  .pre-st.now { flex: 1; }
   .pre-st span { display: none; }
+  .pre-st.now span { display: inline; }
+  .pre .fg input, .pre .fg select { min-height: 38px; font-size: 16px; }
+  .pre input[type="file"] { font-size: 11px; }
+  .pre-btn { position: sticky; bottom: 0; background: #fff; padding: 8px 0 2px; }
+  .pre-btn button { flex: 1; }
 }
 
 /* --- Kits: formulario + camiseta --- */
