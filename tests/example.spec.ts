@@ -1642,6 +1642,8 @@ test.describe('Pruebas funcionales del ERP Consorcio Deportivo', () => {
 
 
   test('Mantener la trazabilidad de Caja al crear, editar y anular una venta de indumentaria', { tag: '@vinculos-caja' }, async () => {
+    // Recarga, reingreso y unas 20 llamadas a Supabase QA no caben en los 30 s por defecto.
+    test.setTimeout(120000);
     const id = 'QA-KIT-' + randomInt(1_000_000_000_000, 9_999_999_999_999);
     type ResultadoKit = {
       database: {
