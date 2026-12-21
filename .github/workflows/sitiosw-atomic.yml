@@ -1,0 +1,22 @@
+name: Ensayo transaccional de entrega SITIOSW
+on:
+  workflow_dispatch:
+  push:
+    branches: [auditoria/entrega-sitiosw]
+    paths:
+      - 'qa/supabase-local/sitiosw-atomic.sh'
+      - 'deployment/sitiosw/**'
+      - '.github/workflows/sitiosw-atomic.yml'
+permissions:
+  contents: read
+jobs:
+  transicion:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: supabase/setup-cli@v1
+        with:
+          version: 2.85.0
+      - name: Probar actualización completa en una transacción
+        run: bash qa/supabase-local/sitiosw-atomic.sh

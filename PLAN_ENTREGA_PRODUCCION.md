@@ -32,3 +32,6 @@ El conector de Supabase devolvió SQLSTATE 28P01 al listar migraciones y al ejec
 
 ## Límites
 Este documento es un plan de preparación. No autoriza migraciones ni publicación. No se modificaron main, Vercel producción ni SITIOSW durante esta preparación.
+
+## Candidato aislado
+La rama `auditoria/entrega-sitiosw` conserva el código auditado y registra main como segundo padre. Se archivaron las cuatro migraciones exclusivas de main en `docs/historial-migraciones-main/` como texto para revisión, fuera del directorio ejecutable. Dos coinciden exactamente con archivos de auditoría bajo otra versión. La migración de horarios difiere solo en comentarios. La de reversiones difiere en contenido y su texto de main presenta fragmentos de SQL incompletos. Se requiere contrastar sus efectos con el historial real de SITIOSW antes de cualquier ejecución. Este candidato no está autorizado para desplegarse directamente.

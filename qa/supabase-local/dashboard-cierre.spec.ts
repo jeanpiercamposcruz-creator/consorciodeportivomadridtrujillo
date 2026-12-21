@@ -131,24 +131,36 @@ test('Cierre integral multisede/multimes: fuentes persistidas, tabla, gráficos,
 });
 
 test('Conciliación rechaza diferencias de +1 y -1 céntimo y acepta exactamente cero', tag, async ({ page }) => {
+  test.setTimeout(120000);
   let diferencia=1;
   await page.route('**/rest/v1/rpc/erp_dashboard_planillas', async route => {
+    const delta=diferencia;
     const respuesta=await route.fetch();
     const datos=await respuesta.json();
-    if(route.request().postDataJSON().p_mes===m2+'-01') datos.devengo=(Math.round(Number(datos.devengo)*100)+diferencia)/100;
+    if(route.request().postDataJSON().p_mes===m2+'-01') datos.devengo=(Math.round(Number(datos.devengo)*100)+delta)/100;
     await route.fulfill({response:respuesta,json:datos});
   });
-  await login(page);
-  await abrir(page,'ger');
-  for(const delta of [1,-1]) {
-    diferencia=delta;
-    if(delta===-1) await page.getByRole('button',{name:'Reintentar consulta financiera',exact:true}).click();
-    await expect(page.getByText(/cifras definitivas y exportaciones están bloqueadas/)).toBeVisible();
+  const esperarConsultas=()=>page.evaluate(()=>(window as unknown as { __ERP_QA_GERENCIAL__: Diagnostico }).__ERP_QA_GERENCIAL__.esperarPlanillasQA());
+  const bloqueado=async()=>{
+    await expect(page.getByText(/cifras definitivas y exportaciones están bloqueadas/)).toBeVisible({timeout:30000});
     await expect(page.getByRole('link',{name:'Descargar TSV',exact:true})).toHaveCount(0);
     await expect(page.getByRole('button',{name:'Copiar para Excel',exact:true})).toHaveCount(0);
-  }
+    await esperarConsultas();
+  };
+  await login(page);
+  await abrir(page,'ger');
+  await bloqueado();
+  const reintentar=async()=>{
+    const revision=(await cache(page)).revision;
+    await page.getByRole('button',{name:'Reintentar consulta financiera',exact:true}).click();
+    await expect.poll(async()=>(await cache(page)).revision,{timeout:30000}).toBeGreaterThan(revision);
+    await esperarConsultas();
+  };
+  diferencia=-1;
+  await reintentar();
+  await bloqueado();
   diferencia=0;
-  await page.getByRole('button',{name:'Reintentar consulta financiera',exact:true}).click();
+  await reintentar();
   await listo(page);
 });
 
