@@ -63,7 +63,7 @@ Deno.serve(async (req: Request) => {
         }
       }
     } finally {
-      await smtp.close().catch(() => {});
+      try { await smtp.close(); } catch { /* denomailer 1.6 devuelve undefined: no encadenar .catch */ }
     }
     return resp(200, { enviados: enviados.length, fallidos });
   } catch (e) {
