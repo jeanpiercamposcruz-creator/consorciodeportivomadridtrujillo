@@ -53,7 +53,7 @@ function toast(m) {
 }
 const cl = () => {
   stopCam();
-  DOM.mod.classList.remove("o", "rcm");
+  DOM.mod.classList.remove("o", "rcm", "msgm");
 };
 const modal = (h) => {
   DOM.mod.innerHTML = `<div class=card>${h}<div class="row u-jc-center"><button class=g data-f=cl>Cerrar</button></div></div>`;

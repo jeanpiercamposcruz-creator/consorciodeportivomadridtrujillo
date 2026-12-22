@@ -2245,3 +2245,8 @@ label.chk.wide {
   .side.off .si { justify-content: center; padding-left: 0; padding-right: 0; gap: 0; }
   .side.off .si span { display: none; }
 }
+
+/* Mensajes rápidos: ventana ancha para ver todas las columnas y botones */
+#mod.msgm .card { max-width: min(980px, 96vw); }
+#mod.msgm .tw { max-height: 38vh !important; }
+#mod.msgm td:last-child { white-space: nowrap; }
