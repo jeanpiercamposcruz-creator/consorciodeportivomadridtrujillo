@@ -322,3 +322,15 @@ const sha = async (t) =>
 /* Correo: abre Gmail en el navegador con la cuenta oficial (authuser); si no tiene sesión, Gmail la pide. */
 const gmailUrl = (to, asunto, cuerpo, bcc) =>
   "https://mail.google.com/mail/?authuser=cdmtru%40gmail.com&view=cm&fs=1&to=" + encodeURIComponent(to || "") + (bcc ? "&bcc=" + encodeURIComponent(bcc) : "") + "&su=" + encodeURIComponent(asunto) + "&body=" + encodeURIComponent(cuerpo);
+/* Envío automático desde la cuenta oficial (función enviar-correo). Si falla, abre Gmail como respaldo. */
+async function correoAuto(mensajes, respaldo) {
+  try {
+    const r = await sb("/functions/v1/enviar-correo", { method: "POST", body: JSON.stringify({ mensajes }), timeout: 60000 });
+    if (!r.ok) throw new Error(String(r.status));
+    const d = await r.json();
+    toast(d.fallidos?.length ? "Enviados " + d.enviados + ". Fallaron " + d.fallidos.length + ": " + d.fallidos.map((x) => x.to).join(", ") : d.enviados === 1 ? "Correo enviado." : d.enviados + " correos enviados.");
+  } catch (e) {
+    toast("No se pudo enviar desde el sistema; se abre Gmail.");
+    respaldo();
+  }
+}

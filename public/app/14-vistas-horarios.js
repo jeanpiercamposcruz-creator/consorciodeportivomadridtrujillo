@@ -759,12 +759,15 @@ function msgEnviar(id, via) {
   const a = S.alu.find((x) => x.id === id), t = $("#msg_t")?.value || ""; if (!a) return;
   const txt = msgTexto(a, t);
   if (via === "wa") window.open("https://wa.me/" + msgCel(a) + "?text=" + encodeURIComponent(txt), "_blank", "noopener");
-  else window.open(gmailUrl(a.am, "Academia Madrid Trujillo", txt), "_blank", "noopener");
+  else if (!a.am) toast("Este alumno no tiene correo registrado.");
+  else correoAuto([{ to: a.am, subject: "Academia Madrid Trujillo", text: txt }], () => window.open(gmailUrl(a.am, "Academia Madrid Trujillo", txt), "_blank", "noopener"));
 }
 function msgTodos() {
   const t = $("#msg_tipo").value, L = msgLista(t).filter((a) => a.am); if (!L.length) return toast("Ninguno tiene correo registrado.");
   const gen = ($("#msg_t")?.value || "").replace("un saldo pendiente de {monto}", "un saldo pendiente").replace("{apoderado}", "apoderado(a)").replace("{alumno}", "su hijo(a)").replace("{faltantes}", "algunos datos");
-  window.open(gmailUrl("", "Academia Madrid Trujillo", gen, L.map((a) => a.am).join(",")), "_blank", "noopener");
+  if (L.length > 50) toast("Son " + L.length + " correos; se envían los primeros 50. Repite para el resto.");
+  const M = L.slice(0, 50).map((a) => ({ to: a.am, subject: "Academia Madrid Trujillo", text: gen }));
+  correoAuto(M, () => window.open(gmailUrl("", "Academia Madrid Trujillo", gen, M.map((x) => x.to).join(",")), "_blank", "noopener"));
 }
 VW.dir = () => {
   const sel = (k, l, a) =>
