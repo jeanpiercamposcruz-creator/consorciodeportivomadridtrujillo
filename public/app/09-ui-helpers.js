@@ -319,3 +319,6 @@ const sha = async (t) =>
   [...new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(t)))]
     .map((b) => b.toString(16).padStart(2, "0"))
     .join("");
+/* Correo: abre Gmail en el navegador (no exige un programa de correo instalado en Windows). */
+const gmailUrl = (to, asunto, cuerpo, bcc) =>
+  "https://mail.google.com/mail/?view=cm&fs=1&to=" + encodeURIComponent(to || "") + (bcc ? "&bcc=" + encodeURIComponent(bcc) : "") + "&su=" + encodeURIComponent(asunto) + "&body=" + encodeURIComponent(cuerpo);

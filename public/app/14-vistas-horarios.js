@@ -759,12 +759,12 @@ function msgEnviar(id, via) {
   const a = S.alu.find((x) => x.id === id), t = $("#msg_t")?.value || ""; if (!a) return;
   const txt = msgTexto(a, t);
   if (via === "wa") window.open("https://wa.me/" + msgCel(a) + "?text=" + encodeURIComponent(txt), "_blank", "noopener");
-  else window.open("mailto:" + a.am + "?subject=" + encodeURIComponent("Academia Madrid Trujillo") + "&body=" + encodeURIComponent(txt), "_blank");
+  else window.open(gmailUrl(a.am, "Academia Madrid Trujillo", txt), "_blank", "noopener");
 }
 function msgTodos() {
   const t = $("#msg_tipo").value, L = msgLista(t).filter((a) => a.am); if (!L.length) return toast("Ninguno tiene correo registrado.");
   const gen = ($("#msg_t")?.value || "").replace("un saldo pendiente de {monto}", "un saldo pendiente").replace("{apoderado}", "apoderado(a)").replace("{alumno}", "su hijo(a)").replace("{faltantes}", "algunos datos");
-  window.open("mailto:?bcc=" + L.map((a) => a.am).join(",") + "&subject=" + encodeURIComponent("Academia Madrid Trujillo") + "&body=" + encodeURIComponent(gen), "_blank");
+  window.open(gmailUrl("", "Academia Madrid Trujillo", gen, L.map((a) => a.am).join(",")), "_blank", "noopener");
 }
 VW.dir = () => {
   const sel = (k, l, a) =>

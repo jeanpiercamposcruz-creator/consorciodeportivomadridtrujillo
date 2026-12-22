@@ -434,7 +434,7 @@ function liqBoletaAbrir(id) {
 function liqBoletaEnviar(id, canal) {
   const p = S.personal.find((x) => x.id === id); if (!p) return;
   const txt = `Boleta de liquidación ${liqPeriodo().slice(0, 7)} — ${p.nom}. Total neto a pagar: ${money(liqTotal(p))}. Consorcio Deportivo Madrid Trujillo.`;
-  if (canal === "mail") { const m = v("liq_mail").trim(); if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(m)) return toast("Correo inválido."); window.open(`mailto:${encodeURIComponent(m)}?subject=${encodeURIComponent("Boleta de liquidación " + liqPeriodo().slice(0, 7))}&body=${encodeURIComponent(txt)}`); }
+  if (canal === "mail") { const m = v("liq_mail").trim(); if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(m)) return toast("Correo inválido."); window.open(gmailUrl(m, "Boleta de liquidación " + liqPeriodo().slice(0, 7), txt), "_blank", "noopener"); }
   else { let n = v("liq_wa").replace(/\D/g, ""); if (n.length === 9) n = "51" + n; if (n.length < 10) return toast("WhatsApp inválido."); window.open(`https://wa.me/${n}?text=${encodeURIComponent(txt)}`, "_blank", "noopener"); }
 }
 async function renderPlanillasEnPersonal() {
