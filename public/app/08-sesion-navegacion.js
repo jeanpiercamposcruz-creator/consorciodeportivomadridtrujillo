@@ -12,12 +12,12 @@ let SIDE =
     }
   })();
 const sideHtml = () =>
-  `<aside class="side ${SIDE ? "" : "off"}"><nav aria-label="Módulos"><i class=side-pill></i><button class="si ${V === "home" ? "on" : ""}" data-f="nav" data-i="home">${ico("home", 20)}<span>Inicio</span></button>${M.filter(
+  `<aside class="side ${SIDE ? "" : "off"}"><nav aria-label="Módulos"><i class=side-pill></i><button class="si ${V === "home" ? "on" : ""}" data-f="nav" data-i="home" title="Inicio">${ico("home", 20)}<span>Inicio</span></button>${M.filter(
     (x) => x[3].includes(U.rol) && !x[5],
   )
     .map(
       (x) =>
-        `<button class="si ${x[0] === V ? "on" : ""}" ${x[0] === V ? 'aria-current="page"' : ""} data-f="nav" data-i="${x[0]}">${ico(x[4], 20)}<span>${x[1]}</span></button>`,
+        `<button class="si ${x[0] === V ? "on" : ""}" ${x[0] === V ? 'aria-current="page"' : ""} data-f="nav" data-i="${x[0]}" title="${x[1]}">${ico(x[4], 20)}<span>${x[1]}</span></button>`,
     )
     .join("")}</nav></aside>`;
 function tgSide() {
